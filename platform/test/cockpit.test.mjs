@@ -1223,3 +1223,31 @@ test('lot 46: with no dossier at all, section pages offer to create one, and the
   assert.ok(app.includes('Vous n’avez pas encore de dossier. Créez-le en une minute'));
   assert.ok(app.includes("if (!state.demo && !state.cases.length) return ''; // Lot 46"));
 });
+
+test('lot 47: a lawyer accepts a ready dossier from the dashboard after a recap, then lands in it', async () => {
+  const h = harness();
+  signedIn(h);
+  h.ui.state.capabilities = { lawyerSpace: { account: true } };
+  const ready = { cases: [{ id: 'r1', title: 'Bail fictif prêt', domainLabel: 'Civil et contrats', summary: 'Réparations non faites.', documents: 2 }] };
+  const accepted = [];
+  h.handler = async (path, options) => {
+    if (path === '/api/lawyer/ready-cases') return response(accepted.length ? { cases: [] } : ready);
+    if (path === '/api/lawyer/accept') { accepted.push(JSON.parse(options.body)); return response({ case: { id: 'r1', title: 'Bail fictif prêt', role: 'lawyer' } }); }
+    if (path === '/api/cases') return response({ cases: [...h.ui.state.cases, { id: 'r1', title: 'Bail fictif prêt', role: 'lawyer' }] });
+    return response(null);
+  };
+  h.ui.navigate('home');
+  await new Promise(resolve => setImmediate(resolve)); await new Promise(resolve => setImmediate(resolve));
+  assert.match(h.main(), /<small class="ready-brief">Réparations non faites\.<\/small><\/span><button type="button" class="button secondary small" data-action="ready-accept" data-id="r1">Accepter<\/button>/u);
+  h.click({ action: 'ready-accept', id: 'r1' });
+  const recap = h.node('dialog-content').innerHTML;
+  assert.match(recap, /<h2 id="dialog-title">Accepter ce dossier<\/h2>/u);
+  assert.match(recap, /<dt>Résumé<\/dt><dd>Réparations non faites\.<\/dd><dt>Pièces<\/dt><dd>2 pièces, visibles après l’acceptation<\/dd>/u);
+  assert.match(recap, /<form id="ready-accept-form"><input type="hidden" name="caseId" value="r1">/u);
+  assert.equal(accepted.length, 0, 'nothing is accepted before the confirmation');
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.ok(app.includes("else if (form.id === 'ready-accept-form') void submitAcceptReady(form);"));
+  assert.ok(app.includes("await api('/api/lawyer/accept', { method: 'POST', body: JSON.stringify({ caseId }) });"));
+  assert.ok(app.includes("if (state.cases.some(item => item.id === caseId)) await loadCase(caseId, 'home', true);"));
+  assert.match(styles, /\.accept-recap \{/u);
+});

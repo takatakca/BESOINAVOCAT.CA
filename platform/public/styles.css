@@ -1876,3 +1876,11 @@ tr.is-revealed { outline-offset: -2px; }
 .first-step-n { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--wine); color: var(--wine); font-weight: 600; }
 .first-step strong { display: block; margin-bottom: 2px; }
 .first-step p { margin: 0; color: var(--muted); }
+
+/* Lot 47 : accepter un dossier prêt depuis le tableau de bord */
+#ready-cases .queue-item { align-items: center; }
+.ready-brief { display: block; margin-top: 2px; color: var(--muted); }
+.accept-recap { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0 0 16px; }
+.accept-recap dt { color: var(--muted); font-weight: 600; }
+.accept-recap dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .accept-recap { grid-template-columns: 1fr; gap: 2px; } .accept-recap dd { margin-bottom: 8px; } }

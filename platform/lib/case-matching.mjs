@@ -145,7 +145,9 @@ export function createCaseMatching({ db, access, audit, clock = Date.now }) {
         const existing = sql('SELECT role FROM members WHERE tenantId=? AND caseId=? AND subject=?').get(user.tenantId, caseId, user.subject);
         if (!existing) sql('INSERT INTO members VALUES (?,?,?,?)').run(user.tenantId, caseId, user.subject, 'lawyer');
         const profile = upsert(user.tenantId, caseId, { status: 'accepte', acceptedBy: user.subject, acceptedAt: now() });
-        const who = lawyerName ? `Me ${lawyerName}` : 'Un avocat';
+        // Lot 47 : un nom déjà saisi avec « Me » ne devient pas « Me Me ».
+        const bare = String(lawyerName || '').trim().replace(/^(?:Me|Maître)\.?\s+/iu, '');
+        const who = bare ? `Me ${bare}` : 'Un avocat';
         const body = `${who} a accepté votre dossier (${DOMAIN_LABELS[profile.domain] ?? 'domaine à préciser'}). Les conditions du mandat se conviennent maintenant entre vous, ici dans le dossier.`;
         sql('INSERT INTO messages VALUES (?,?,?,?,?,?)').run(randomUUID(), user.tenantId, caseId, user.subject, body, now());
         audit(user, caseId, 'case.accepted', caseId, { domain: profile.domain, alreadyMember: Boolean(existing) });

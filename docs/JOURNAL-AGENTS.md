@@ -551,3 +551,8 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 
 ## 2026-11-30 18:09 UTC — Dashboard — FIN ET PR lot 44
 - Lot 44 vérifié (appel en navigateur réel), balayage QA complet sans constat, 486/486 tests. PR ouverte. Marqueur conteneur : « data-ref="call: » dans /live.js.
+
+### 2026-11-30 18:23 UTC — FUSION lot 44 (fil Dashboard)
+- PR #168 fusionnée (squash) dans main : 9a0b38f. Cinq contrôles verts (validate, chromium, platform, storefront, qa-sweep).
+- Déploiement demandé au fil « Terminer ce qui reste » avec le marqueur `data-ref="call:` dans /live.js ; ce déploiement porte aussi le lot 43 (workflow CI qa-sweep, sans conteneur).
+- À faire côté GitHub (propriétaire) : ajouter `qa-sweep` aux contrôles requis de la branche main.

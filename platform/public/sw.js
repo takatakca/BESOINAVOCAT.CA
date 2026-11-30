@@ -2,7 +2,7 @@
 // Service worker of the installable portal (Android, iOS, Windows, macOS, Linux).
 // Privacy rule: only the public shell (pages, scripts, styles, fonts, icons) is ever cached.
 // /api/ responses, uploads and every non-GET request go straight to the network and are never stored.
-const CACHE = 'besoinavocat-shell-v1';
+const CACHE = 'besoinavocat-shell-v2';
 const SHELL = ['/offline.html', '/styles.css', '/icons/icon-192.png', '/fonts/inter-latin.woff2'];
 
 self.addEventListener('install', event => {
@@ -32,8 +32,9 @@ self.addEventListener('fetch', event => {
     return;
   }
   if (!cacheable(request)) return;
-  // Public assets: network first, last good copy when offline.
-  event.respondWith(fetch(request).then(response => {
+  // Public assets: network first (revalidated with the server's ETag, never the browser's stale copy — lot 28),
+  // last good copy when offline.
+  event.respondWith(fetch(request, { cache: 'no-cache' }).then(response => {
     if (response.ok) { const copy = response.clone(); caches.open(CACHE).then(cache => cache.put(request, copy)); }
     return response;
   }).catch(() => caches.match(request).then(hit => hit || Response.error())));

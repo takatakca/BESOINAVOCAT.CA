@@ -8,9 +8,11 @@
   const REQUEST_CONSENT_VERSION = '2026-10-27.1';
   const QUESTIONNAIRE_VERSION = '2026-11-04.1';
   const ENDPOINT = '/api/intake', CATALOG = '/api/catalog';
-  // Passage vers le tableau de bord (D-035/D-036) : la demande guidée se poursuit par « Créer mon tableau de bord ». Le domaine
-  // voyage dans la requête (?domaine=), le résumé dans le fragment (#resume=), que le navigateur ne transmet jamais au serveur;
-  // le tableau de bord le lit une fois puis l'efface de l'adresse. Aucun stockage navigateur, aucun cookie.
+  // Passage vers le tableau de bord (D-035/D-036, élargi le 30 novembre 2026) : la demande guidée se poursuit par « Créer mon
+  // tableau de bord ». Le domaine voyage dans la requête (?domaine=); toutes les réponses (nom et courriel pour l'inscription,
+  // questions du domaine, situation, urgence, échéance, autres parties, aide juridique, disponibilités, préférences) voyagent
+  // dans le fragment (#demande=), que le navigateur ne transmet jamais au serveur. Le tableau de bord le lit une fois, l'efface
+  // de l'adresse et, après la preuve du courriel, le dépose dans le compte : rien n'est redemandé. Aucun cookie.
   const DASHBOARD_URL = '/?signup=1';
   const SUMMARY_MIN = 20, SUMMARY_MAX = 1500, NAMES_MAX = 300, MAX_SLOTS = 10, SLOT_DAYS = 14;
   // One day below the server bound so a visitor east of UTC is never refused.
@@ -143,6 +145,8 @@
       closedTitle: 'Réception en ligne pas encore ouverte',
       closed: 'Vous pouvez parcourir les questions, mais rien ne sera envoyé pour l’instant. Pour une demande aujourd’hui, appelez BesoinAvocat au 514 825-2825.',
       reviewEmpty: 'Coordonnées non recueillies : la réception en ligne n’est pas encore ouverte.',
+      contactDashboard: 'Vos réponses et vos coordonnées sont reprises dans votre tableau de bord BesoinAvocat : vous n’aurez rien à saisir une deuxième fois.',
+      toDashboard: 'Créer mon tableau de bord avec ces réponses',
       missingDomain: 'Choisissez un domaine de droit.', missingRegion: 'Choisissez une région.', missingPlan: 'Choisissez une formule indicative.',
       missingQuestionnaire: 'Répondez aux questions affichées pour votre domaine.', reviewRequired: 'Relisez le récapitulatif puis confirmez les réponses à transmettre.',
       missingStage: 'Indiquez où en est votre dossier.', missingObjective: 'Indiquez ce que vous souhaitez obtenir.',
@@ -225,6 +229,8 @@
       closedTitle: 'Online intake is not open yet',
       closed: 'You may explore the questions, but nothing will be sent for now. To make a request today, call BesoinAvocat at 514 825-2825.',
       reviewEmpty: 'No contact details collected: online intake is not open yet.',
+      contactDashboard: 'Your answers and contact details carry over to your BesoinAvocat dashboard: you will not have to enter anything twice.',
+      toDashboard: 'Create my dashboard with these answers',
       missingDomain: 'Choose an area of law.', missingRegion: 'Choose a region.', missingPlan: 'Choose an indicative plan.',
       missingQuestionnaire: 'Answer the questions displayed for your area of law.', reviewRequired: 'Read the summary and confirm the answers to be submitted.',
       missingStage: 'Tell us where your matter stands.', missingObjective: 'Tell us what you would like to achieve.',
@@ -352,14 +358,32 @@
     if (!state || state.role === 'professional') return null;
     const domain = has(DOMAINS, state.domain) ? state.domain : null;
     const summary = normalizeSummary(state.summary).slice(0, SUMMARY_MAX);
-    if (!domain && !summary) return null;
-    return { domain, summary };
+    const out = { domain, summary };
+    const name = String(state.name || '').trim().slice(0, 120), email = String(state.email || '').trim().slice(0, 254);
+    if (name) out.name = name;
+    if (email) out.email = email;
+    const phone = String(state.phone || '').trim();
+    if (phone) out.phone = phone.slice(0, 32);
+    if (guided(state)) {
+      const answers = Object.fromEntries(branchQuestions(state).filter((item) => has(state.answers, item.id)).map((item) => [item.id, state.answers[item.id]]));
+      if (Object.keys(answers).length) out.answers = answers;
+      for (const key of ['stage', 'objective', 'urgency', 'region', 'contactPreference']) if (state[key]) out[key] = state[key];
+      if (state.hasDeadline === 'yes' && state.deadline) out.deadline = state.deadline;
+      if (partiesAsked(state) && state.otherPartiesStatus) out.otherParties = state.otherPartiesStatus === 'named' ? { status: 'named', names: normalizeNames(state.otherPartiesNames) } : { status: state.otherPartiesStatus };
+      if (legalAidAsked(state) && (state.legalAidInterest || state.household || state.income)) out.legalAid = { interest: state.legalAidInterest, household: state.household, income: state.income };
+      if (state.availabilityMode === 'asap') out.availability = { asap: true };
+      else if (state.availabilityMode === 'slots' && state.slots.length) out.availability = { slots: state.slots.slice().sort() };
+      if (state.contactTimes.length) out.contactTimes = Object.keys(CONTACT_TIMES).filter((item) => state.contactTimes.includes(item));
+      out.acceptRemote = state.acceptRemote === true;
+      out.language = languageOf(state.requestLanguage || state.language);
+    }
+    return domain || summary || name || email ? out : null;
   }
   function dashboardUrl(state) {
     const handoff = handoffFrom(state);
     if (!handoff) return DASHBOARD_URL;
     const query = handoff.domain ? `${DASHBOARD_URL}&domaine=${encodeURIComponent(handoff.domain)}` : DASHBOARD_URL;
-    return handoff.summary ? `${query}#resume=${encodeURIComponent(handoff.summary)}` : query;
+    return `${query}#demande=${encodeURIComponent(JSON.stringify(handoff))}`;
   }
   function dayNumber(date) { return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000); }
   function isoDay(day) { return new Date(day * 86400000).toISOString().slice(0, 10); }
@@ -594,7 +618,7 @@
     function field(name, type, max, autocomplete) {
       const needed = name !== 'phone' || (guided(state) && state.contactPreference === 'phone');
       const label = name === 'phone' && needed ? text('phoneRequired') : text(name);
-      return `<div class="ba-field"><label for="${id(name)}">${escapeHtml(label)}${needed ? required() : ''}</label><input id="${id(name)}" name="${name}" type="${type}" maxlength="${max}" autocomplete="${autocomplete}" value="${escapeHtml(state[name])}"${invalid(name)}${needed ? ' required' : ''}${!ready() ? ' disabled' : ''}${disabled()}></div>`;
+      return `<div class="ba-field"><label for="${id(name)}">${escapeHtml(label)}${needed ? required() : ''}</label><input id="${id(name)}" name="${name}" type="${type}" maxlength="${max}" autocomplete="${autocomplete}" value="${escapeHtml(state[name])}"${invalid(name)}${needed ? ' required' : ''}${disabled()}></div>`;
     }
     function domainSection() {
       const tiles = Object.keys(DOMAINS).map((key) => `<button type="button" class="ba-domain${state.domain === key ? ' is-selected' : ''}${key === 'other' ? ' ba-domain--other' : ''}" data-ba-domain="${escapeHtml(key)}" aria-pressed="${state.domain === key}"${disabled()}>${escapeHtml(labelOf(DOMAINS, key, state.language))}</button>`).join('');
@@ -641,13 +665,12 @@
       return `${select('region', REGIONS, 'region')}${radios('periodicity', PLANS, 'plan', 'inline')}<p class="ba-fine">${escaped('planHint')}</p>`;
     }
     function contactSection() {
-      if (!ready()) return `<p class="ba-fine">${escaped('reviewEmpty')}</p>`;
       const consentText = guided(state) ? (state.questionnaireSchema ? state.questionnaireSchema.consent.text[state.language] : text('flowConsent')) : text('consent');
       const region = state.role === 'client' ? select('region', REGIONS, state.acceptRemote ? 'regionRemote' : 'regionClient') : '';
       const extra = guided(state)
         ? `<label class="ba-consent ba-check"><input type="checkbox" name="acceptRemote"${state.acceptRemote ? ' checked' : ''}${disabled()}><span><strong>${escaped('acceptRemote')}</strong><small>${escaped('acceptRemoteHint')}</small></span></label><fieldset class="ba-options ba-options--inline ba-times"><legend>${escaped('contactTimes')}</legend><div>${Object.keys(CONTACT_TIMES).map((key) => `<label class="ba-option${state.contactTimes.includes(key) ? ' is-selected' : ''}"><input type="checkbox" name="contactTimes" value="${key}"${state.contactTimes.includes(key) ? ' checked' : ''}${disabled()}><span>${escapeHtml(labelOf(CONTACT_TIMES, key, state.language))}</span></label>`).join('')}</div></fieldset>`
         : '';
-      return `<div class="ba-grid">${field('name', 'text', 120, 'name')}${field('email', 'email', 254, 'email')}${field('phone', 'tel', 32, 'tel')}${region}</div>${guided(state) ? radios('contactPreference', CONTACT_PREFERENCES, 'contactPreference', 'inline') : ''}${extra}<div class="ba-honeypot" aria-hidden="true"><label for="${id('website')}">${escaped('website')}</label><input id="${id('website')}" name="website" type="text" autocomplete="off" tabindex="-1" value=""></div><label class="ba-consent"><input name="consent" type="checkbox"${state.consent ? ' checked' : ''}${invalid('consent')} required${disabled()}><span>${escapeHtml(consentText)}</span></label><p class="ba-fine">${escaped('consentHint')} <a href="https://besoinavocat.ca/politique-de-confidentialite/" target="_blank" rel="noopener noreferrer">${escaped('privacy')}</a></p>`;
+      return `<div class="ba-grid">${field('name', 'text', 120, 'name')}${field('email', 'email', 254, 'email')}${field('phone', 'tel', 32, 'tel')}${region}</div>${guided(state) ? radios('contactPreference', CONTACT_PREFERENCES, 'contactPreference', 'inline') : ''}${extra}${ready() ? '' : `<p class="ba-fine">${escaped('contactDashboard')}</p>`}<div class="ba-honeypot" aria-hidden="true"><label for="${id('website')}">${escaped('website')}</label><input id="${id('website')}" name="website" type="text" autocomplete="off" tabindex="-1" value=""></div>${ready() ? `<label class="ba-consent"><input name="consent" type="checkbox"${state.consent ? ' checked' : ''}${invalid('consent')} required${disabled()}><span>${escapeHtml(consentText)}</span></label><p class="ba-fine">${escaped('consentHint')} <a href="https://besoinavocat.ca/politique-de-confidentialite/" target="_blank" rel="noopener noreferrer">${escaped('privacy')}</a></p>` : ''}`;
     }
     function formatDate(value) {
       try { return new Date(value + 'T12:00:00').toLocaleDateString(state.language === 'en' ? 'en-CA' : 'fr-CA', { year: 'numeric', month: 'long', day: 'numeric' }); }
@@ -668,7 +691,7 @@
       if (steps.includes('availability')) groups.push(group('availability', 'reviewAvailability', [row(text('availabilityMode'), state.availabilityMode === 'slots'
         ? state.slots.slice().sort().map((slot) => `${dayLabel(slot.slice(0, 10))} · ${labelOf(PERIODS, slot.slice(11), lang)}`).join(', ') : labelOf(AVAILABILITY_MODES, state.availabilityMode, lang), true)]));
       if (steps.includes('preferences')) groups.push(group('preferences', 'reviewPreferences', [row(text('region'), labelOf(REGIONS, state.region, lang)), row(text('plan'), labelOf(PLANS, state.periodicity, lang))]));
-      if (ready()) {
+      if (ready() || String(state.name || '').trim() || String(state.email || '').trim()) {
         const rows = [row(text('name'), state.name.trim()), row(text('email'), state.email.trim()), row(guided(state) && state.contactPreference === 'phone' ? text('phoneRequired') : text('phone'), state.phone.trim() || text('optionalEmpty'))];
         if (state.role === 'client') rows.push(row(text('region'), labelOf(REGIONS, state.region, lang)));
         if (guided(state)) {
@@ -676,7 +699,7 @@
           rows.push(row(text('acceptRemote'), text(state.acceptRemote ? 'yes' : 'no'), true));
           rows.push(row(text('contactTimes'), state.contactTimes.length ? Object.keys(CONTACT_TIMES).filter((key) => state.contactTimes.includes(key)).map((key) => labelOf(CONTACT_TIMES, key, lang)).join(', ') : text('optionalEmpty')));
         }
-        rows.push(row(text('summaryConsent'), text('agreed')));
+        if (ready()) rows.push(row(text('summaryConsent'), text('agreed')));
         groups.push(group('contact', 'reviewContact', rows));
       } else groups.push(`<p class="ba-fine">${escaped('reviewEmpty')}</p>`);
       const changed = changedUncertainAttempt(state) ? `<div class="ba-notice" role="status">${escaped('changedAttempt')}</div>` : '';
@@ -714,7 +737,8 @@
         const pro = state.step === 'domain' && state.role === 'professional';
         const last = state.step === 'review';
         const next = last
-          ? `<button class="ba-button" type="submit"${!ready() || state.pending ? ' disabled' : ''}>${escaped(state.pending ? 'sending' : changedUncertainAttempt(state) ? 'submitChanged' : 'submit')}</button>`
+          ? (ready() ? `<button class="ba-button" type="submit"${state.pending ? ' disabled' : ''}>${escaped(state.pending ? 'sending' : changedUncertainAttempt(state) ? 'submitChanged' : 'submit')}</button>`
+            : state.role === 'client' ? `<button class="ba-button" type="submit" data-ba-handoff="true">${escaped('toDashboard')} <span aria-hidden="true">→</span></button>` : `<button class="ba-button" type="submit" disabled>${escaped('submit')}</button>`)
           : `<button class="ba-button" type="submit"${disabled()}>${escaped(state.returnToReview ? 'backToReview' : 'next')} <span aria-hidden="true">→</span></button>`;
         view.innerHTML = `${progress}${status}<form novalidate aria-busy="${state.pending}">${error}<h2 tabindex="-1" data-ba-step-heading>${escaped(pro ? 'domainTitlePro' : state.step + 'Title')}</h2><p class="ba-hint">${escaped(pro ? 'domainHintPro' : state.step + 'Hint')}</p>${sections[state.step]()}<div class="ba-actions">${index > 0 ? `<button class="ba-back" type="button" data-ba-action="back"${disabled()}>← ${escaped('previous')}</button>` : '<span></span>'}${next}</div></form>`;
       }
@@ -759,7 +783,7 @@
     }
     function advance() {
       if (state.returnToReview) {
-        const pending = validate(state, ready() ? 'contact' : 'availability');
+        const pending = validate(ready() ? state : Object.assign({}, state, { consent: true }), 'contact');
         if (pending) { state.step = FIELD_STEPS[pending.field] || 'contact'; setError(pending); return; }
         state.step = 'review'; state.returnToReview = false;
       } else {
@@ -857,12 +881,14 @@
       event.preventDefault();
       if (state.pending || state.receipt) return;
       captureVisibleFields();
-      // Without an open intake, contact details are neither collected nor validated.
-      const exploring = !ready() && (state.step === 'contact' || state.step === 'review');
-      const failure = validate(state, exploring ? 'availability' : state.step);
+      // Without an open intake, nothing is sent here: the answers go to the dashboard signup, which asks its own consent.
+      const failure = ready() ? validate(state, state.step) : validate(Object.assign({}, state, { consent: true, reviewed: true }), state.step);
       if (failure) { setError(failure); return; }
       if (state.step !== 'review') { advance(); return; }
-      if (!ready()) { setError({ key: 'serviceUnavailable' }); return; }
+      if (!ready()) {
+        if (state.role !== 'client') { setError({ key: 'serviceUnavailable' }); return; }
+        global.location.assign(dashboardUrl(state)); return;
+      }
       let request;
       try { request = attempt.prepare(payloadFrom(state)); } catch (_) { setError({ key: 'secureUnavailable' }); return; }
       if (!state.requestLanguage) state.requestLanguage = state.language;

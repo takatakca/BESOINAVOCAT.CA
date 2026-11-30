@@ -1,5 +1,13 @@
 # DECISIONS — BESOINAVOCAT.CA
 
+## D-052 — La demande guidée devient la fiche du premier dossier (30 novembre 2026)
+- Quand la réception des demandes est fermée, `/demande` ne s'arrête plus : la personne remplit tout (domaine, questions du domaine, situation, urgence, échéance, autres parties, aide juridique, disponibilités, coordonnées) et le dernier bouton « Créer mon tableau de bord avec ces réponses » l'envoie à l'inscription du portail.
+- Les réponses voyagent dans le fragment de l'adresse (`#demande=`), jamais envoyé au serveur ni conservé dans le navigateur; le tableau de bord les lit une fois puis efface l'adresse. Nom et courriel préremplissent l'inscription; rien n'est redemandé.
+- Après la vérification (code ou Google), la demande est gardée côté serveur sur le compte client (`client_pending_requests`, 60 jours) : elle survit au passage par la carte Stripe et par Google. Le premier dossier s'ouvre prérempli (titre, domaine, résumé) et la demande devient la « Fiche du dossier » (`case_fiches`), classée par domaine, avec les questions propres au domaine qu'on peut compléter plus tard.
+- L'échéance indiquée devient une échéance du dossier, visible par la personne, « à confirmer avec votre avocat ». Le téléphone est gardé s'il n'y en a pas déjà un.
+- Un avocat voit, avant d'accepter, un aperçu sans identité (domaine, situation, urgence, réponses du domaine) : jamais le nom, le téléphone, les autres parties ni le revenu.
+- Tables dans la base SQLite du portail seulement : aucune modification de Supabase.
+
 ## D-050 — La page d'accueil du portail montre tout ce que la plateforme offre, en français et en anglais (30 novembre 2026)
 
 Le propriétaire a rejeté la page du lot 12 (D-049) le 30 nov 2026 à 02:48 : « aucun logo, aucune mention, le robot n'apparaît pas, pas de pop-up, pas de screen, pas de traducteur ». À 02:50 : « tu vas lire tout l'ensemble du projet GitHub, Google Drive […] t'assurer que le tout est bien apparent sur la front page, parce que c'est le même qu'on va pouvoir vendre le projet complet ». Le lot 13 (fil « Revamp portal dashboard to premium level ») rebâtit l'écran avant connexion (`signedOut()` dans `platform/public/app.js`, bloc « Lot 13 » dans `styles.css`) à partir d'un inventaire du dépôt et du Drive (`docs/INVENTAIRE-OFFRE-2026-11-30.md`) :

@@ -1746,6 +1746,34 @@ body.signed-out .app-shell { min-height: 100vh; }
 .live-chat-note { margin: 0; padding: 6px 14px 10px; font-size: 11.5px; color: var(--muted); }
 @media (max-width: 900px) { .live-room { grid-template-columns: 1fr; } .live-chat { min-height: 240px; max-height: 360px; } }
 
+/* ==========================================================================
+   Fiche de demande et classement par domaine (30 novembre 2026, fil « Relier les formulaires du site à l'inscription »).
+   ========================================================================== */
+.fiche-card { display: grid; gap: 12px; padding: 20px 22px; border-left: 4px solid var(--gold, var(--navy-3)); }
+.client-cockpit .fiche-card { margin-bottom: 14px; }
+.fiche-card .ready-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.fiche-card h2 { margin: 0; font-size: 20px; line-height: 1.25; letter-spacing: -.01em; }
+.fiche-card > p { margin: 0; font-size: 14px; color: var(--ink-2); max-width: 70ch; }
+.fiche-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.fiche-section { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--sunken); min-width: 0; }
+.fiche-section h3 { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--gold-ink, var(--muted)); }
+.fiche-section dl { margin: 0; display: grid; gap: 6px; }
+.fiche-section dl > div { display: grid; gap: 1px; }
+.fiche-section dt { font-size: 12px; color: var(--muted); }
+.fiche-section dd { margin: 0; font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
+.fiche-recap { margin: 0 0 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--sunken); }
+.fiche-recap summary { display: flex; align-items: center; gap: 8px; padding: 10px 14px; cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
+.fiche-recap summary svg { width: 16px; height: 16px; color: var(--green-dark); flex-shrink: 0; }
+.fiche-recap .fiche-grid { padding: 0 12px 12px; grid-template-columns: 1fr; }
+.domain-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; }
+.domain-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line-strong, var(--line)); background: var(--surface); color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; }
+.domain-chip span { font-size: 11.5px; color: var(--muted); }
+.domain-chip[aria-pressed="true"] { background: var(--navy-2); border-color: var(--navy-2); color: #fff; }
+.domain-chip[aria-pressed="true"] span { color: rgb(255 255 255 / 75%); }
+.pending-request { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0 0; }
+.pending-request p { margin: 0; flex: 1 1 220px; }
+.auth-carried { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 12px; padding: 10px 12px; border-radius: var(--r); background: var(--green-pale, #e6f3ec); color: var(--green-dark, #17603b); font-size: 13px; line-height: 1.45; }
+.auth-carried svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: 1px; }
 /* Lot 17 — repasse du tableau de bord connecté : dock d'aide sur une ligne, pied de page et en-têtes de rendez-vous sur téléphone. */
 .help-dock { display: grid; grid-template-columns: auto auto; justify-items: end; align-items: center; column-gap: 8px; row-gap: 10px; }
 .help-dock .guide-panel, .help-dock .help-menu { grid-column: 1 / -1; }

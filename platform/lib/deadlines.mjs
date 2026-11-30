@@ -87,8 +87,11 @@ export function createDeadlines({ db, access, audit, clock = Date.now }) {
       const rows = sql(`SELECT * FROM case_deadlines WHERE tenantId=? AND caseId=?${visible(role)} ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, dueDate, COALESCE(dueTime,'')`).all(user.tenantId, caseId);
       return { deadlines: rows.map(publicRow), canEdit: MANAGERS.includes(role), kinds: KINDS };
     },
-    create(user, caseId, body) {
-      access(user, caseId, MANAGERS);
+    // `fromRequest` : l'échéance connue d'une demande guidée, inscrite par le serveur dans le dossier de la personne
+    // cliente qui vient de le créer (fiche de demande, 30 novembre 2026); toujours visible d'elle.
+    create(user, caseId, body, { fromRequest = false } = {}) {
+      access(user, caseId, fromRequest ? ['owner', 'lawyer', 'client'] : MANAGERS);
+      if (fromRequest) body = { ...body, visibleToClient: true };
       const value = { kind: 'autre', note: '', dueTime: null, visibleToClient: 0, ...input(body) };
       return tx(() => {
         if (sql("SELECT COUNT(*) AS n FROM case_deadlines WHERE tenantId=? AND caseId=? AND status='open'").get(user.tenantId, caseId).n >= MAX_OPEN) throw new HttpError(409, 'TOO_MANY_DEADLINES', 'Ce dossier compte déjà 300 échéances ouvertes.');

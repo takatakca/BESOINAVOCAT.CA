@@ -257,19 +257,33 @@ test('a same-origin page submission is received without any cookie or credential
 
 // Passage vers le tableau de bord (18 nov 2026) : la page ne garde que le domaine (?domaine=) et le résumé (#resume=, jamais envoyé
 // au serveur) dans le lien « Créer mon tableau de bord », qui mène à /?signup=1 (ouverture directe de l'inscription dans app.js).
-test('handoffFrom and dashboardUrl keep only the domain and the summary of a client request, never contact details or other parties', () => {
-  const full = detailedState({ domain: 'civil', summary: '  Résumé fictif de la situation.\r\n ', name: 'Personne Fictive', email: 'fictif@example.test', otherPartiesNames: 'Partie adverse fictive' });
-  assert.deepEqual(plain(api.handoffFrom(full)), { domain: 'civil', summary: 'Résumé fictif de la situation.' });
+test('handoffFrom and dashboardUrl carry every answer of a client request to the dashboard, in the fragment only (owner, 2026-11-30)', () => {
+  const full = detailedState({ domain: 'civil', answers: { topic: 'debt', notice: 'received', amountBand: 'under_5000' }, summary: '  Résumé fictif de la situation.\r\n ', name: 'Personne Fictive', email: 'fictif@example.test', phone: '514 555-0100', otherPartiesNames: 'Partie adverse fictive', hasDeadline: 'yes', deadline: in30days(), contactPreference: 'email' });
+  const handoff = plain(api.handoffFrom(full));
+  assert.equal(handoff.domain, 'civil');
+  assert.equal(handoff.summary, 'Résumé fictif de la situation.');
+  assert.equal(handoff.name, 'Personne Fictive');
+  assert.equal(handoff.email, 'fictif@example.test');
+  assert.equal(handoff.phone, '514 555-0100');
+  assert.deepEqual(handoff.answers, { topic: 'debt', notice: 'received', amountBand: 'under_5000' });
+  assert.deepEqual(handoff.otherParties, { status: 'named', names: 'Partie adverse fictive' });
+  assert.deepEqual(handoff.legalAid, { interest: 'check', household: 'single', income: 'under_30000' });
+  assert.deepEqual(handoff.availability, { asap: true });
+  assert.deepEqual(handoff.contactTimes, ['morning', 'evening']);
+  assert.equal(handoff.deadline, in30days());
+  assert.equal(handoff.region, 'laval');
   assert.equal(api.handoffFrom({ ...full, role: 'professional' }), null, 'a professional interest leaves nothing');
-  assert.equal(api.handoffFrom({ ...full, domain: '', summary: '' }), null, 'nothing to carry');
+  assert.equal(api.handoffFrom({ ...full, domain: '', summary: '', name: '', email: '' }), null, 'nothing to carry');
   assert.equal(api.handoffFrom(null), null);
   const url = api.dashboardUrl(full);
-  assert.equal(url, `/?signup=1&domaine=civil#resume=${encodeURIComponent('Résumé fictif de la situation.')}`);
-  assert.ok(!url.includes('Fictive') && !url.includes('example.test') && !url.includes('adverse'), 'no contact detail or other party in the link');
-  assert.equal(api.dashboardUrl({ ...full, domain: 'pas-un-domaine', summary: 'x'.repeat(2000) }), `/?signup=1#resume=${'x'.repeat(1500)}`);
-  assert.equal(api.dashboardUrl({ ...full, domain: 'family', summary: '' }), '/?signup=1&domaine=family');
+  assert.ok(url.startsWith('/?signup=1&domaine=civil#demande='), url);
+  const query = url.slice(0, url.indexOf('#'));
+  assert.ok(!query.includes('Fictive') && !query.includes('example.test') && !query.includes('adverse'), 'nothing personal in the part sent to the server');
+  assert.deepEqual(JSON.parse(decodeURIComponent(url.slice(url.indexOf('#demande=') + 9))), handoff);
+  assert.equal(JSON.parse(decodeURIComponent(api.dashboardUrl({ ...full, domain: 'pas-un-domaine', summary: 'x'.repeat(2000) }).split('#demande=')[1])).summary.length, 1500);
   assert.equal(api.dashboardUrl({ ...full, role: 'professional' }), '/?signup=1');
   assert.equal(api.DASHBOARD_URL, '/?signup=1');
   assert.ok(script.includes("escaped('dashboardButton')") && script.includes('dashboardBlock('), 'the page renders the dashboard button on receipt and while intake is closed');
-  for (const lang of ['fr', 'en']) for (const key of ['dashboardTitle', 'dashboardButton', 'dashboardText', 'dashboardClosed']) assert.equal(typeof api.COPY[lang][key], 'string');
+  assert.ok(script.includes("escaped('toDashboard')") && script.includes('global.location.assign(dashboardUrl(state))'), 'while intake is closed, the last step opens the dashboard with the answers');
+  for (const lang of ['fr', 'en']) for (const key of ['dashboardTitle', 'dashboardButton', 'dashboardText', 'dashboardClosed', 'toDashboard', 'contactDashboard']) assert.equal(typeof api.COPY[lang][key], 'string');
 });

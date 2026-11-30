@@ -547,3 +547,11 @@ test('lot 31: the live panels name people (participants, video attendance, open 
   assert.match(live, /<td title="\$\{esc\(e\.subject\)\}">\$\{esc\(nameOf\(e\.subject\)\)\}<\/td>/u, 'journal rows keep the identifier in the tooltip');
   assert.doesNotMatch(live, /<strong>\$\{esc\(p\.subject\)\}<\/strong>/u);
 });
+
+test('lot 35: the Équipe panel asks the overview first and only team members request the console (no 404 for the others)', async () => {
+  const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
+  const start = live.indexOf('async function paintTeam');
+  const body = live.slice(start, live.indexOf('schedule(\'team\'', start));
+  assert.ok(body.indexOf('await overview()') < body.indexOf("api('/api/telephony/team')"), 'overview read before the console');
+  assert.match(body, /if \(!o\.team\) \{ reserved\(\); return; \}/u);
+});

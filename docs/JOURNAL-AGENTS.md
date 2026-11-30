@@ -465,3 +465,10 @@ Fichier ajouté : `docs/INDEX-CLASSEMENT-PC-2026-11-26.md` (structure et totaux 
 ### 2026-11-30 13:47 UTC — Dashboard — DÉBUT + FIN ET PR lot 34
 - Fichiers : lib/case-timeline.mjs, test/api.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
 - Lot 34 : la chronologie nomme les personnes dans les titres d'appel et les présences vidéo (comptes; identifiant conservé sans compte). 476/476 tests. Capture lot34/avocat-chronologie-zoom.png.
+
+### 2026-11-30 13:45 UTC — Dashboard — FUSION lot 34
+- PR 157 fusionnée (squash) dans main : 6c9aa92. Lot 34 : chronologie nommée (titres d'appel, présences vidéo). Mise en ligne par le fil « Terminer ce qui reste ».
+
+### 2026-11-30 13:55 UTC — Dashboard — DÉBUT + FIN ET PR lot 35
+- Fichiers : public/live.js (paintTeam), test/live.test.mjs, platform/Dockerfile (HEALTHCHECK 10 s), docs/COCKPIT-PREMIUM-2026-11-04.md.
+- Lot 35 : balayage réel des 15 écrans propre (aucun identifiant brut); la console Équipe n'est demandée qu'aux membres du groupe (plus de 404); contrôle de santé Docker toutes les 10 s pour écourter le « Degraded » de Coolify après bascule. 477/477 tests.

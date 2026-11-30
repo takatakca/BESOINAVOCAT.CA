@@ -610,3 +610,26 @@ test('lot 45: server variable names are shown only to the lawyer or the person i
   const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.ok(app.includes('staff: () => isStaff(),'));
 });
+
+test('lot 50: before a lawyer accepts, the client’s next step follows the preparation (what is missing, then « prêt »), never « votre avocat vous écrira »', async () => {
+  const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
+  const src = live.slice(live.indexOf('function prepStep'), live.indexOf('async function paintClientHome'));
+  const prepStep = new Function('bridge', 'icon', `${src}; return prepStep;`)({ canMutate: () => true }, () => '');
+  const missingAll = prepStep({ status: 'preparation', domain: null, summary: '' }, [], null);
+  assert.equal(missingAll.title, 'Préparez votre dossier');
+  assert.equal(missingAll.text, 'Il reste à préciser le domaine, écrire quelques phrases de résumé, ajouter une première pièce.');
+  assert.match(missingAll.action, /data-action="case-profile"/u);
+  const docsOnly = prepStep({ status: 'preparation', domain: 'civil', summary: 'Résumé' }, [], null);
+  assert.equal(docsOnly.text, 'Il reste à ajouter une première pièce.');
+  assert.match(docsOnly.action, /data-action="upload"/u);
+  const ready = prepStep({ status: 'preparation', domain: 'civil', summary: 'Résumé' }, [{ id: 'd1' }], null);
+  assert.match(ready.action, /data-action="case-ready"/u);
+  assert.match(prepStep({ status: 'pret', domain: 'civil' }, [], null).title, /En attente d’un avocat du domaine/u);
+  assert.equal(prepStep({ status: 'accepte' }, [], null), null, 'accepted: the usual steps apply');
+  assert.equal(prepStep({ status: 'preparation' }, [], 'Me Paul Essai'), null, 'a lawyer is already on the dossier');
+  assert.equal(prepStep(null, [], null), null);
+  const home = live.slice(live.indexOf('async function paintClientHome'), live.indexOf('// ---------- Échéances du dossier'));
+  assert.match(home, /: prepStep\(bridge\.profile\?\.\(\), docs, lawyer\) \|\| \{ tone: 'ok', title: 'Rien à faire pour l’instant'/u, 'after requests, dates and meetings');
+  const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(app, /profile: \(\) => state\.detail\?\.case\?\.profile \|\| null/u, 'the bridge exposes the readiness profile');
+});

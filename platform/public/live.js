@@ -441,6 +441,19 @@
     const found = Object.values(people).find(p => p.role === 'lawyer' && p.name) || Object.values(people).find(p => p.role === 'owner' && p.name);
     return found ? found.name : null;
   }
+  // Lot 50 : tant qu'aucun avocat n'a accepté le dossier, la prochaine étape suit la préparation (lot 47 : case-ready),
+  // jamais « votre avocat vous écrira ». Ce qui manque est nommé; rien n'est promis (ni acceptation ni délai).
+  function prepStep(profile, docs, lawyer) {
+    if (!profile || profile.status === 'accepte' || lawyer) return null;
+    const mutate = bridge.canMutate() ? '' : ' disabled';
+    if (profile.status === 'pret') return { tone: 'wait', title: 'En attente d’un avocat du domaine', text: 'Votre dossier est offert aux avocats du domaine. Vous serez avisé ici dès qu’un avocat l’accepte. Vous pouvez encore ajouter des pièces.', action: '' };
+    const missing = [!profile.domain && 'préciser le domaine', !String(profile.summary || '').trim() && 'écrire quelques phrases de résumé', !docs.length && 'ajouter une première pièce'].filter(Boolean);
+    if (!missing.length) return { tone: 'wait', title: 'Votre dossier peut être offert', text: 'Le domaine, le résumé et au moins une pièce y sont. Déclarez-le prêt : un avocat du domaine pourra l’accepter.', action: `<button type="button" class="button small" data-action="case-ready"${mutate}>${icon('check')}Mon dossier est prêt pour un avocat</button>` };
+    const action = !profile.domain || !String(profile.summary || '').trim()
+      ? `<button type="button" class="button small" data-action="case-profile"${mutate}>${profile.domain ? 'Écrire le résumé' : 'Préciser le domaine'}</button>`
+      : `<button type="button" class="button small" data-action="upload"${mutate}>${icon('upload')}Ajouter une pièce</button>`;
+    return { tone: 'wait', title: 'Préparez votre dossier', text: `Il reste à ${missing.join(', ')}.`, action };
+  }
   async function paintClientHome(node) {
     const lawyer = lawyerName();
     const who = lawyer || 'Votre avocat';
@@ -458,7 +471,7 @@
       ? { tone: 'wait', title: `${who} attend ${open.length === 1 ? 'une pièce' : `${open.length} pièces`}`, text: open[0].title + (open[0].dueDate ? `, d’ici le ${open[0].dueDate}` : ''), action: `<button type="button" class="button small" data-live-action="request-focus" data-id="${esc(open[0].id)}">${icon('upload')}Envoyer cette pièce</button>` }
       : soon ? { tone: soon.overdue ? 'late' : 'wait', title: soon.overdue ? `Une date communiquée par ${lawyer || 'votre avocat'} est passée` : `Date à retenir : ${daysText(soon)}`, text: dateText(soon), action: `<button type="button" class="button small" data-view="communications" data-ref-kind="deadline" data-ref-id="${esc(soon.id)}">Voir les échéances</button>` }
       : next ? { tone: 'ok', title: 'Prochain rendez-vous', text: when(next.scheduledAt) + (next.title ? ` · ${next.title}` : ''), action: `<button type="button" class="button small" data-view="communications" data-ref-kind="session" data-ref-id="${esc(next.id)}">Voir le rendez-vous</button>` }
-      : { tone: 'ok', title: 'Rien à faire pour l’instant', text: `${who} vous écrira ici. Vous pouvez ajouter une pièce ou lui écrire en tout temps.`, action: '' };
+      : prepStep(bridge.profile?.(), docs, lawyer) || { tone: 'ok', title: 'Rien à faire pour l’instant', text: `${who} vous écrira ici. Vous pouvez ajouter une pièce ou lui écrire en tout temps.`, action: '' };
     const tile = (attrs, glyph, title, sub) => `<button type="button" class="client-action" ${attrs}><span class="client-action-icon">${icon(glyph)}</span><strong>${esc(title)}</strong><small>${esc(sub)}</small></button>`;
     const mutate = bridge.canMutate() ? '' : ' disabled';
     node.innerHTML = `<div class="client-next" data-tone="${step.tone}"><span class="eyebrow">VOTRE PROCHAINE ÉTAPE</span><h2>${esc(step.title)}</h2><p>${esc(step.text)}</p>${step.action}</div>

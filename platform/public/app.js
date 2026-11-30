@@ -74,7 +74,7 @@
     googleReturn: new URLSearchParams(window.location.search).get('google') || '',
     handoff: null,
     mode: 'loading', view: 'home', cases: [], selectedId: null, detail: null,
-    capabilities: null, health: null, user: null, integrations: null, cockpitQuery: '', cockpitPanel: null, signupName: '',
+    capabilities: null, health: null, user: null, integrations: null, clients: null, clientsLoading: false, cockpitQuery: '', cockpitPanel: null, signupName: '',
     loginStep: 'email', loginEmail: '', loginNotice: '', frontLang: 'fr',
     documentCategory: '', onlyUnresolved: false, pageRequest: 0, searchResults: null, searchQuery: '', requestVersion: 0, sessionVersion: 0, caseLoading: false, busy: false,
     searchScope: 'all', searchMode: 'terms', searchMeta: null, searchRequest: 0, searchPending: false,
@@ -126,7 +126,7 @@
     state.pageRequest += 1;
     state.caseLoading = false;
     state.mode = 'signedout'; state.user = null; state.cases = []; state.detail = null;
-    state.selectedId = null; state.capabilities = null; state.integrations = null; state.searchResults = null; state.searchQuery = ''; state.searchMeta = null; state.overview = {}; state.overviewLoading = false;
+    state.selectedId = null; state.capabilities = null; state.integrations = null; state.clients = null; state.clientsLoading = false; state.searchResults = null; state.searchQuery = ''; state.searchMeta = null; state.overview = {}; state.overviewLoading = false;
     state.uploads = [];
     if (dialog.open) dialog.close();
     window.BAWorkspace?.reset();
@@ -1042,9 +1042,33 @@
     // (appels, rappel et Équipe restent dans le menu d'aide et les sections Appels et vidéo / Équipe).
     return `<div class="cockpit"><div class="intro cockpit-intro"><div><span class="eyebrow">TABLEAU DE BORD</span><h1>Bonjour.</h1><p>${esc(greeting)}</p></div><div class="intro-actions">${tutorialMemory.status === 'unseen' ? '' : `<button class="button subtle small" data-action="tutorial-start">${icon('compass')}Revoir la visite</button>`}<button class="button small" data-action="new-case"${canMutate() ? '' : ' disabled'}>${icon('plus')}Nouveau dossier</button></div></div>${banner}${caseSwitcher()}${caseReadiness()}${cockpitRail()}${casesOverview()}${requestsPanel}<div class="cockpit-grid">${workQueue()}${activityFeed()}</div>${cockpitIntegrations()}${quickSearch()}${readOnlyNote()}</div>`;
   }
+  // Annuaire des clients (lot 17b) : les personnes clientes des dossiers où l'on est avocat ou responsable. Aucune fiche
+  // n'est inventée : le nom et le courriel viennent du compte de la personne, le reste de ses dossiers.
+  const DEMO_CLIENTS = [{ subject: 'demo-client', name: 'Personne cliente — fictive', email: 'exemple@besoinavocat.ca', since: '2026-10-10T16:00:00Z', lastActivity: '2026-10-13T16:00:00Z',
+    cases: [{ id: 'demo-preparation', title: 'Préparer une première rencontre', reference: 'EXEMPLE 01', createdAt: '2026-10-12T16:00:00Z', domain: 'civil', domainLabel: 'Civil et contrats', status: 'preparation', lastActivity: '2026-10-13T16:00:00Z' },
+      { id: 'demo-classement', title: 'Organiser les pièces d’un dossier', reference: 'EXEMPLE 02', createdAt: '2026-10-10T16:00:00Z', domain: null, domainLabel: null, status: 'preparation', lastActivity: null }] }];
+  const CLIENT_STATUS = { preparation: ['En préparation', 'neutral'], pret: ['Prêt à accepter', 'warning'], accepte: ['Accepté', 'teal'] };
+  function clientList() { return state.demo ? DEMO_CLIENTS : state.clients || []; }
+  function clientInitials(person) { return (person.name || person.email || person.subject).split(/[\s@._-]+/u).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'CL'; }
+  async function loadClients() {
+    if (state.demo || state.mode !== 'authenticated' || state.clients !== null || state.clientsLoading) return;
+    state.clientsLoading = true;
+    try { state.clients = (await api('/api/clients')).clients || []; } catch { state.clients = []; } finally { state.clientsLoading = false; }
+    if (state.view === 'clients') render();
+  }
+  function clientCard(person) {
+    const cases = person.cases.map(item => { const [label, tone] = CLIENT_STATUS[item.status] || CLIENT_STATUS.preparation; return `<li class="queue-item"><span class="queue-icon">${icon('folder')}</span><span class="queue-text"><strong>${esc(item.title)}</strong><small>${esc(item.reference || 'Référence à préciser')}${item.domainLabel ? ` · ${esc(item.domainLabel)}` : ''} · ${item.lastActivity ? `dernière activité ${esc(date(item.lastActivity))}` : `ouvert le ${esc(date(item.createdAt))}`}</small></span><span class="tile-actions"><span class="badge ${tone}">${esc(label)}</span><button type="button" class="button secondary small" data-action="open-case" data-id="${esc(item.id)}">Ouvrir</button></span></li>`; }).join('');
+    return `<article class="client-card" data-client-filter="${esc(fold(`${person.name || ''} ${person.email || ''} ${person.subject} ${person.cases.map(item => `${item.title} ${item.reference}`).join(' ')}`))}"><div class="client-head"><span class="avatar">${esc(clientInitials(person))}</span><div class="client-identity"><h3>${esc(person.name || 'Nom non renseigné')}</h3><p>${person.email ? `<a href="mailto:${esc(person.email)}">${esc(person.email)}</a>` : 'Courriel non renseigné'}${state.demo ? ' · fictif' : ''}</p></div><div class="client-figures"><span><strong class="mono">${person.cases.length}</strong> dossier${person.cases.length > 1 ? 's' : ''}</span><span>${person.lastActivity ? `Actif le ${esc(date(person.lastActivity))}` : `Depuis le ${esc(date(person.since))}`}</span></div></div><ul class="queue-list">${cases}</ul></article>`;
+  }
   function clientsView() {
-    const rows = state.cases.map(item => `<li class="queue-item"><span class="queue-icon">${icon('folder')}</span><span class="queue-text"><strong>${esc(item.title)}</strong><small>${esc(item.reference || 'Référence à préciser')} · votre accès : ${esc(roleLabel(item.role))}</small></span><button type="button" class="button secondary small" data-action="open-case" data-id="${esc(item.id)}">Ouvrir</button></li>`).join('');
-    return `${intro('PERSONNES ET DOSSIERS', 'Clients', 'Les personnes sont rattachées à chaque dossier par leur compte et leurs habilitations.')}<section class="panel empty-state">${icon('users')}<h2>Annuaire des clients : bientôt</h2><p>Le pilote ne gère pas encore de fiches clients. Aucune fiche n’est inventée : retrouvez les personnes par leurs dossiers ci-dessous.</p></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Dossiers accessibles</h2><p>${state.demo ? 'Exemples fictifs.' : 'Selon vos habilitations.'}</p></div></div>${rows ? `<ul class="queue-list">${rows}</ul>` : '<p class="table-empty">Aucun dossier accessible.</p>'}</section>`;
+    const people = clientList();
+    const total = people.reduce((sum, person) => sum + person.cases.length, 0), ready = people.reduce((sum, person) => sum + person.cases.filter(item => item.status === 'pret').length, 0);
+    const lawyerSide = state.demo || state.cases.some(item => ['owner', 'lawyer'].includes(item.role));
+    const body = state.clientsLoading ? '<p class="table-empty">Chargement de l’annuaire…</p>'
+      : !lawyerSide ? `<div class="empty-state">${icon('users')}<h2>Réservé à l’avocat et au responsable.</h2><p>L’annuaire liste les personnes clientes des dossiers que vous suivez comme avocat ou responsable.</p></div>`
+        : people.length ? `<label class="searchbox" for="client-filter">${icon('search')}<input id="client-filter" type="search" placeholder="Rechercher un nom, un courriel, un dossier…" autocomplete="off" aria-label="Rechercher un client"></label><div class="client-list">${people.map(clientCard).join('')}</div><p id="client-filter-empty" class="table-empty" hidden>Aucun client ne correspond à cette recherche.</p>`
+          : `<div class="empty-state">${icon('users')}<h2>Aucune personne cliente pour l’instant.</h2><p>Dès qu’une personne vous rattache à son dossier, ou que vous acceptez un dossier prêt, elle apparaît ici avec ses dossiers.</p></div>`;
+    return `${intro('PERSONNES ET DOSSIERS', 'Clients', 'Chaque personne cliente, avec ses dossiers, son domaine et sa dernière activité. Rien n’est inventé : les données viennent des comptes et des dossiers.')}<div class="metrics">${metric('Personnes clientes', people.length, state.demo ? 'Exemple fictif' : 'Des dossiers que vous suivez', 'users')}${metric('Dossiers suivis', total, 'Avec une personne cliente', 'folder')}${metric('Prêts à accepter', ready, 'Dossiers marqués prêts', 'check')}</div><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Annuaire</h2><p>${state.demo ? 'Aperçu : une personne fictive.' : 'Les personnes clientes de vos dossiers, les plus actives en premier.'}</p></div><span class="badge outline">${people.length} client${people.length > 1 ? 's' : ''}</span></div><div class="panel-body">${body}${readOnlyNote()}</div></section>`;
   }
   function settingsView() {
     const tour = { unseen: 'pas encore vue', skipped: 'passée', done: 'terminée' }[tutorialMemory.status];
@@ -1067,7 +1091,8 @@
     if (!q) return null;
     const cases = state.cases.filter(item => fold(`${item.title} ${item.reference}`).includes(q)).slice(0, 6);
     const docs = (state.detail?.documents || []).filter(doc => fold(doc.name).includes(q)).slice(0, 6);
-    return { cases, docs };
+    const clients = clientList().filter(person => fold(`${person.name || ''} ${person.email || ''} ${person.subject}`).includes(q)).slice(0, 6);
+    return { cases, docs, clients };
   }
   function paintLocalSearch() {
     const box = document.getElementById('cockpit-search-results'), input = document.getElementById('cockpit-search');
@@ -1077,7 +1102,7 @@
     const row = (action, id, glyph, title, sub) => `<li><button type="button" class="search-hit" data-action="${action}" data-id="${esc(id)}">${icon(glyph)}<span><strong>${esc(title)}</strong><small>${esc(sub)}</small></span></button></li>`;
     const group = (title, rows, empty) => `<div class="search-group"><p class="search-group-title">${esc(title)}</p>${rows.length ? `<ul>${rows.join('')}</ul>` : `<p class="search-empty">${esc(empty)}</p>`}</div>`;
     const total = found.cases.length + found.docs.length;
-    box.innerHTML = `<p class="sr-only" role="status">${total} résultat${total > 1 ? 's' : ''} local${total > 1 ? 'aux' : ''}</p>${group('Dossiers', found.cases.map(item => row('open-case', item.id, 'folder', item.title, item.reference || 'Dossier')), 'Aucun dossier correspondant.')}${group('Pièces · dossier sélectionné', found.docs.map(doc => row('preview', doc.id, KIND_ICONS[docKind(doc)], doc.name, SOURCE_LABELS[doc.sourceType] || 'Pièce')), state.detail ? 'Aucune pièce correspondante.' : 'Aucun dossier sélectionné.')}${group('Clients', [], 'Annuaire des clients : bientôt.')}<button type="button" class="search-fulltext" data-action="cockpit-fulltext">${icon('search')}Chercher « ${esc(state.cockpitQuery.trim())} » dans le texte des pièces</button><p class="search-note">Recherche locale dans les données déjà chargées. Aucune IA n’est utilisée.</p>`;
+    box.innerHTML = `<p class="sr-only" role="status">${total} résultat${total > 1 ? 's' : ''} local${total > 1 ? 'aux' : ''}</p>${group('Dossiers', found.cases.map(item => row('open-case', item.id, 'folder', item.title, item.reference || 'Dossier')), 'Aucun dossier correspondant.')}${group('Pièces · dossier sélectionné', found.docs.map(doc => row('preview', doc.id, KIND_ICONS[docKind(doc)], doc.name, SOURCE_LABELS[doc.sourceType] || 'Pièce')), state.detail ? 'Aucune pièce correspondante.' : 'Aucun dossier sélectionné.')}${group('Clients', found.clients.map(person => row('open-clients', person.subject, 'users', person.name || person.email || person.subject, `${person.cases.length} dossier${person.cases.length > 1 ? 's' : ''}`)), state.clients || state.demo ? 'Aucun client correspondant.' : 'Annuaire des clients : ouvrez la page Clients.')}<button type="button" class="search-fulltext" data-action="cockpit-fulltext">${icon('search')}Chercher « ${esc(state.cockpitQuery.trim())} » dans le texte des pièces</button><p class="search-note">Recherche locale dans les données déjà chargées. Aucune IA n’est utilisée.</p>`;
     box.hidden = false; input?.setAttribute('aria-expanded', 'true');
   }
   function closeLocalSearch(clear = false) {
@@ -1418,7 +1443,7 @@
     else if (state.view === 'cases') main.innerHTML = casesView();
     else if (state.view === 'search') main.innerHTML = searchView() + (state.demo ? '' : '<section class="panel cockpit-panel live-panel" data-live="canlii" aria-label="Vérifier une décision citée" hidden></section>');
     else if (state.view === 'integrations') main.innerHTML = integrationsView();
-    else if (state.view === 'clients') main.innerHTML = clientsView();
+    else if (state.view === 'clients') { main.innerHTML = clientsView(); void loadClients(); }
     else if (state.view === 'settings') main.innerHTML = settingsView();
     else if (state.view === 'equipe') main.innerHTML = equipeView();
     else if (!state.detail) main.innerHTML = noCase();
@@ -2198,6 +2223,7 @@
     if (action === 'search-preview') void openSearchSource(Number(button.dataset.resultIndex));
     if (action === 'search-download') void openSearchSource(Number(button.dataset.resultIndex), true, button);
     if (action === 'open-case') void loadCase(button.dataset.id, 'documents', true);
+    if (action === 'open-clients') { closeLocalSearch(); navigate('clients'); }
     if (action === 'new-case') openNewCase();
     else if (action === 'case-profile') openCaseProfile();
     else if (action === 'case-ready' || action === 'case-reopen') void setCaseReadiness(action === 'case-ready' ? 'ready' : 'reopen', button);
@@ -2299,6 +2325,13 @@
         if (microphone) microphone.disabled = state.caseLoading || !window.BesoinAvocatDictation || !(window.SpeechRecognition || window.webkitSpeechRecognition);
         const status = document.getElementById('dictation-status'); if (status) status.textContent = state.dictationMessage;
       }
+      return;
+    }
+    if (event.target.id === 'client-filter') {
+      const query = fold(event.target.value);
+      let count = 0;
+      document.querySelectorAll('[data-client-filter]').forEach((card) => { card.hidden = !card.dataset.clientFilter.includes(query); if (!card.hidden) count += 1; });
+      const emptyNote = document.getElementById('client-filter-empty'); if (emptyNote) emptyNote.hidden = count !== 0;
       return;
     }
     if (event.target.id !== 'case-filter') return;

@@ -306,7 +306,7 @@ test('local search looks only at loaded names, sends nothing, and labels clients
   const box = h.node('cockpit-search-results');
   assert.equal(box.hidden, false);
   assert.match(box.innerHTML, /data-action="preview" data-id="doc-1"/u);
-  assert.match(box.innerHTML, /Annuaire des clients : bientôt/u);
+  assert.match(box.innerHTML, /Annuaire des clients : ouvrez la page Clients\./u);
   assert.match(box.innerHTML, /Recherche locale dans les données déjà chargées\. Aucune IA n’est utilisée/u);
   assert.equal(h.requests.length, 0);
 });

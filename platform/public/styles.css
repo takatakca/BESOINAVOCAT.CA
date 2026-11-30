@@ -1655,3 +1655,25 @@ body.signed-out .app-shell { min-height: 100vh; }
   .front-lang { padding: 3px 8px; font-size: 12px; }
   .front-nav .button.subtle.small { min-height: 32px; padding: 5px 10px; font-size: 13px; }
 }
+
+/* Lot 15 (30 novembre 2026) — finition : étapes en cartes illustrées, groupe avocat sur trois colonnes, questions en
+   cartes, titres de section sur une ligne. */
+.front-section-head { max-width: 760px; }
+.front-section-head p, .front-steps .front-section-head { max-width: 62ch; }
+.front-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.front-steps ol.front-step-grid { gap: 14px; margin-top: 28px; padding-top: 0; border-top: 0; }
+.front-step { position: relative; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.front-step-shot { position: relative; }
+.front-step .front-step-number { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 38px; height: 38px; margin: 0; border-radius: 50%; background: var(--navy); color: #d9c08a; font-size: 12.5px; letter-spacing: .06em; box-shadow: 0 6px 16px -6px rgb(15 27 45 / 50%); }
+.front-step h3 { font-size: 17px; margin: 0 0 6px; }
+.front-step p { max-width: none; font-size: 13.5px; }
+.front-faq dl { gap: 14px; }
+.front-faq dl > div { padding: 20px 22px 22px 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.front-faq dt { display: flex; align-items: flex-start; gap: 10px; }
+.front-faq dt::before { content: "?"; flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--navy); color: #d9c08a; font-size: 13px; font-weight: 700; }
+.front-faq dd { padding-left: 34px; }
+@media (max-width: 1100px) { .front-grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) {
+  .front-grid.three { grid-template-columns: minmax(0, 1fr); }
+  .front-faq dl > div { padding: 16px 16px 18px; }
+}

@@ -175,7 +175,11 @@ export function createStore({ dbPath, blobDir, blobKey = null }) {
           (SELECT COUNT(*) FROM messages g WHERE g.tenantId=c.tenantId AND g.caseId=c.id AND g.authorSubject<>m.subject AND g.createdAt>COALESCE(${lastRead},'')) AS newMessages
         FROM cases c JOIN members m ON c.tenantId=m.tenantId AND c.id=m.caseId
         WHERE c.tenantId=? AND m.subject=? ORDER BY c.createdAt,c.id`).all(user.tenantId, user.subject)
-        .map(row => ({ ...publicCase(row), unread: { documents: row.newDocuments, messages: row.newMessages, total: row.newDocuments + row.newMessages } }));
+        .map(row => {
+          // Lot 30 : pour l'avocat ou le responsable, la personne cliente du dossier (nom de compte si elle en a un).
+          const who = ['owner', 'lawyer'].includes(row.role) ? Object.entries(people(user.tenantId, row.id)).find(([, p]) => p.role === 'client') : null;
+          return { ...publicCase(row), unread: { documents: row.newDocuments, messages: row.newMessages, total: row.newDocuments + row.newMessages }, client: who ? { subject: who[0], name: who[1].name } : null };
+        });
     },
     // Annuaire des clients (lot 17b) : les personnes « client » des dossiers où l'on est avocat ou responsable, regroupées
     // par compte, avec leurs dossiers et la dernière activité (pièce ou message). Les comptes et profils viennent des

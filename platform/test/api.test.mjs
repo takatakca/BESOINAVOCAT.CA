@@ -572,3 +572,15 @@ test('lot 25: the dossier detail names its people (role, and the account name wh
   const asLawyer = (await f.request(`/api/cases/${created.id}`, { token: 'lawyer' })).json;
   assert.equal(asLawyer.people.alice.name, 'Alice Fictive', 'the lawyer sees the client name too');
 });
+
+test('lot 30: /api/cases names the client of each dossier for the lawyer (account name when one exists), never for the client herself', async t => {
+  const f = await fixture(t);
+  const created = await f.createCase('alice', 'Dossier client nommé');
+  f.member(created.id, 'lawyer', 'lawyer');
+  const now = new Date().toISOString();
+  f.app.store.db.prepare('INSERT INTO client_accounts (subject, tenantId, email, name, active, createdAt, updatedAt) VALUES (?,?,?,?,1,?,?)').run('alice', 'tenant-a', 'alice@example.test', 'Alice Fictive', now, now);
+  const asLawyer = (await f.request('/api/cases', { token: 'lawyer' })).json.cases.find(c => c.id === created.id);
+  assert.equal(JSON.stringify(asLawyer.client), JSON.stringify({ subject: 'alice', name: 'Alice Fictive' }));
+  const asClient = (await f.request('/api/cases')).json.cases.find(c => c.id === created.id);
+  assert.equal(asClient.client, null);
+});

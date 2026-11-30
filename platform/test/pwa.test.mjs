@@ -86,6 +86,22 @@ test('store screenshots listed in the manifest are served with their declared si
   }
 });
 
+test('lot 15: every front-page card screenshot referenced by app.js is served by the portal (not only present on disk)', async t => {
+  const source = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  const images = [...new Set([...source.matchAll(/'(annuaire|avocat|dossiers|echanges|equipe|inscription|outils|pieces|recherche|rendezvous|temps)'/gu)].map(m => m[1]))];
+  assert.ok(images.length >= 11, `front images referenced: ${images.join(', ')}`);
+  const directory = await mkdtemp(join(tmpdir(), 'besoinavocat-pwa-'));
+  const app = createApp({ dbPath: join(directory, 'test.sqlite'), blobDir: join(directory, 'blobs'), env: {}, authenticate: async () => null });
+  app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  t.after(async () => { await new Promise((done, fail) => app.close(error => error ? fail(error) : done())); await rm(directory, { recursive: true, force: true }); });
+  for (const name of images) {
+    const response = await fetch(`http://127.0.0.1:${app.address().port}/screenshots/front/${name}.png`);
+    assert.equal(response.status, 200, `/screenshots/front/${name}.png must be in the server's static map`);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    assert.equal(`${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}`, '1440x900', name);
+  }
+});
+
 test('pwa.js offers TV remote navigation only on TVs or with ?tv=1', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../public/pwa.js', import.meta.url), 'utf8');

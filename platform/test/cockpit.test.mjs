@@ -1270,3 +1270,20 @@ test('lot 48: for a lawyer, the « Nouvelles demandes » instrument counts the r
   const reviewer = harness(); signedIn(reviewer); reviewer.ui.state.capabilities = { lawyerSpace: { account: true }, intakeReview: true }; reviewer.ui.render();
   assert.match(reviewer.main(), /Nouvelles demandes/u, 'the intake reviewer keeps the intake counts');
 });
+
+test('lot 49: the client sees which lawyer accepted the dossier (contact card and readiness), and a plain line when none has', () => {
+  const h = harness(); const { detail } = signedIn(h, { role: 'client' });
+  h.ui.navigate('cases'); h.ui.render();
+  assert.match(h.main(), /<p class="contact-who">Aucun avocat n’a encore accepté votre dossier\.<\/p>/u);
+  detail.people = { ...(detail.people || {}), 'avocat-x': { role: 'lawyer', name: 'Me Paul Essai' } };
+  detail.case.profile = { status: 'accepte', domain: 'civil', domainLabel: 'Civil', summary: 'Résumé', acceptedAt: '2026-11-30T19:00:00Z' };
+  h.ui.render();
+  const html = h.main();
+  assert.match(html, /<strong>Me Paul Essai<\/strong> a accepté votre dossier\./u, '« Me » is never doubled');
+  assert.doesNotMatch(html, /Me Me/u);
+  h.ui.navigate('home'); h.ui.render();
+  assert.match(h.main(), /Dossier accepté par Me Paul Essai/u);
+  detail.people = { 'avocat-x': { role: 'lawyer', name: null } };
+  h.ui.render();
+  assert.match(h.main(), /Dossier accepté par un avocat/u, 'no account name: nothing is invented');
+});

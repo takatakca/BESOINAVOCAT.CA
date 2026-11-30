@@ -162,6 +162,12 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 49 — la personne cliente voit quel avocat a accepté son dossier (2026-11-30)
+
+- Le panneau d'état du dossier dit « Dossier accepté par Me X » quand l'avocat a un nom de compte ; sinon il garde « Dossier accepté par un avocat » (rien d'inventé).
+- La carte « Votre avocat » de la personne cliente ajoute une ligne : « Me X a accepté votre dossier. » ou « Aucun avocat n'a encore accepté votre dossier. ». Les coordonnées temporaires fournies par le propriétaire le 2026-11-11 restent telles quelles (décision du propriétaire).
+- « Me » n'est jamais doublé (`caseLawyerName()` dans platform/public/app.js). Test : cockpit.test.mjs (lot 49).
+
 ## Lot 48 — l'instrument « Dossiers prêts » pour l'avocat (2026-11-30)
 
 - Pour un avocat qui a un compte avocat et qui n'est pas réviseur des demandes, l'instrument « Nouvelles demandes » du cockpit devient « Dossiers prêts ». Il affiche le nombre de dossiers prêts de ses domaines (`state.ready.total`).

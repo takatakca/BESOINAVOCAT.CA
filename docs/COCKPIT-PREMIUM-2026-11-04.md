@@ -162,6 +162,12 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 37 — balayage d'accessibilité des 15 écrans (30 novembre 2026)
+
+- Session réelle, avocat et client (`real37.mjs`) : boutons et liens sans nom accessible, champs sans étiquette, images sans texte de remplacement, identifiants en double, sauts de niveau de titre. Résultat : aucun bouton, champ ou image fautif (le champ fichier caché du dépôt est volontairement `aria-hidden`, déclenché par le bouton « choisissez-les »); trois sauts h2 → h4 : les fiches « Pièces demandées » (accueil, pièces) et les cartes de forfait de l'abonnement (réglages).
+- `live.js` : ces cartes passent en `<h3>` (demandes, forfaits, grille de prix); `styles.css` : `.live-card h3` reçoit le même style que `.live-card h4`. Test `live.test.mjs` lot 37.
+- Reste conforme : un seul h1 par écran, étiquettes sur tous les champs visibles, aucun identifiant dupliqué.
+
 ## Lot 36 — balayage téléphone (390 px) : deux débordements corrigés (30 novembre 2026)
 
 - Balayage des 15 écrans en session réelle au format téléphone (390 × 844, `real36.mjs`, mesure du défilement horizontal et des éléments plus larges que l'écran). Deux débordements réels : la page du dossier côté client s'élargissait de 21 px (les deux boutons « Par chat / Par courriel » de la fiche contact ne pouvaient pas rétrécir dans leur rangée), et les encadrés « à activer » des réglages dépassaient leur panneau de 14 à 44 px (noms de variables insécables). Les puces de la page d'accueil et le tableau du journal dépassent dans un conteneur qui défile : voulu.

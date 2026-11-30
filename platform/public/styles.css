@@ -1229,8 +1229,8 @@ dialog::backdrop { background: rgb(15 23 42 / 32%); backdrop-filter: blur(3px); 
 .span-all { grid-column: 1 / -1; }
 .live-panel .panel-body { display: grid; gap: 16px; }
 .live-block { display: grid; gap: 14px; }
-.live-block h3, .live-card h4 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1rem; color: var(--ink); }
-.live-block h3 svg, .live-card h4 svg { width: 18px; height: 18px; color: var(--accent); }
+.live-block h3, .live-card h4, .live-card h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1rem; color: var(--ink); }
+.live-block h3 svg, .live-card h4 svg, .live-card h3 svg { width: 18px; height: 18px; color: var(--accent); }
 .live-sub { margin: 18px 0 8px; font-size: .78rem; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
 .live-card { display: grid; gap: 8px; align-content: start; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow-1); }
 .live-card p { margin: 0; color: var(--ink-2); }

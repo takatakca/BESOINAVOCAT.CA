@@ -521,3 +521,6 @@ PR 163 fusionnée (squash) dans main : 5a920d7. Mode « contrast » du balayage 
 
 ## 2026-11-30 17:27 UTC — Dashboard — FIN ET PR lot 41
 - Lot 41 vérifié en navigateur réel (échange, temps, pièce demandée, échéance), balayage QA complet sans constat, 483/483 tests. PR ouverte, fusion dès les contrôles verts. Marqueur dans le conteneur : « is-revealed » dans /app.js et /styles.css.
+
+## 2026-11-30 17:37 UTC — Dashboard — FUSION lot 41
+PR 165 fusionnée (squash) dans main : 9177867. « Ouvrir » depuis la chronologie mène à la ligne exacte. Marqueur conteneur : « is-revealed » dans /app.js et /styles.css. Suite : lot 42.

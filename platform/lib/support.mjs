@@ -11,7 +11,7 @@ const MAX_OPEN_PER_PERSON = 5;
 const MAX_PER_DAY = 10;
 const missing = () => new HttpError(404, 'NOT_FOUND', 'Demande d’aide introuvable.');
 
-export function createSupport({ db, audit, isAgent = () => false, memberOf = () => false, clock = Date.now }) {
+export function createSupport({ db, audit, isAgent = () => false, memberOf = () => false, clock = Date.now, onEvent = () => {} }) {
   if (!db || typeof audit !== 'function') throw new Error('Support requires db and audit');
   db.exec(`
     CREATE TABLE IF NOT EXISTS support_tickets (
@@ -31,6 +31,8 @@ export function createSupport({ db, audit, isAgent = () => false, memberOf = () 
   const sql = query => db.prepare(query);
   const now = () => new Date(clock()).toISOString();
   const agent = user => Boolean(isAgent(user));
+  // Lot 55 : avis (courriel + appareils) sans jamais bloquer ni faire échouer la demande.
+  const emit = (kind, user, row) => { try { onEvent(kind, user, row); } catch { /* jamais bloquant */ } };
   const tx = fn => { db.exec('BEGIN IMMEDIATE'); try { const v = fn(); db.exec('COMMIT'); return v; } catch (error) { db.exec('ROLLBACK'); throw error; } };
   const reference = () => { for (;;) { const ref = `SUP-${String(randomInt(0, 1_000_000)).padStart(6, '0')}`; if (!sql('SELECT 1 FROM support_tickets WHERE reference=?').get(ref)) return ref; } };
   const publicTicket = (row, viewer) => {
@@ -80,6 +82,7 @@ export function createSupport({ db, audit, isAgent = () => false, memberOf = () 
       return sql('SELECT * FROM support_tickets WHERE id=?').get(id);
     });
     audit(user, caseId, 'support.ticket.created', id, { category: value.category, priority });
+    if (priority === 'urgente') emit('support_urgent', user, row);
     return { ticket: publicTicket(row, user) };
   }
 
@@ -103,6 +106,7 @@ export function createSupport({ db, audit, isAgent = () => false, memberOf = () 
       sql('UPDATE support_tickets SET status=?, updatedAt=? WHERE id=?').run(status, at, row.id);
     });
     audit(user, row.caseId, fromTeam ? 'support.ticket.answered' : 'support.ticket.message', row.id);
+    if (fromTeam) emit('support_answered', user, row);
     return get(user, id);
   }
 

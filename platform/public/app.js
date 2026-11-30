@@ -2899,7 +2899,10 @@
         if (deep[1] !== state.selectedId) { await loadCase(deep[1], section); return; }
         state.view = section;
       } else if (window.location.hash === '#integrations') state.view = 'integrations';
+      // Lot 55 : un avis du service à la clientèle ouvre Réglages, à la section « Service à la clientèle ».
+      else if (window.location.hash === '#support') state.view = 'settings';
       render();
+      if (window.location.hash === '#support') setTimeout(() => document.getElementById('support')?.scrollIntoView({ block: 'start' }), 400);
       // Au retour de Stripe (#settings), la confirmation arrive par webhook : on n'affiche pas la fenêtre tout de suite.
       const gated = window.location.hash !== '#settings' ? await maybeCardGate() : false;
       // Une demande guidée attend dans le compte (après Stripe, Google ou un rechargement) : elle devient le dossier.

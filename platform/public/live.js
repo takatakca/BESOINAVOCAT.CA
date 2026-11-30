@@ -13,6 +13,15 @@
   const AVAILABILITY = { available: 'Disponible', busy: 'Occupé', offline: 'Hors ligne' };
   const SUBSCRIPTION = { active: 'Actif', trialing: 'Essai', trial_expired: 'Essai terminé', past_due: 'Paiement en retard', canceled: 'Terminé', none: 'Aucun' };
   const ROLE = { owner: 'Responsable', lawyer: 'Avocat', client: 'Client' };
+  // Lot 31 : nom de la personne (compte, lot 25) à la place de l'identifiant, quand le dossier la connaît.
+  function nameOf(subject, { self = 'Vous', selfSubject = null } = {}) {
+    if (!subject) return '—';
+    if (selfSubject && subject === selfSubject) return self;
+    const person = bridge?.people?.()?.[subject];
+    if (person?.name) return person.name;
+    if (person?.role) return ({ owner: 'Responsable du dossier', lawyer: 'Avocat du dossier', client: 'Personne cliente' })[person.role] || subject;
+    return subject;
+  }
   const FINAL = new Set(['completed', 'missed', 'failed']);
 
   const esc = value => bridge.esc(value);
@@ -149,7 +158,7 @@
     const [parts, list] = await Promise.all([api(`${caseBase()}/participants`), api(`${caseBase()}/calls`)]);
     const o = await overview();
     const canCall = parts.canCall && parts.configured;
-    const rows = parts.participants.filter(p => !p.self).map(p => `<li class="queue-item"><span class="queue-icon">${icon(p.role === 'client' ? 'users' : 'team')}</span><span class="queue-text"><strong>${esc(p.subject)}</strong><small>${esc(ROLE[p.role] || p.role)} · ${p.reachable ? 'joignable par MIMT' : 'aucun numéro donné'}</small></span>
+    const rows = parts.participants.filter(p => !p.self).map(p => `<li class="queue-item"><span class="queue-icon">${icon(p.role === 'client' ? 'users' : 'team')}</span><span class="queue-text"><strong>${esc(nameOf(p.subject))}</strong><small>${esc(ROLE[p.role] || p.role)} · ${p.reachable ? 'joignable par MIMT' : 'aucun numéro donné'}</small></span>
       ${canCall ? `<span class="live-inline"><label class="sr-only" for="via-${esc(p.subject)}">Faire sonner</label><select id="via-${esc(p.subject)}" data-via-for="${esc(p.subject)}"><option value="app">Mon app MIMT</option><option value="mobile">Mon cellulaire</option></select>
         <button type="button" class="button call small" data-live-action="call" data-subject="${esc(p.subject)}"${p.reachable && parts.selfReady ? '' : ' disabled'}>${icon('phone')}Appeler</button></span>` : ''}</li>`).join('');
     const intro = !parts.configured ? notConnected(o)
@@ -171,9 +180,9 @@
     if (room.id && room.caseId === bridge.caseId()) { renderRoom(node); return; }
     const [status, history] = await Promise.all([api(`${caseBase()}/video`), api(`${caseBase()}/video/history`)]);
     const open = status.room;
-    const past = history.rooms.filter(r => r.endedAt).slice(-5).reverse().map(r => `<li>${esc(when(r.createdAt))} → ${esc(when(r.endedAt))} · ${esc(r.attendance.map(a => `${a.subject} ${duration(a.totalSeconds)}`).join(', ') || '—')}</li>`).join('');
+    const past = history.rooms.filter(r => r.endedAt).slice(-5).reverse().map(r => `<li>${esc(when(r.createdAt))} → ${esc(when(r.endedAt))} · ${esc(r.attendance.map(a => `${nameOf(a.subject)} ${duration(a.totalSeconds)}`).join(', ') || '—')}</li>`).join('');
     node.innerHTML = `<div class="panel-heading"><div><h2>Salle vidéo du dossier</h2><p>Directement entre les navigateurs (jusqu’à 4 personnes). Arrivées et départs horodatés au journal.</p></div></div>
-      <div class="panel-body">${open ? `<p>${pill('live', 'Salle ouverte')} depuis ${esc(when(open.createdAt))} · ${open.participants.length} présent${open.participants.length > 1 ? 's' : ''} ${esc(open.participants.map(p => p.subject).join(', '))}</p>` : '<p>Aucune salle ouverte.</p>'}
+      <div class="panel-body">${open ? `<p>${pill('live', 'Salle ouverte')} depuis ${esc(when(open.createdAt))} · ${open.participants.length} présent${open.participants.length > 1 ? 's' : ''} ${esc(open.participants.map(p => nameOf(p.subject)).join(', '))}</p>` : '<p>Aucune salle ouverte.</p>'}
       <div class="tile-actions"><button type="button" class="button call small" data-live-action="video-join">${icon('video')}${open ? 'Rejoindre la salle' : 'Ouvrir et rejoindre'}</button></div>
       <p class="table-subtext">Le navigateur demande l’accès à la caméra et au micro. Rien n’est enregistré.</p>
       ${past ? `<h3 class="live-sub">Séances précédentes</h3><ul class="live-list">${past}</ul>` : ''}</div>`;
@@ -338,7 +347,7 @@
     if (bridge.isDemo() || !bridge.caseId()) { node.innerHTML = demo('Journal horodaté'); return; }
     if (bridge.role() === 'client') { node.innerHTML = `<div class="panel-heading"><div><h2>Journal horodaté</h2><p>Réservé à l’avocat du dossier.</p></div></div>`; return; }
     const journal = await api(`${caseBase()}/journal`);
-    const rows = journal.events.slice(0, 40).map(e => `<tr><td class="mono">${e.position}</td><td class="mono">${esc(e.createdAt.replace('T', ' ').slice(0, 19))}</td><td>${esc(e.subject)}</td><td>${esc(e.action)}</td><td class="mono" title="${esc(e.chain)}">${esc(e.chain.slice(0, 12))}…</td></tr>`).join('');
+    const rows = journal.events.slice(0, 40).map(e => `<tr><td class="mono">${e.position}</td><td class="mono">${esc(e.createdAt.replace('T', ' ').slice(0, 19))}</td><td title="${esc(e.subject)}">${esc(nameOf(e.subject))}</td><td>${esc(e.action)}</td><td class="mono" title="${esc(e.chain)}">${esc(e.chain.slice(0, 12))}…</td></tr>`).join('');
     node.innerHTML = `<div class="panel-heading"><div><h2>Journal horodaté et scellé</h2><p>${journal.total} événement${journal.total > 1 ? 's' : ''}, chaînés par SHA-256 dans l’ordre d’insertion. Empreinte de tête : <span class="mono">${esc(journal.head.slice(0, 16))}…</span></p></div>
       <div class="tile-actions"><button type="button" class="button secondary small" data-live-action="journal-verify">${icon('check')}Vérifier</button><button type="button" class="button small" data-live-action="journal-seal">${icon('lock')}Sceller maintenant</button></div></div>
       <div class="panel-body"><div id="live-verdict"></div>${rows ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>#</th><th>Horodatage (UTC)</th><th>Personne</th><th>Action</th><th>Chaîne</th></tr></thead><tbody>${rows}</tbody></table></div>` : empty('Aucun événement.')}</div>`;

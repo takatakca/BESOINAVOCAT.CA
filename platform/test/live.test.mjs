@@ -530,3 +530,14 @@ test('lot 24: the client home counts the dates the lawyer shared (this week, thi
   const css = await readFile(new URL('../public/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.client-next\[data-tone="late"\] \{ border-left-color: var\(--wine\); \}/u);
 });
+
+test('lot 31: the live panels name people (participants, video attendance, open room, sealed journal rows) through nameOf(), identifier kept as a tooltip in the journal', async () => {
+  const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
+  assert.match(live, /function nameOf\(subject, \{ self = 'Vous', selfSubject = null \} = \{\}\)/u);
+  assert.match(live, /const person = bridge\?\.people\?\.\(\)\?\.\[subject\];/u, 'names come from the dossier people');
+  assert.match(live, /<strong>\$\{esc\(nameOf\(p\.subject\)\)\}<\/strong><small>\$\{esc\(ROLE\[p\.role\] \|\| p\.role\)\}/u, 'call participants');
+  assert.match(live, /r\.attendance\.map\(a => `\$\{nameOf\(a\.subject\)\} \$\{duration\(a\.totalSeconds\)\}`\)/u, 'video attendance');
+  assert.match(live, /open\.participants\.map\(p => nameOf\(p\.subject\)\)\.join\(/u, 'open room');
+  assert.match(live, /<td title="\$\{esc\(e\.subject\)\}">\$\{esc\(nameOf\(e\.subject\)\)\}<\/td>/u, 'journal rows keep the identifier in the tooltip');
+  assert.doesNotMatch(live, /<strong>\$\{esc\(p\.subject\)\}<\/strong>/u);
+});

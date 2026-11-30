@@ -162,6 +162,12 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 31 — les personnes nommées dans Appels et vidéo et dans le journal (30 novembre 2026)
+
+Balayage en session réelle des 15 vues (deux rôles) : les identifiants techniques restaient dans « Appels et vidéo » (participants à appeler, présences des salles vidéo, salle ouverte) et dans le tableau du journal scellé. `live.js` : `nameOf(subject)` (nom du compte via `bridge.people()`, sinon libellé de rôle, sinon identifiant). Dans le journal, l'identifiant reste en infobulle (`title`) sur la cellule « Personne », car le journal est une preuve. La console Équipe (hors dossier) garde les identifiants MIMT pour l'instant.
+- Le 404 de `GET /api/telephony/team` vu au balayage est attendu (réservé au groupe Équipe; l'écran le gère).
+- Test : live « lot 31 ». 475/475. Captures : `/mnt/project-files/dashboard/lot31/`.
+
 ## Lot 30 — la personne cliente dans la liste des dossiers de l'avocat (30 novembre 2026)
 
 `store.listCases()` renvoie `client: { subject, name }` (première personne « client » du dossier, nom de compte si elle en a un) pour l'avocat ou le responsable; `null` pour la personne cliente elle-même. `app.js` : `clientOf(item)`; la ligne sous le titre dans la liste de gauche affiche « RÉF · Jeanne Tremblay » (sinon le libellé d'accès comme avant); la carte de dossier affiche « Jeanne Tremblay · Créé le … »; le filtre local des dossiers cherche aussi le nom.

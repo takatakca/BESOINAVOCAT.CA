@@ -658,5 +658,7 @@ export function createIntegrations({ db, access, audit, config = integrationConf
     connected: user => connectionRow(user, 'quickbooks')?.status === 'connected',
     api: (user, url, options) => api(user, 'quickbooks', url, options),
   });
-  return Object.freeze({ list, connect, complete, disconnect, linkAppointment, unlinkAppointment, linksFor, webhook, engineReady, docusign, clio, quickbooks });
+  // Booleans only: which OAuth connectors have developer access on this server (public health check).
+  const configuredProviders = () => Object.fromEntries(Object.keys(ENV_PREFIX).map(id => [id, engineReady() && Boolean(config.oauth[id])]));
+  return Object.freeze({ list, configuredProviders, connect, complete, disconnect, linkAppointment, unlinkAppointment, linksFor, webhook, engineReady, docusign, clio, quickbooks });
 }

@@ -3,9 +3,10 @@
 // Visual rendering, Escape on native dialogs and focus trapping are covered by the Chromium QA (docs/COCKPIT-2026-10-30.md).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import vm from 'node:vm';
+import { CLIENT_PLANS, LAWYER_ACCESS, PLUGIN_ACTIVATION } from '../lib/pricing.mjs';
 
 const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
@@ -461,8 +462,10 @@ test('BesoinAvocat guide: exact text, disclaimer, existing actions only, once pe
   const h = harness();
   signedIn(h); h.ui.render();
   const guide = h.node('cockpit-guide');
-  assert.equal(guide.hidden, false, 'opens by itself the first time');
-  assert.equal(h.ui.guideMemory.autoShown, true);
+  assert.equal(h.ui.guideMemory.open, false, 'lot 11: never opens by itself'); assert.equal(guide.innerHTML || '', '', 'nothing rendered until asked');
+  assert.equal(h.node('guide-avatar').hidden, false, 'the robot button is there instead');
+  h.click({}, { id: 'guide-avatar' });
+  assert.equal(guide.hidden, false, 'opens on demand');
   const html = guide.innerHTML;
   assert.ok(html.includes('« Je suis là pour vous aider et vous guider. Pas vous conseiller, mais bien vous guider à préparer votre dossier pour votre avocat. »'));
   assert.equal(h.ui.GUIDE_TEXT, '« Je suis là pour vous aider et vous guider. Pas vous conseiller, mais bien vous guider à préparer votre dossier pour votre avocat. »');
@@ -483,7 +486,7 @@ test('BesoinAvocat guide: exact text, disclaimer, existing actions only, once pe
   h.click({ action: 'guide-close' });
   assert.equal(guide.hidden, true);
   // In the preview, adding a piece points to the Pièces page (no upload).
-  const demo = harness(true); await demo.ui.start();
+  const demo = harness(true); await demo.ui.start(); demo.click({}, { id: 'guide-avatar' });
   assert.match(demo.node('cockpit-guide').innerHTML, /data-view="documents"/u);
   assert.equal(h.requests.length, 0); assert.equal(demo.requests.length, 0);
   assert.deepEqual(source.match(/\bfetch\([^,)]*/gu), ['fetch(path', "fetch('/api/health'"], 'same-origin api() and health only: no other network call');
@@ -663,7 +666,7 @@ test('the sign-in screen offers the lawyer sign-up only once the server announce
   h.ui.state.mode = 'signedout';
   h.ui.state.health = { status: 'ok', loginConfigured: true, lawyerSpace: { url: './avocat', trialDays: 14 } };
   h.ui.render();
-  assert.match(h.main(), /<p class="login-lawyer">Vous êtes avocat \? <a href="\.\/avocat">Créer mon compte \(14 jours gratuits, sans carte\)<\/a><\/p>/u);
+  assert.match(h.main(), /<p class="login-lawyer">Vous êtes avocat \? <a href="\.\/avocat">Créer mon compte \(14 jours gratuits\)<\/a><\/p>/u);
   h.ui.state.health = { status: 'ok', loginConfigured: true };
   h.ui.render();
   assert.doesNotMatch(h.main(), /login-lawyer/u, 'no link to a page that does not exist yet');
@@ -765,14 +768,15 @@ test('lot 10: the guide closes when the person changes section, and never covers
   const h = harness();
   signedIn(h, { role: 'client' }); h.ui.render();
   const guide = h.node('cockpit-guide');
-  assert.equal(guide.hidden, false, 'opens by itself once on the cockpit');
+  h.click({}, { id: 'guide-avatar' });
+  assert.equal(guide.hidden, false, 'opened from the robot button');
   h.ui.navigate('cases');
   assert.equal(guide.hidden, true, 'closed on navigation: it does not follow the person');
   assert.equal(h.node('guide-avatar').hidden, false, 'still reachable from the robot button');
   h.ui.navigate('home');
-  assert.equal(guide.hidden, true, 'once per session');
+  assert.equal(guide.hidden, true, 'stays closed until asked again');
   assert.match(styles, /@media \(max-width: 860px\) \{\s*\.sidebar \{ z-index: 45; \}\s*body\.drawer-open \.help-dock \{ visibility: hidden; \}\s*\.guide-panel \{ max-height: 60vh; \}/u);
-  assert.match(styles, /body\.signed-out \.tabbar, body\.signed-out \.help-dock \{ display: none !important; \}/u);
+  assert.match(styles, /body\.signed-out \.tabbar \{ display: none !important; \}/u, 'lot 13: the help dock (robot guide and « Besoin d’aide ? ») stays on the front page');
   assert.match(styles, /body\.signed-out \.secondary-nav, body\.signed-out \.nav-label-tools \{ display: none; \}/u, 'case tools hidden before sign-in');
   assert.match(index, /class="nav-label nav-label-tools"/u);
   assert.match(styles, /\.welcome-card \.button\.subtle \{ color: var\(--ink\); border: 1px solid var\(--line-strong\)/u, '« Découvrir l’aperçu » readable on the light card');
@@ -790,4 +794,151 @@ test('lot 10: a client-only account does not see Clients, Usages and Suivi du te
   const signedOut = harness(); signedOut.lists['[data-view]'] = nav();
   signedOut.ui.state.mode = 'signed-out'; signedOut.ui.render();
   assert.deepEqual(signedOut.lists['[data-view]'].filter(b => b.hidden), [], 'nothing hidden before sign-in');
+});
+
+test('lot 11: the preview Réglages shows one account-settings card instead of five empty service panels', () => {
+  const demo = harness(true); Object.assign(demo.ui.state, { mode: 'demo', demo: true, view: 'settings' }); demo.ui.render();
+  const html = demo.main();
+  assert.doesNotMatch(html, /data-live="(notices|phone|calendar-feed|billing|membership)"/u);
+  assert.match(html, /Réglages du compte/u);
+  const h = harness(); signedIn(h); h.ui.state.view = 'settings'; h.ui.render();
+  for (const live of ['notices', 'phone', 'calendar-feed', 'billing', 'membership']) assert.match(h.main(), new RegExp(`data-live="${live}"`, 'u'));
+});
+
+// Lot 13 (30 nov 2026) : page d'accueil complète. Le propriétaire veut y voir tout ce que la plateforme offre :
+// logo, mentions, robot guide et pop-up, captures, choix de langue FR/EN, fonctions, intégrations, applications,
+// forfaits, avocats. Rien d'inventé : pas de chiffres d'usage, pas d'avis, pas de nom d'avocat. Le parcours de
+// connexion et d'inscription (lot 12 et avant) ne change pas.
+const FRONT_HEALTH = { status: 'ok', loginConfigured: true, emailCodeConfigured: true, clientSignup: true, googleSignIn: true, lawyerSpace: { url: './avocat', trialDays: 14 } };
+test('lot 13: the signed-out front page shows the logo, the promise, the sign-in card, screenshots, the guide, every feature group, integrations, apps, plans, the firms band, a FAQ and a footer', () => {
+  const h = harness();
+  h.ui.state.mode = 'signedout'; h.ui.state.health = { ...FRONT_HEALTH };
+  h.ui.render();
+  const html = h.main();
+  assert.match(html, /^<div class="front" lang="fr"><header class="front-nav"[^>]*><a class="front-logo" href="\/" aria-label="BesoinAvocat"><img src="\/brand\/besoinavocat-logo\.png" width="190" height="34" alt="BesoinAvocat"><\/a>/u, 'the real wordmark opens the page');
+  assert.match(html, /<nav class="front-links"[^>]*><a href="#fonctionnalites">Fonctionnalités<\/a><a href="#fonctionnement">Comment ça marche<\/a><a href="#avocats">Avocats et cabinets<\/a><a href="#forfaits-accueil">Forfaits<\/a><\/nav>/u);
+  assert.match(html, /data-action="front-lang" data-lang="fr" aria-pressed="true"[^>]*>FR<\/button><button[^>]*data-action="front-lang" data-lang="en" aria-pressed="false"[^>]*>EN<\/button>/u, 'FR/EN switch');
+  assert.match(html, /data-action="front-login">Se connecter<\/button>/u);
+  assert.match(html, /<section class="front-hero" id="accueil"><div class="front-copy"><span class="front-label">[^<]+<\/span><h1>Votre dossier,<br>prêt pour votre avocat\.<\/h1>/u, 'the D-049 promise stays');
+  assert.match(html, /data-action="login-mode" data-mode="signup"[^>]*>Créer mon dossier /u, 'primary action opens the signup form');
+  assert.match(html, /<a class="button subtle" href="\?demo=1">Voir la démonstration /u);
+  assert.match(html, /<section class="panel login-card" aria-labelledby="login-title"><h2 id="login-title">Se connecter<\/h2>/u);
+  assert.match(html, /id="email-code-request-form"/u, 'the email-code form is unchanged');
+  assert.match(html, /data-action="google-signin" data-mode="login"/u, 'Google sign-in unchanged');
+  assert.match(html, /<p class="login-lawyer">Vous êtes avocat \? <a href="\.\/avocat">Créer mon compte \(14 jours gratuits\)<\/a><\/p>/u, 'the lawyer link under the form stays');
+  assert.match(html, /<img src="\/screenshots\/wide-accueil\.png" width="1440" height="900" alt="[^"]+">/u, 'a real screenshot of the cockpit');
+  assert.match(html, /<img src="\/screenshots\/narrow-accueil\.png" width="1082" height="2402" alt="[^"]+" loading="lazy">/u, 'a real phone screenshot');
+  assert.match(html, /<section class="front-guide" id="guide-accueil"[^>]*><div class="front-guide-robot"><svg class="guide-robot large"/u, 'the robot guide is on the page');
+  assert.match(html, new RegExp(`<p class="front-guide-quote">${h.ui.GUIDE_TEXT.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}</p>`, 'u'), 'the exact guide quote');
+  assert.match(html, /data-action="guide-open">Ouvrir le guide /u);
+  assert.match(html, /<section class="front-features" id="fonctionnalites"/u);
+  assert.match(html, /<h3 class="front-group-title">Pour la personne qui prépare son dossier<\/h3><ul class="front-grid">(<li class="front-card">.*?<\/li>){8}<\/ul>/su, 'eight client features');
+  assert.match(html, /<h3 class="front-group-title">Pour l’avocat et le cabinet<\/h3><ul class="front-grid three">(<li class="front-card">.*?<\/li>){6}<\/ul>/su, 'six lawyer features');
+  for (const feature of ['Dossier par domaine de droit', 'Pièces avec leur provenance', 'Outils de travail intégrés', 'Recherche qui cite ses sources', 'Salle vidéo du dossier', 'Paquet pour le tribunal', 'Dossiers prêts à accepter', 'Journal scellé et actes PDF', 'Groupe Équipe et appels']) assert.match(html, new RegExp(`<strong>${feature}</strong>`, 'u'));
+  assert.match(html, /<strong>Groupe Équipe et appels<\/strong><span class="front-state key">En activation<\/span>/u, 'telephony is shown as activating, not live');
+  assert.match(html, /<section class="front-integrations" id="integrations-accueil"/u);
+  // 30 novembre : Google Agenda, Zoom, Outlook et Clio ont leur accès développeur sur le serveur; chaque avocat connecte son compte.
+  for (const name of ['Google Agenda', 'Zoom', 'Outlook · Microsoft 365', 'Clio Manage', 'QuickBooks Online']) assert.match(html, new RegExp(`<strong>${name}</strong><span class="front-state live">En ligne</span>`, 'u'), `${name} is live`);
+  for (const name of ['Stripe', 'Google Agenda', 'Zoom', 'Outlook · Microsoft 365', 'Clio Manage', 'DocuSign', 'QuickBooks Online', 'CanLII', 'Téléphonie MIMT', 'Lexius', 'Notarius']) assert.match(html, new RegExp(`<strong>${name}</strong>`, 'u'), name);
+  assert.match(html, /<strong>Stripe<\/strong><span class="front-state live">En ligne<\/span>/u);
+  assert.match(html, /<strong>Notarius<\/strong><span class="front-state soon">À venir<\/span>/u);
+  assert.match(html, /<strong>Téléphonie MIMT<\/strong><span class="front-state key">En activation<\/span><\/div><small>Appels et textos au \(855\) 3-AVOCAT<\/small>/u, 'the decided public number (D-037), shown as activating');
+  // Lot 14 : real screens of the portal on the feature cards, monogram tiles for integrations and apps, one line of text each.
+  for (const shot of ['dossiers', 'pieces', 'outils', 'recherche', 'echanges', 'avocat', 'temps', 'annuaire', 'equipe']) assert.match(html, new RegExp(`<li class="front-card"><img class="front-card-shot" src="/screenshots/front/${shot}\\.png" width="1440" height="900" alt="" loading="lazy">`, 'u'), shot);
+  assert.equal((html.match(/<span class="front-card-art (live|key|soon)">/gu) || []).length, 5, 'five cards without a demo screen get an illustrated tile');
+  assert.match(html, /<li class="front-logo"><span class="front-mono violet" aria-hidden="true">S<\/span><div><div class="front-logo-head"><strong>Stripe<\/strong>/u);
+  assert.match(html, /<li class="front-logo"><span class="front-mono green" aria-hidden="true">Play<\/span><div><div class="front-logo-head"><strong>Google Play<\/strong>/u);
+  for (const shot of ['dossiers', 'pieces', 'outils', 'recherche', 'echanges', 'avocat', 'temps', 'annuaire', 'equipe']) assert.ok(existsSync(new URL(`../public/screenshots/front/${shot}.png`, import.meta.url)), `${shot}.png is shipped`);
+  assert.match(html, /<section class="front-apps" id="applications"/u);
+  assert.match(html, /<strong>Google Play<\/strong><span class="front-state key">/u, 'store apps are shown as under review, never as published');
+  assert.match(html, /<section class="front-steps" id="fonctionnement" aria-label="Comment ça marche">.*<ol class="front-step-grid">(<li class="front-step"><div class="front-step-shot"><img class="front-card-shot" src="\/screenshots\/front\/(inscription|pieces|avocat)\.png"[^>]*><span class="front-step-number">0[123]<\/span><\/div><div class="front-card-body"><h3>[^<]+<\/h3><p>[^<]+<\/p><\/div><\/li>){3}<\/ol><\/section>/su, 'lot 15: the three steps are illustrated cards with a real screen each');
+  assert.ok(existsSync(new URL('../public/screenshots/front/inscription.png', import.meta.url)), 'lot 15: the signup screen used by step 1 is shipped');
+  assert.match(html, /<h3 class="front-group-title">Pour l’avocat et le cabinet<\/h3><ul class="front-grid three">/u, 'lot 15: the six lawyer cards sit on three columns');
+  assert.match(html, /<section class="front-plans" id="forfaits-accueil"/u);
+  assert.match(html, /<section class="front-firms" id="avocats">.*<a class="button light" href="\.\/avocat">Espace avocat · 14 jours gratuits /su, 'the firms band links to the lawyer space the server announced');
+  assert.match(html, /<section class="front-faq" id="faq"[^>]*><h2 id="front-faq-title">Questions fréquentes<\/h2><dl>(<div><dt>[^<]+<\/dt><dd>[^<]+<\/dd><\/div>){4}<\/dl><\/section>/u);
+  assert.match(html, /composez le 911/u, 'the demande.html wording about immediate danger');
+  assert.match(html, /<footer class="front-footer">.*<a href="\/aide">Centre d’aide<\/a><a href="\/forfaits">Forfaits<\/a><a href="\/avocats">Annuaire des cabinets<\/a><a href="\/avocat">Espace avocat<\/a><a href="\/demande">Demande guidée<\/a><a href="\/conditions">Conditions<\/a><a href="\/confidentialite">Confidentialité<\/a><a href="\/suppression-compte">Supprimer mon compte<\/a><\/nav>/su);
+  assert.match(html, /<p class="front-legal">BesoinAvocat est un outil de préparation, pas un cabinet d’avocats ni un service de conseils juridiques\. Aucune garantie qu’un avocat accepte un dossier ni dans quel délai\./u);
+  assert.doesNotMatch(html, /feature-grid|welcome-card|login-symbol|class="eyebrow"|class="intro"/u, 'the old welcome card and feature tiles are gone');
+  assert.doesNotMatch(html, /\d+ avocats|\d+ cabinets|\d+ clients|\d+ dossiers (?:prêts|acceptés|traités)|★|étoiles|témoignage|Me [A-Z]/u, 'nothing invented: no counts, no stars, no testimonials, no lawyer names');
+  assert.doesNotMatch(html, /TAKATAK|Takatak/u, 'the owner brand stays out of the client-facing page (brand separation)');
+  assert.doesNotMatch(html, /style="/u, 'no inline styles (CSP)');
+  assert.equal(h.requests.length, 0);
+});
+
+test('lot 13: the front page prices repeat platform/lib/pricing.mjs (D-046), and the plugin module price too', () => {
+  const h = harness();
+  h.ui.state.mode = 'signedout'; h.ui.state.health = { ...FRONT_HEALTH }; h.ui.render();
+  const html = h.main();
+  const dollars = cents => `${(cents / 100).toLocaleString('fr-CA', { maximumFractionDigits: 0 }).replace(/\u00a0|\u202f/gu, ' ')} \\$`;
+  assert.match(html, /<li class="front-plan"><strong>Découverte<\/strong><span class="front-price">0 \$<\/span>/u);
+  assert.match(html, new RegExp(`<li class="front-plan featured"><strong>${CLIENT_PLANS.member.label}</strong><span class="front-price">${dollars(CLIENT_PLANS.member.prices.year)} / an</span><small>ou ${dollars(CLIENT_PLANS.member.prices.month)} par mois</small>`, 'u'));
+  assert.match(html, new RegExp(`<li class="front-plan"><strong>${CLIENT_PLANS.premium.label}</strong><span class="front-price">${dollars(CLIENT_PLANS.premium.prices.year)} / an</span><small>ou ${dollars(CLIENT_PLANS.premium.prices.month)} par mois</small>`, 'u'));
+  const yearly = LAWYER_ACCESS.plans.find(p => p.interval === 'year'), monthly = LAWYER_ACCESS.plans.find(p => p.interval === 'month');
+  assert.match(html, new RegExp(`<li class="front-plan lawyer"><strong>Avocats et cabinets</strong><span class="front-price small">${LAWYER_ACCESS.trialDays} jours gratuits avec carte, puis ${dollars(yearly.amount)} par année ou ${dollars(monthly.amount)} par mois\\.</span>`, 'u'));
+  assert.match(html, new RegExp(`Un module d’intégration coûte ${dollars(PLUGIN_ACTIVATION.prices.once)} une fois`, 'u'));
+  assert.match(html, /taxes en sus/u);
+  assert.match(html, /<a href="\/forfaits">Voir tous les forfaits /u);
+});
+
+test('lot 13: the EN switch translates the page around the French form; the guide and the help button work before sign-in; the welcome pop-up is armed once on desktop only', () => {
+  const h = harness();
+  h.ui.state.mode = 'signedout'; h.ui.state.health = { ...FRONT_HEALTH };
+  // Desktop (innerWidth 1440 in the harness, but matchMedia is absent): no pop-up is armed without matchMedia.
+  h.ui.render();
+  assert.equal(h.ui.guideMemory.autoShown, false, 'without a desktop viewport the guide never opens by itself');
+  assert.equal(h.node('help-dock').hidden, false, 'the robot button and « Besoin d’aide ? » are shown before sign-in');
+  assert.equal(h.node('guide-avatar').hidden, false);
+  h.click({}, { id: 'guide-avatar' });
+  const guide = h.node('cockpit-guide');
+  assert.equal(guide.hidden, false); assert.equal(h.ui.guideMemory.open, true);
+  assert.match(guide.innerHTML, /<p class="guide-quote">/u);
+  assert.match(guide.innerHTML, /data-action="login-mode" data-mode="signup"[^>]*>.*Créer mon dossier/su, 'the guide leads to the signup form');
+  assert.match(guide.innerHTML, /<a class="guide-action" href="\?demo=1">/u);
+  assert.match(guide.innerHTML, /<a class="guide-action" href="\.\/avocat">/u);
+  assert.doesNotMatch(guide.innerHTML, /Assistant IA|mimt|MIMT/u, 'no AI promise and no telephony before sign-in');
+  h.click({ action: 'guide-close' });
+  assert.equal(guide.hidden, true);
+  h.click({}, { id: 'help-fab' });
+  const menu = h.node('help-menu');
+  assert.equal(menu.hidden, false);
+  assert.match(menu.innerHTML, /data-action="guide-open"/u); assert.match(menu.innerHTML, /<a class="help-item" href="\/aide">/u); assert.match(menu.innerHTML, /data-action="front-login"/u);
+  assert.doesNotMatch(menu.innerHTML, /Téléphonie MIMT|call-lawyer|data-view="equipe"/u, 'signed-in actions are not offered');
+  h.click({ action: 'front-login' });
+  assert.equal(menu.hidden, true);
+  // EN
+  h.click({ action: 'front-lang', lang: 'en' });
+  assert.equal(h.ui.state.frontLang, 'en');
+  const en = h.main();
+  assert.match(en, /^<div class="front" lang="en">/u);
+  assert.match(en, /<h1>Your case file,<br>ready for your lawyer\.<\/h1>/u);
+  assert.match(en, /data-action="front-lang" data-lang="en" aria-pressed="true"/u);
+  assert.match(en, /<h2 id="login-title">Sign in<\/h2>/u);
+  assert.match(en, /id="email-code-request-form"/u, 'the form itself stays the French form');
+  assert.match(en, /<p class="front-form-note">The sign-in form is in French; help is available in both languages\.<\/p>/u);
+  assert.match(en, /<span class="front-state live">Live<\/span>/u);
+  assert.match(en, /<strong>Lawyers and firms<\/strong><span class="front-price small">14 free days with a card, then \$3,600 per year or \$450 per month\.<\/span>/u);
+  assert.match(en, /<p class="front-legal">BesoinAvocat is a preparation tool, not a law firm nor a legal advice service\./u);
+  h.click({ action: 'front-lang', lang: 'de' });
+  assert.equal(h.ui.state.frontLang, 'en', 'unknown languages are ignored');
+  h.click({ action: 'front-lang', lang: 'fr' });
+  assert.match(h.main(), /^<div class="front" lang="fr">/u);
+  // Server announces no signup and no lawyer space: the page adapts.
+  h.ui.state.health = { status: 'ok', loginConfigured: true, emailCodeConfigured: true, clientSignup: false };
+  h.ui.render();
+  assert.doesNotMatch(h.main(), /data-mode="signup"|href="\.\/avocat"|Gratuit pour commencer/u, 'no signup button, no lawyer-space button, no « free » claim when the server does not announce them (the footer keeps its fixed /avocat link)');
+  assert.match(h.main(), /<a class="button light" href="\?demo=1">Voir la démonstration /u, 'the demo link becomes the main action');
+  h.ui.state.health = { ...FRONT_HEALTH }; h.ui.state.loginStep = 'signup'; h.ui.render();
+  assert.match(h.main(), /<h2 id="login-title">Créer mon compte<\/h2>/u);
+  assert.match(h.main(), /id="client-signup-form"/u);
+  // Once signed in, the dashboard guide and menu come back.
+  signedIn(h); h.ui.render();
+  h.click({}, { id: 'help-fab' });
+  assert.match(h.node('help-menu').innerHTML, /Appeler · Téléphonie MIMT/u);
+  assert.match(styles, /body\.signed-out \.sidebar, body\.signed-out \.scrim \{ display: none !important; \}/u, 'no application menu before sign-in');
+  assert.match(styles, /body\.signed-out \.menu-button, body\.signed-out \.cockpit-search, body\.signed-out \.ia-badge, body\.signed-out \.status-lights, body\.signed-out \.user-chip, body\.signed-out #help-button \{ display: none !important; \}/u);
+  assert.match(styles, /body\.signed-out \.topbar, body\.signed-out \.page-footer \{ display: none !important; \}/u, 'the page brings its own navigation bar and footer');
+  assert.match(styles, /\.front-copy h1 \{ font-family: Inter/u);
+  assert.equal(h.requests.length, 0);
 });

@@ -161,3 +161,45 @@ Corrigé (D-042) :
 - Menu client : `clientOnlyAccount()` (mode aperçu ou connecté, tous les dossiers sans rôle avocat/propriétaire) masque `clients`, `usage`, `time` dans `.primary-nav`; l'étape « La navigation » de la visite ne cite plus « Clients ».
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
+
+## Lot 15 — finition de la page d'accueil (30 novembre 2026)
+
+Passe critique après les lots 13 et 14, ordinateur (1440 px) et téléphone (390 px), sans question au propriétaire.
+
+- **Trois étapes** : les trois étapes deviennent des cartes illustrées, comme les fonctions : un vrai écran par étape (`inscription.png`, nouvelle capture de la carte « Créer mon compte »; `pieces.png`; `avocat.png`) avec un badge numéroté bleu marine en haut à droite, puis le titre et une phrase.
+- **Groupe avocat** : les six cartes « Pour l'avocat et le cabinet » passent sur trois colonnes (classe `three`, posée quand le groupe compte un multiple de trois cartes sans être un multiple de quatre), au lieu de quatre cartes puis deux orphelines.
+- **Questions fréquentes** : chaque question est une carte à fond clair avec une pastille « ? », comme le reste du milieu de page.
+- **Titres de section** : largeur portée à 760 px pour que « Les outils que les cabinets utilisent déjà. » tienne sur une ligne; les paragraphes restent à 62 caractères.
+- Vérifié à 04:17 UTC sur portail.besoinavocat.ca : lot 13 en ligne, lot 14 pas encore (Redeploy Coolify à cliquer par le propriétaire).
+- Hors de ce lot : les étiquettes Google Agenda, Zoom, Clio et Outlook (tableaux `integrations` de `FRONT_TEXT`) appartiennent au fil « Terminer ce qui reste de BesoinAvocat », qui a trouvé leurs clés dans Coolify et corrige lui-même.
+- Tests : `platform/test/cockpit.test.mjs` vérifie les trois cartes d'étapes avec leur image, l'image `inscription.png` livrée et le groupe avocat sur trois colonnes. Captures : `/mnt/project-files/dashboard/lot15/`.
+
+## Lot 14 — milieu de page plus visuel (30 novembre 2026)
+
+Retour du propriétaire sur le lot 13 (« trop de texte, pas assez de visuel » dans les cartes du milieu). Complète D-050 :
+- Les cartes de fonctions (`.front-card`) portent un **vrai écran du portail** en haut (captures de l'aperçu, données fictives, `platform/public/screenshots/front/{dossiers,pieces,outils,recherche,echanges,avocat,temps,annuaire,equipe}.png`, 1440×900, 48 à 150 Ko) ou, pour les cinq fonctions sans écran d'aperçu, une tuile illustrée `.front-card-art` (icône sur fond marine). Une seule ligne de texte par carte.
+- Intégrations et applications : tuiles `.front-logo` avec monogramme coloré `.front-mono` (une lettre, pas de logo de marque : aucun logo tiers n'est dans le dépôt), nom, état, une courte ligne.
+- Barre de la page resserrée sous 600 px (débordement horizontal corrigé). Tests : 441/441 (vérifications des images livrées, des tuiles et des monogrammes ajoutées au test « lot 13 »). Captures : `/mnt/project-files/dashboard/lot14/`.
+- Pour refaire les écrans après un changement d'interface : lancer l'aperçu (`/?demo=1`) à 1280×800 en facteur 2, découper les zones, ajuster en « cover » 1440×900 (le script du fil est dans le journal; à refaire à la main au besoin).
+
+## Lot 13 — page d'accueil complète, FR/EN (30 novembre 2026)
+
+Décision D-050. Écran avant connexion seulement; parcours de connexion et d'inscription inchangés :
+- `signedOut()` : `.front` → `.front-nav` (logo, ancres, `.front-langs` avec `data-action="front-lang"`, bouton `data-action="front-login"`), `.front-hero` (promesse D-049 + carte `.login-card`), `.front-screens` (captures `/screenshots/wide-accueil.png` et `narrow-accueil.png` dans des cadres CSS, `.front-trust`), `.front-guide` (robot `guideRobot('large')`, citation `GUIDE_TEXT`, bouton `data-action="guide-open"`), `.front-features` (deux groupes `.front-grid` de `.front-card` avec `.front-state live|key|soon`), `.front-integrations` (`.front-logos`), `.front-apps` (`.front-app-list` + capture `narrow-demande.png`), `.front-steps`, `.front-plans` (`.front-plan-grid`, prix de `lib/pricing.mjs`), `.front-firms`, `.front-faq`, `.front-footer`. Textes dans `FRONT_TEXT.fr` et `FRONT_TEXT.en`; `state.frontLang` (mémoire de page).
+- Dock d'aide avant connexion : `dockActive()` inclut `signedout`; `guideHtml()` et `helpMenuHtml()` renvoient `frontGuideHtml()` / `frontHelpMenuHtml()` dans ce mode. `render()` arme une fois `showGuide(false)` après 2 s sur ordinateur (`desktop()`), jamais sur téléphone.
+- CSS : `body.signed-out .topbar, body.signed-out .page-footer` masqués (la page a sa barre et son pied); la règle du lot 10 ne masque plus `.help-dock` avant connexion; bloc « Lot 13 » (grilles 4 → 2 → 1 colonnes à 1100, 600 px; liens d'ancre masqués sous 960 px).
+- Tests : 441/441 (trois tests « lot 13 », test du lot 12 remplacé). Captures : `/mnt/project-files/dashboard/lot13/`.
+
+## Lot 12 — page d'accueil du portail (30 novembre 2026)
+
+Décision D-049. Écran avant connexion seulement :
+- `signedOut()` : `.front` → `.front-hero` (promesse `h1` + `.front-lead` + `.front-actions` + `.front-facts`, carte `.login-card` avec `h2#login-title` « Se connecter » / « Créer mon compte »), `.front-steps` (01 Ouvrez votre dossier, 02 Déposez vos pièces, 03 Un avocat l'accepte), `.front-firms` (bande navy, bouton « Espace avocat · 14 jours gratuits » si `health.lawyerSpace`), `.front-legal`. L'ancien `.welcome-card`, les tuiles `.feature-grid`, le surtitre et les pastilles disparaissent; les formulaires (`login-form`, `email-code-request-form`, `client-signup-form`, étapes `auth-steps`, `login-lawyer`) sont les mêmes.
+- CSS `body.signed-out` : barre latérale, bouton menu, recherche locale, pastille IA, voyants, puce utilisateur et bouton d'aide masqués; `.breadcrumb` ne montre que « BesoinAvocat »; contenu limité à 1180 px; pied de page sur une ligne. Titre en Inter (sans-serif), pas en serif.
+- Captures avant/après (ordinateur 1440 et téléphone 390) : `/mnt/project-files/dashboard/lot12/`. Tests : 439/439 (nouveau test « lot 12 »).
+
+## Lot 11 — deuxième vérification de bout en bout (26 novembre 2026)
+
+Même parcours que le lot 10, plus `/avocats` et `/suppression-compte` : 27 écrans, deux largeurs, 430 tests. Corrigé (D-045) :
+- `render()` n'appelle plus `showGuide(false)` à l'arrivée sur l'accueil téléphone; `guideMemory.autoShown` n'est plus posé. Le guide s'ouvre par `#guide-avatar` ou « Besoin d'aide ? → Guide BesoinAvocat ».
+- `settingsView()` en mode aperçu : une carte « Réglages du compte » remplace les cinq sections `data-live` (notices, phone, calendar-feed, billing, membership); hors aperçu, rien ne change (les sections du fil monétisation sont intactes).
+- Tests : le test du guide ouvre désormais le guide par le bouton robot; nouveau test « lot 11 » pour Réglages.

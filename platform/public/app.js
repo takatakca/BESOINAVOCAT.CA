@@ -74,7 +74,7 @@
     handoff: null,
     mode: 'loading', view: 'home', cases: [], selectedId: null, detail: null,
     capabilities: null, health: null, user: null, integrations: null, cockpitQuery: '', cockpitPanel: null, signupName: '',
-    loginStep: 'email', loginEmail: '', loginNotice: '',
+    loginStep: 'email', loginEmail: '', loginNotice: '', frontLang: 'fr',
     documentCategory: '', onlyUnresolved: false, pageRequest: 0, searchResults: null, searchQuery: '', requestVersion: 0, sessionVersion: 0, caseLoading: false, busy: false,
     searchScope: 'all', searchMode: 'terms', searchMeta: null, searchRequest: 0, searchPending: false,
     dictationLanguage: 'fr-CA', dictationAutoSearch: true, dictationStatus: 'idle', dictationMessage: '',
@@ -247,11 +247,179 @@
   function principles() {
     return `<div class="note-panel"><div class="note-icon">${icon('layers')}</div><h2>Des pièces.<br>Une provenance.</h2><p>Un dossier lisible permet de retrouver le document et de comprendre ce qu’il établit.</p><ol class="principles"><li><span>01</span><span><strong>Garder la source</strong><br>Original, déclaration, analyse ou OCR.</span></li><li><span>02</span><span><strong>Conserver les versions</strong><br>Un doublon n’est pas une nouvelle perte.</span></li><li><span>03</span><span><strong>Rendre les limites visibles</strong><br>Une extraction reste à contrôler.</span></li></ol></div>`;
   }
+  // ---------- Lot 13 (30 novembre 2026) : page d'accueil complète, en français et en anglais ----------
+  // Demande du propriétaire : tout ce que la plateforme offre doit être visible sur la page d'accueil, avec le logo,
+  // le robot guide, les captures, le choix de langue et les mentions, parce que c'est cette page qui vend le projet.
+  // Règle : on ne présente que ce qui existe dans le dépôt (inventaire du 30 novembre, docs/INVENTAIRE-OFFRE-2026-11-30.md).
+  // « En ligne » = codé et déployé. « En activation » = codé, en attente d'une clé, d'une révision ou d'une entente.
+  // « À venir » = pas construit. Aucun chiffre d'usage, aucun avis, aucun nom d'avocat : il n'y en a pas (D-013).
+  // Les prix reprennent platform/lib/pricing.mjs (D-046); un test les compare au fichier.
+  const FRONT_TEXT = {
+    fr: {
+      skip: 'Aller au contenu', langLabel: 'Langue', nav: [['#fonctionnalites', 'Fonctionnalités'], ['#fonctionnement', 'Comment ça marche'], ['#avocats', 'Avocats et cabinets'], ['#forfaits-accueil', 'Forfaits']],
+      navLogin: 'Se connecter', navDemo: 'Démonstration',
+      heroLabel: 'Préparation de dossiers juridiques · Québec',
+      h1: 'Votre dossier,<br>prêt pour votre avocat.',
+      lead: 'Rassemblez vos documents, vos échanges et vos rendez-vous dans un espace sécurisé. Un avocat du domaine concerné reçoit un dossier complet, l’accepte, puis convient du mandat directement avec vous.',
+      cta: 'Créer mon dossier', demo: 'Voir la démonstration',
+      facts: ['Gratuit pour commencer', 'Connexion par code courriel ou Google', 'Pièces privées jusqu’à l’acceptation', 'Aucune commission sur les honoraires'],
+      screensLabel: 'Le portail, tel qu’il est', screensTitle: 'Un tableau de bord. Un dossier. Tout au même endroit.',
+      screensText: 'Pièces, messages, rendez-vous, échéances, temps et intégrations : chaque dossier a son cockpit, sur ordinateur comme sur téléphone.',
+      screenWide: 'Le cockpit d’un dossier sur ordinateur (données de démonstration).', screenNarrow: 'La même page sur téléphone.',
+      trust: ['Paiement par Stripe : BesoinAvocat ne voit jamais votre carte', 'Journal des actes scellé (empreinte SHA-256)', 'Avis par courriel et notification sans le contenu du dossier', 'Soutien en français et en anglais'],
+      guideLabel: 'Votre guide', guideTitle: 'Un guide qui vous accompagne, pas un conseiller.',
+      guideText: 'Le robot guide BesoinAvocat vous suit du premier dépôt jusqu’au dossier prêt : visite guidée, étapes, rappels. Il explique le portail, jamais le droit. Le bouton « Besoin d’aide ? », en bas à droite, est là sur chaque page.',
+      guideOpen: 'Ouvrir le guide', guideTour: 'Visite guidée après connexion',
+      featuresLabel: 'Fonctionnalités', featuresTitle: 'Tout ce que la plateforme comprend.',
+      featuresIntro: 'Des écrans réels du portail. L’étiquette indique l’état de chaque fonction.',
+      groups: [
+        { title: 'Pour la personne qui prépare son dossier', items: [
+          ['folder', 'Dossier par domaine de droit', '16 domaines. En préparation, prêt, accepté.', 'live', 'dossiers'],
+          ['upload', 'Pièces avec leur provenance', 'Contrats, photos, factures, vidéos : chaque pièce garde sa source.', 'live', 'pieces'],
+          ['pen', 'Outils de travail intégrés', 'Word, PowerPoint, tableau d’annotation, message vidéo.', 'live', 'outils'],
+          ['search', 'Recherche qui cite ses sources', 'La page et la source, avec dictée au micro.', 'live', 'recherche'],
+          ['message', 'Messages, rendez-vous et échéances', 'Tout reste dans le dossier, avec export vers votre agenda.', 'live', 'echanges'],
+          ['video', 'Salle vidéo du dossier', 'Un appel vidéo sécurisé, rien à installer.', 'live', ''],
+          ['send', 'Avis par courriel et notifications', 'Sur vos appareils, jamais le contenu du dossier.', 'live', ''],
+          ['download', 'Paquet pour le tribunal', 'ZIP, bordereau P-1, empreintes SHA-256.', 'live', ''],
+        ] },
+        { title: 'Pour l’avocat et le cabinet', items: [
+          ['check', 'Dossiers prêts à accepter', 'Par domaine. Rien de visible avant l’acceptation.', 'live', 'avocat'],
+          ['spark', 'Dossiers prioritaires', 'Premium et Membre en tête de liste.', 'live', ''],
+          ['lock', 'Journal scellé et actes PDF', 'Horodaté, scellé SHA-256, exportable.', 'live', ''],
+          ['clock', 'Suivi du temps et usages', 'Chronomètre par dossier. Les honoraires restent entre vous.', 'live', 'temps'],
+          ['users', 'Annuaire public des cabinets', 'Nom du cabinet et ville, rien d’autre.', 'live', 'annuaire'],
+          ['team', 'Groupe Équipe et appels', 'Le premier avocat qui accepte prend l’appel.', 'key', 'equipe'],
+        ] },
+      ],
+      integrationsLabel: 'Intégrations', integrationsTitle: 'Les outils que les cabinets utilisent déjà.',
+      integrationsIntro: 'Chaque avocat et chaque cabinet connecte ses propres comptes depuis le portail. Rien n’est partagé sans un écran qui explique d’abord ce qui circule.',
+      integrations: [
+        ['Stripe', 'Paiement des forfaits', 'live', 'S', 'violet'], ['Avis courriel', 'avis@besoinavocat.ca', 'live', '@', 'wine'],
+        ['Google Agenda', 'Rendez-vous du dossier', 'live', 'G', 'blue'], ['Zoom', 'Rencontres vidéo', 'live', 'Z', 'sky'],
+        ['Outlook · Microsoft 365', 'Agenda et courriel', 'live', 'O', 'indigo'], ['Clio Manage', 'Dossiers du cabinet', 'live', 'C', 'teal'],
+        ['DocuSign', 'Signature électronique', 'key', 'D', 'gold'], ['QuickBooks Online', 'Comptabilité', 'live', 'Q', 'green'],
+        ['CanLII', 'Décisions citées', 'key', 'L', 'navy'], ['Téléphonie MIMT', 'Appels et textos au (855) 3-AVOCAT', 'key', 'M', 'wine'],
+        ['Lexius', 'Dépôt au tribunal', 'live', 'X', 'navy'], ['Notarius', 'Signature officielle', 'soon', 'N', 'slate'],
+      ],
+      integrationsNote: 'Un module d’intégration coûte 30 $ une fois, plus un abonnement Intégrations. Les tarifs complets sont sur la page Forfaits.',
+      appsLabel: 'Applications', appsTitle: 'Sur ordinateur, sur téléphone, dans les magasins.',
+      appsText: 'Le portail s’installe comme une application depuis le navigateur, avec mode hors ligne. Les versions pour magasins suivent leur examen.',
+      apps: [['Application web', 'Ordinateur, Android, iPhone', 'live', 'web', 'wine'], ['Google Play', 'Android · en examen', 'key', 'Play', 'green'], ['Amazon Appstore', 'Tablettes Fire · en examen', 'key', 'Fire', 'gold'], ['Microsoft Store', 'Windows · vérification', 'key', 'Win', 'blue'], ['Apps natives v2', 'Android et iPhone · à envoyer', 'soon', 'v2', 'slate']],
+      stepsLabel: 'Comment ça marche', stepsTitle: 'Trois étapes. Aucun jargon.',
+      steps: [['01', 'Ouvrez votre dossier', 'Votre nom, votre courriel, un code : votre espace de travail est prêt en une minute. Ou continuez avec Google.', 'inscription'], ['02', 'Déposez vos pièces', 'Contrats, lettres, photos, factures, vidéos. Le guide vous indique ce qu’il manque. Quand c’est complet, vous déclarez le dossier prêt.', 'pieces'], ['03', 'Un avocat l’accepte', 'Un avocat du domaine concerné examine le dossier et décide de l’accepter. Vous convenez du mandat ensemble; BesoinAvocat ne choisit pas l’avocat.', 'avocat']],
+      plansLabel: 'Forfaits', plansTitle: 'Des prix clairs, affichés d’avance.',
+      plansIntro: 'Prix en dollars canadiens, taxes en sus. Les forfaits payants commencent par 14 jours gratuits, puis sont facturés à l’année; le paiement au mois reste possible.',
+      plans: [
+        ['Découverte', '0 $', 'pour commencer', ['1 dossier, 1 Go', 'PDF, images et notes vocales', 'Messages et rendez-vous', 'Appel vidéo avec l’avocat']],
+        ['Membre', '150 $ / an', 'ou 19 $ par mois', ['5 dossiers, 25 Go', 'Vidéos dans les pièces', 'Dossier proposé en priorité', 'Tout Découverte']],
+        ['Premium', '390 $ / an', 'ou 49 $ par mois', ['Dossiers illimités, 100 Go', 'Soutien prioritaire', 'Tout Membre']],
+      ],
+      lawyerPlan: ['Avocats et cabinets', '14 jours gratuits avec carte, puis 3 600 $ par année ou 450 $ par mois.', 'Dossiers prêts à accepter, journal scellé, suivi du temps, intégrations. Aucune commission sur vos honoraires.'],
+      plansLink: 'Voir tous les forfaits', lawyerLink: 'Espace avocat',
+      firmsLabel: 'Avocats et cabinets', firmsTitle: 'Des dossiers déjà préparés.',
+      firmsText: 'Vos clients déposent leurs pièces avant la première rencontre. Vous recevez un dossier organisé, avec ses sources, et vous décidez de l’accepter. Le reste, le mandat et les honoraires, se règle entre vous.',
+      faqLabel: 'Questions fréquentes',
+      faq: [
+        ['BesoinAvocat est-il un cabinet d’avocats ?', 'Non. BesoinAvocat est un outil de préparation. Il ne donne aucun conseil juridique, ne crée aucune relation avocat-client et ne remplace pas un avis juridique. En cas de danger immédiat, composez le 911.'],
+        ['Qui voit mon dossier ?', 'Vous seulement, jusqu’à ce que vous le déclariez prêt. Ensuite, les avocats du domaine concerné voient un résumé sans votre identité. L’avocat qui accepte voit alors le dossier complet.'],
+        ['Un avocat acceptera-t-il mon dossier ?', 'Aucune garantie qu’un avocat accepte un dossier, ni dans quel délai. BesoinAvocat ne choisit pas l’avocat et ne reçoit rien sur les honoraires.'],
+        ['Où sont mes données ?', 'Dans votre compte, protégé par un code à usage unique ou votre compte Google. Vous pouvez demander la suppression de votre compte à tout moment.'],
+      ],
+      footerLinks: [['/aide', 'Centre d’aide'], ['/forfaits', 'Forfaits'], ['/avocats', 'Annuaire des cabinets'], ['/avocat', 'Espace avocat'], ['/demande', 'Demande guidée'], ['/conditions', 'Conditions'], ['/confidentialite', 'Confidentialité'], ['/suppression-compte', 'Supprimer mon compte']],
+      footerSite: 'Site public : besoinavocat.ca',
+      legal: 'BesoinAvocat est un outil de préparation, pas un cabinet d’avocats ni un service de conseils juridiques. Aucune garantie qu’un avocat accepte un dossier ni dans quel délai. La démonstration ne contient que des données fictives.',
+      states: { live: 'En ligne', key: 'En activation', soon: 'À venir' },
+      formNote: '', cardTitleIn: 'Se connecter', cardTitleUp: 'Créer mon compte',
+    },
+    en: {
+      skip: 'Skip to content', langLabel: 'Language', nav: [['#fonctionnalites', 'Features'], ['#fonctionnement', 'How it works'], ['#avocats', 'Lawyers and firms'], ['#forfaits-accueil', 'Plans']],
+      navLogin: 'Sign in', navDemo: 'Demo',
+      heroLabel: 'Legal case preparation · Quebec',
+      h1: 'Your case file,<br>ready for your lawyer.',
+      lead: 'Gather your documents, exchanges and appointments in one secure space. A lawyer in the relevant field receives a complete file, accepts it, then agrees on the mandate directly with you.',
+      cta: 'Create my file', demo: 'See the demo',
+      facts: ['Free to start', 'Sign in by email code or Google', 'Documents stay private until acceptance', 'No commission on legal fees'],
+      screensLabel: 'The portal, as it is', screensTitle: 'One dashboard. One file. Everything in one place.',
+      screensText: 'Documents, messages, appointments, deadlines, time and integrations: every file has its cockpit, on desktop and on the phone.',
+      screenWide: 'A file’s cockpit on desktop (demo data).', screenNarrow: 'The same page on a phone.',
+      trust: ['Payments by Stripe: BesoinAvocat never sees your card', 'Sealed record of acts (SHA-256 fingerprint)', 'Email and push notices without any file content', 'Support in French and English'],
+      guideLabel: 'Your guide', guideTitle: 'A guide that walks with you, not an advisor.',
+      guideText: 'The BesoinAvocat robot guide follows you from the first upload to a ready file: guided tour, steps, reminders. It explains the portal, never the law. The “Besoin d’aide ?” (Need help?) button, bottom right, is on every page.',
+      guideOpen: 'Open the guide', guideTour: 'Guided tour after sign-in',
+      featuresLabel: 'Features', featuresTitle: 'Everything the platform includes.',
+      featuresIntro: 'Real screens of the portal. The label shows each feature’s status.',
+      groups: [
+        { title: 'For the person preparing a file', items: [
+          ['folder', 'A file per area of law', '16 areas. In preparation, ready, accepted.', 'live', 'dossiers'],
+          ['upload', 'Documents with their provenance', 'Contracts, photos, invoices, videos: each keeps its source.', 'live', 'pieces'],
+          ['pen', 'Built-in work tools', 'Word, PowerPoint, annotation board, video message.', 'live', 'outils'],
+          ['search', 'Search that cites its sources', 'The page and the source, with voice dictation.', 'live', 'recherche'],
+          ['message', 'Messages, appointments and deadlines', 'Everything stays in the file, with calendar export.', 'live', 'echanges'],
+          ['video', 'Video room of the file', 'A secure video call, nothing to install.', 'live', ''],
+          ['send', 'Email and push notices', 'On your devices, never the file’s content.', 'live', ''],
+          ['download', 'Court package', 'ZIP, exhibit list P-1, SHA-256 fingerprints.', 'live', ''],
+        ] },
+        { title: 'For the lawyer and the firm', items: [
+          ['check', 'Files ready to accept', 'By field. Nothing visible before acceptance.', 'live', 'avocat'],
+          ['spark', 'Priority files', 'Premium and Member at the top of the list.', 'live', ''],
+          ['lock', 'Sealed record and PDF acts', 'Time-stamped, SHA-256 sealed, exportable.', 'live', ''],
+          ['clock', 'Time tracking and usage', 'A timer per file. Fees stay between you.', 'live', 'temps'],
+          ['users', 'Public directory of firms', 'Firm name and city, nothing else.', 'live', 'annuaire'],
+          ['team', 'Team group and calls', 'The first lawyer to accept takes the call.', 'key', 'equipe'],
+        ] },
+      ],
+      integrationsLabel: 'Integrations', integrationsTitle: 'The tools firms already use.',
+      integrationsIntro: 'Each lawyer and firm connects their own accounts from the portal. Nothing is shared without a screen that first explains what flows.',
+      integrations: [
+        ['Stripe', 'Plan payments', 'live', 'S', 'violet'], ['Email notices', 'avis@besoinavocat.ca', 'live', '@', 'wine'],
+        ['Google Calendar', 'File appointments', 'live', 'G', 'blue'], ['Zoom', 'Video meetings', 'live', 'Z', 'sky'],
+        ['Outlook · Microsoft 365', 'Calendar and email', 'live', 'O', 'indigo'], ['Clio Manage', 'Firm matters', 'live', 'C', 'teal'],
+        ['DocuSign', 'Electronic signature', 'key', 'D', 'gold'], ['QuickBooks Online', 'Accounting', 'live', 'Q', 'green'],
+        ['CanLII', 'Cited decisions', 'key', 'L', 'navy'], ['MIMT telephony', 'Calls and texts at (855) 3-AVOCAT', 'key', 'M', 'wine'],
+        ['Lexius', 'Court filing', 'live', 'X', 'navy'], ['Notarius', 'Official signature', 'soon', 'N', 'slate'],
+      ],
+      integrationsNote: 'An integration module costs $30 once, plus an Integrations subscription. Full prices are on the Plans page.',
+      appsLabel: 'Apps', appsTitle: 'On desktop, on the phone, in the stores.',
+      appsText: 'The portal installs as an app from the browser, with offline mode. Store versions follow their review.',
+      apps: [['Web app', 'Desktop, Android, iPhone', 'live', 'web', 'wine'], ['Google Play', 'Android · under review', 'key', 'Play', 'green'], ['Amazon Appstore', 'Fire tablets · under review', 'key', 'Fire', 'gold'], ['Microsoft Store', 'Windows · verification', 'key', 'Win', 'blue'], ['Native apps v2', 'Android and iPhone · to submit', 'soon', 'v2', 'slate']],
+      stepsLabel: 'How it works', stepsTitle: 'Three steps. No jargon.',
+      steps: [['01', 'Open your file', 'Your name, your email, a code: your workspace is ready in a minute. Or continue with Google.', 'inscription'], ['02', 'Upload your documents', 'Contracts, letters, photos, invoices, videos. The guide shows what is missing. When complete, you mark the file ready.', 'pieces'], ['03', 'A lawyer accepts it', 'A lawyer in the relevant field reviews the file and decides to accept it. You agree on the mandate together; BesoinAvocat does not pick the lawyer.', 'avocat']],
+      plansLabel: 'Plans', plansTitle: 'Clear prices, shown up front.',
+      plansIntro: 'Prices in Canadian dollars, taxes extra. Paid plans start with 14 free days, then are billed yearly; monthly payment remains possible.',
+      plans: [
+        ['Discovery', '$0', 'to start', ['1 file, 1 GB', 'PDF, images and voice notes', 'Messages and appointments', 'Video call with the lawyer']],
+        ['Member', '$150 / year', 'or $19 per month', ['5 files, 25 GB', 'Videos among the documents', 'File offered with priority', 'Everything in Discovery']],
+        ['Premium', '$390 / year', 'or $49 per month', ['Unlimited files, 100 GB', 'Priority support', 'Everything in Member']],
+      ],
+      lawyerPlan: ['Lawyers and firms', '14 free days with a card, then $3,600 per year or $450 per month.', 'Files ready to accept, sealed record, time tracking, integrations. No commission on your fees.'],
+      plansLink: 'See all plans', lawyerLink: 'Lawyer space',
+      firmsLabel: 'Lawyers and firms', firmsTitle: 'Files that arrive prepared.',
+      firmsText: 'Your clients upload their documents before the first meeting. You receive an organised file, with its sources, and you decide whether to accept it. The rest, mandate and fees, is settled between you.',
+      faqLabel: 'Frequently asked questions',
+      faq: [
+        ['Is BesoinAvocat a law firm?', 'No. BesoinAvocat is a preparation tool. It gives no legal advice, creates no lawyer-client relationship and does not replace a legal opinion. In immediate danger, call 911.'],
+        ['Who sees my file?', 'Only you, until you mark it ready. Then lawyers in the relevant field see a summary without your identity. The lawyer who accepts then sees the full file.'],
+        ['Will a lawyer accept my file?', 'There is no guarantee that a lawyer accepts a file, nor how fast. BesoinAvocat does not pick the lawyer and receives nothing on the fees.'],
+        ['Where is my data?', 'In your account, protected by a one-time code or your Google account. You can request deletion of your account at any time.'],
+      ],
+      footerLinks: [['/aide', 'Help centre'], ['/forfaits', 'Plans'], ['/avocats', 'Directory of firms'], ['/avocat', 'Lawyer space'], ['/demande', 'Guided request'], ['/conditions', 'Terms'], ['/confidentialite', 'Privacy'], ['/suppression-compte', 'Delete my account']],
+      footerSite: 'Public site: besoinavocat.ca',
+      legal: 'BesoinAvocat is a preparation tool, not a law firm nor a legal advice service. There is no guarantee that a lawyer accepts a file, nor how fast. The demo contains only fictitious data.',
+      states: { live: 'Live', key: 'Activating', soon: 'Coming' },
+      formNote: 'The sign-in form is in French; help is available in both languages.', cardTitleIn: 'Sign in', cardTitleUp: 'Create my account',
+    },
+  };
+  function frontLang() { return state.frontLang === 'en' ? 'en' : 'fr'; }
+  function ft() { return FRONT_TEXT[frontLang()]; }
+  function frontState(tone, text) { return `<span class="front-state ${esc(tone)}">${esc(text || ft().states[tone] || '')}</span>`; }
   function signedOut() {
+    const T = ft(), lang = frontLang();
     const login = state.health?.loginConfigured === true;
-    // Lawyer sign-up (14-day trial, no card) is a separate space; the link appears only once the server announces it.
+    // Lawyer sign-up (14-day trial; card asked at signup since D-046) is a separate space; the link appears only once the server announces it.
     const space = state.health?.lawyerSpace, trialDays = Number(space?.trialDays) || 0;
-    const lawyer = space?.url && /^(\.\/|\/)[A-Za-z0-9/_-]*$/u.test(space.url) ? `<p class="login-lawyer">Vous êtes avocat ? <a href="${esc(space.url)}">Créer mon compte${trialDays ? ` (${trialDays} jours gratuits, sans carte)` : ''}</a></p>` : '';
+    const lawyerUrl = space?.url && /^(\.\/|\/)[A-Za-z0-9/_-]*$/u.test(space.url) ? space.url : '';
+    const lawyer = lawyerUrl ? `<p class="login-lawyer">Vous êtes avocat ? <a href="${esc(lawyerUrl)}">Créer mon compte${trialDays ? ` (${trialDays} jours gratuits)` : ''}</a></p>` : '';
     const emailCode = login && state.health?.emailCodeConfigured === true;
     // Création du tableau de bord d'une personne (D-036) : annoncée par le serveur seulement quand le code courriel marche.
     // « Continuer avec Google » : annoncé par le serveur (googleSignIn); même consentement que l'inscription par code.
@@ -277,8 +445,26 @@
       loginForm = `${notice}${google ? `${googleButton('login', 'Se connecter avec Google')}<p class="auth-or"><span>ou</span></p>` : ''}<form id="email-code-request-form" class="auth-form">${emailField}<button class="button" type="submit"${disabled}>${state.busy ? 'Demande en cours…' : 'Envoyer un code par courriel'} ${icon('arrow')}</button></form>${switchButton('password', 'Utiliser un mot de passe existant')}${signupOpen ? switchButton('signup', 'Pas encore de compte ? Créer mon tableau de bord') : ''}`;
     }
     const signingUp = signupOpen && ['signup', 'signup-code'].includes(state.loginStep);
-    const welcomeAction = signupOpen && !signingUp ? `<button class="button light" type="button" data-action="login-mode" data-mode="signup"${disabled}>Créer mon tableau de bord ${icon('arrow')}</button>` : '';
-    return `${intro('PRÉPAREZ VOTRE DOSSIER', 'Préparez votre dossier. Trouvez votre avocat.', 'Créez votre tableau de bord, rassemblez vos pièces : un avocat du domaine concerné voit un dossier déjà prêt et peut l’accepter.')}<div class="signedout-layout"><section class="welcome-card"><span class="eyebrow">DU PREMIER DOCUMENT AU MANDAT</span><h2>Un dossier prêt.<br>Un avocat qui l’accepte.</h2><p>Les documents, leur provenance et les échanges réunis dans un espace de travail commun à la personne cliente et à son avocat. Les conditions du mandat se conviennent ensuite directement entre vous.</p><div class="welcome-rule"></div><div class="welcome-actions">${welcomeAction}<a class="button ${welcomeAction ? 'subtle' : 'light'}" href="?demo=1">Découvrir l’aperçu ${icon('arrow')}</a></div><small>${signupOpen ? 'Gratuit pour la personne cliente · ' : ''}Aperçu : données entièrement fictives, lecture seule</small></section><section class="panel login-card"><span class="login-symbol">${icon(signingUp ? 'folder' : 'lock')}</span><span class="badge ${signingUp ? 'teal' : 'neutral'}">${signingUp ? 'Inscription gratuite' : login ? 'Connexion disponible' : 'Connexion non activée'}</span><h2>${signingUp ? 'Créez votre tableau de bord.<br>Préparez votre dossier.' : 'Votre accès<br>à l’espace de travail.'}</h2><p>${signingUp ? 'Trois étapes, moins d’une minute, gratuit. Vous y rassemblez vos pièces; quand votre dossier est prêt, un avocat du domaine peut l’accepter.' : unavailable ? 'Le service du portail n’est pas joignable depuis cette page. Vous pouvez explorer l’aperçu sans transmettre de document.' : login ? 'Entrez votre adresse courriel : vous recevez un code à 6 chiffres pour ouvrir votre espace BesoinAvocat.' : 'L’accès aux dossiers utilisera votre compte BesoinAvocat et les autorisations propres à chaque dossier.'}</p>${login ? loginForm : `<button class="button" type="button" disabled>Connexion à configurer ${icon('lock')}</button>`}<small>${signingUp ? 'Vos pièces ne sont visibles que de vous, puis de l’avocat qui accepte votre dossier. Aucune garantie qu’un avocat accepte ni dans quel délai.' : login ? 'Ce parcours utilise votre compte existant et ne crée aucune inscription. L’accès aux dossiers reste soumis à vos autorisations.' : 'Aucun mot de passe à transmettre tant que la connexion n’est pas activée.'} Aucun dossier réel n’est accessible dans l’aperçu.</small><div class="login-foot">${lawyer}<p>BesoinAvocat est un outil de préparation. Les analyses et les décisions juridiques restent à valider avec votre avocat.</p></div></section></div><div class="feature-grid"><div class="feature">${icon('folder')}<div><h3>Un dossier bien organisé</h3><p>Des pièces classées, des versions identifiées et un accès par dossier.</p></div></div><div class="feature">${icon('search')}<div><h3>Une recherche qui cite</h3><p>Retrouver un passage et revenir à sa source pour le contrôler.</p></div></div><div class="feature">${icon('clock')}<div><h3>Un suivi compréhensible</h3><p>Des échanges conservés et du temps soumis à validation, sans débit automatique.</p></div></div></div>`;
+    // Même parcours de connexion et d'inscription qu'avant (lot 12); la page autour change.
+    const primary = signupOpen && !signingUp ? `<button class="button" type="button" data-action="login-mode" data-mode="signup"${disabled}>${T.cta} ${icon('arrow')}</button>` : '';
+    const cardTitle = signingUp ? T.cardTitleUp : T.cardTitleIn;
+    const cardText = signingUp ? 'Votre nom, votre courriel, un code. Votre dossier s’ouvre tout de suite.' : unavailable ? 'Le service du portail n’est pas joignable pour le moment. La démonstration reste accessible.' : login ? 'Un code vous est envoyé par courriel. Aucun mot de passe à retenir.' : 'La connexion sera ouverte avec votre compte BesoinAvocat.';
+    const cardNote = signingUp ? 'Vos pièces ne sont visibles que de vous, puis de l’avocat qui accepte votre dossier.' : login ? 'Compte existant seulement. Les droits d’accès sont accordés dossier par dossier.' : 'Aucun mot de passe à transmettre tant que la connexion n’est pas activée.';
+    const firmLink = lawyerUrl ? `<a class="button light" href="${esc(lawyerUrl)}">${lang === 'en' ? 'Lawyer space' : 'Espace avocat'}${trialDays ? ` · ${trialDays} ${lang === 'en' ? 'free days' : 'jours gratuits'}` : ''} ${icon('arrow')}</a>` : '';
+    const langButton = (code, label) => `<button type="button" class="front-lang" data-action="front-lang" data-lang="${code}" aria-pressed="${lang === code ? 'true' : 'false'}" lang="${code}">${label}</button>`;
+    const nav = `<header class="front-nav" aria-label="${esc(T.langLabel === 'Language' ? 'Portal navigation' : 'Navigation du portail')}"><a class="front-logo" href="/" aria-label="BesoinAvocat"><img src="/brand/besoinavocat-logo.png" width="190" height="34" alt="BesoinAvocat"></a><nav class="front-links" aria-label="${esc(T.langLabel === 'Language' ? 'Sections' : 'Sections de la page')}">${T.nav.map(([href, label]) => `<a href="${href}">${esc(label)}</a>`).join('')}</nav><div class="front-nav-actions"><div class="front-langs" role="group" aria-label="${esc(T.langLabel)}">${langButton('fr', 'FR')}${langButton('en', 'EN')}</div><button type="button" class="button subtle small" data-action="front-login">${esc(T.navLogin)}</button></div></header>`;
+    const hero = `<section class="front-hero" id="accueil"><div class="front-copy"><span class="front-label">${esc(T.heroLabel)}</span><h1>${T.h1}</h1><p class="front-lead">${esc(T.lead)}</p><div class="front-actions">${primary}<a class="button ${signupOpen ? 'subtle' : 'light'}" href="?demo=1">${esc(T.demo)} ${icon('arrow')}</a></div><ul class="front-facts">${T.facts.filter((_, i) => i !== 0 || signupOpen).map(f => `<li>${esc(f)}</li>`).join('')}</ul></div><section class="panel login-card" aria-labelledby="login-title"><h2 id="login-title">${esc(cardTitle)}</h2><p>${cardText}</p>${T.formNote ? `<p class="front-form-note">${esc(T.formNote)}</p>` : ''}${login ? loginForm : `<button class="button" type="button" disabled>Connexion à configurer ${icon('lock')}</button>`}<small>${cardNote}</small><div class="login-foot">${lawyer}<p>Un outil de préparation : les analyses et les décisions juridiques restent à valider avec votre avocat.</p></div></section></section>`;
+    const screens = `<section class="front-screens" aria-labelledby="front-screens-title"><div class="front-section-head"><span class="front-label">${esc(T.screensLabel)}</span><h2 id="front-screens-title">${esc(T.screensTitle)}</h2><p>${esc(T.screensText)}</p></div><div class="front-devices"><figure class="front-laptop"><div class="front-browser"><span></span><span></span><span></span><i>portail.besoinavocat.ca</i></div><img src="/screenshots/wide-accueil.png" width="1440" height="900" alt="${esc(T.screenWide)}"><figcaption>${esc(T.screenWide)}</figcaption></figure><figure class="front-phone"><div class="front-phone-frame"><img src="/screenshots/narrow-accueil.png" width="1082" height="2402" alt="${esc(T.screenNarrow)}" loading="lazy"></div><figcaption>${esc(T.screenNarrow)}</figcaption></figure></div><ul class="front-trust" aria-label="${lang === 'en' ? 'Commitments' : 'Engagements'}">${T.trust.map(t => `<li>${icon('check')}<span>${esc(t)}</span></li>`).join('')}</ul></section>`;
+    const guide = `<section class="front-guide" id="guide-accueil" aria-labelledby="front-guide-title"><div class="front-guide-robot">${guideRobot('large')}</div><div><span class="front-label">${esc(T.guideLabel)}</span><h2 id="front-guide-title">${esc(T.guideTitle)}</h2><p class="front-guide-quote">${esc(GUIDE_TEXT)}</p><p>${esc(T.guideText)}</p><div class="front-actions"><button type="button" class="button" data-action="guide-open">${esc(T.guideOpen)} ${icon('spark')}</button><span class="front-guide-note">${icon('compass')}${esc(T.guideTour)}</span></div><p class="front-fine">${esc(GUIDE_DISCLAIMER)}</p></div></section>`;
+    const features = `<section class="front-features" id="fonctionnalites" aria-labelledby="front-features-title"><div class="front-section-head"><span class="front-label">${esc(T.featuresLabel)}</span><h2 id="front-features-title">${esc(T.featuresTitle)}</h2><p>${esc(T.featuresIntro)}</p><p class="front-legend">${frontState('live')}${frontState('key')}${frontState('soon')}</p></div>${T.groups.map(group => `<h3 class="front-group-title">${esc(group.title)}</h3><ul class="front-grid${group.items.length % 4 && group.items.length % 3 === 0 ? ' three' : ''}">${group.items.map(([glyph, label, text, tone, image]) => `<li class="front-card">${image ? `<img class="front-card-shot" src="/screenshots/front/${image}.png" width="1440" height="900" alt="" loading="lazy">` : `<span class="front-card-art ${esc(tone)}">${icon(glyph)}</span>`}<div class="front-card-body"><div class="front-card-head"><strong>${esc(label)}</strong>${frontState(tone)}</div><p>${esc(text)}</p></div></li>`).join('')}</ul>`).join('')}</section>`;
+    const integrations = `<section class="front-integrations" id="integrations-accueil" aria-labelledby="front-integrations-title"><div class="front-section-head"><span class="front-label">${esc(T.integrationsLabel)}</span><h2 id="front-integrations-title">${esc(T.integrationsTitle)}</h2><p>${esc(T.integrationsIntro)}</p></div><ul class="front-logos">${T.integrations.map(([label, text, tone, mark, hue]) => `<li class="front-logo"><span class="front-mono ${esc(hue)}" aria-hidden="true">${esc(mark)}</span><div><div class="front-logo-head"><strong>${esc(label)}</strong>${frontState(tone)}</div><small>${esc(text)}</small></div></li>`).join('')}</ul><p class="front-fine">${esc(T.integrationsNote)}</p></section>`;
+    const apps = `<section class="front-apps" id="applications" aria-labelledby="front-apps-title"><div><span class="front-label">${esc(T.appsLabel)}</span><h2 id="front-apps-title">${esc(T.appsTitle)}</h2><p>${esc(T.appsText)}</p><ul class="front-app-list">${T.apps.map(([label, text, tone, mark, hue]) => `<li class="front-logo"><span class="front-mono ${esc(hue)}" aria-hidden="true">${esc(mark)}</span><div><div class="front-logo-head"><strong>${esc(label)}</strong>${frontState(tone)}</div><small>${esc(text)}</small></div></li>`).join('')}</ul></div><figure class="front-phone small"><div class="front-phone-frame"><img src="/screenshots/narrow-demande.png" width="1082" height="2402" alt="${lang === 'en' ? 'The guided request on a phone' : 'La demande guidée sur téléphone'}"></div></figure></section>`;
+    const steps = `<section class="front-steps" id="fonctionnement" aria-label="${esc(T.stepsLabel)}"><div class="front-section-head"><span class="front-label">${esc(T.stepsLabel)}</span><h2>${esc(T.stepsTitle)}</h2></div><ol class="front-step-grid">${T.steps.map(([n, title, text, image]) => `<li class="front-step"><div class="front-step-shot"><img class="front-card-shot" src="/screenshots/front/${image}.png" width="1440" height="900" alt="" loading="lazy"><span class="front-step-number">${n}</span></div><div class="front-card-body"><h3>${esc(title)}</h3><p>${esc(text)}</p></div></li>`).join('')}</ol></section>`;
+    const plans = `<section class="front-plans" id="forfaits-accueil" aria-labelledby="front-plans-title"><div class="front-section-head"><span class="front-label">${esc(T.plansLabel)}</span><h2 id="front-plans-title">${esc(T.plansTitle)}</h2><p>${esc(T.plansIntro)}</p></div><ul class="front-plan-grid">${T.plans.map(([name, price, sub, items], index) => `<li class="front-plan${index === 1 ? ' featured' : ''}"><strong>${esc(name)}</strong><span class="front-price">${esc(price)}</span><small>${esc(sub)}</small><ul>${items.map(i => `<li>${icon('check')}${esc(i)}</li>`).join('')}</ul></li>`).join('')}<li class="front-plan lawyer"><strong>${esc(T.lawyerPlan[0])}</strong><span class="front-price small">${esc(T.lawyerPlan[1])}</span><p>${esc(T.lawyerPlan[2])}</p>${lawyerUrl ? `<a class="button light small" href="${esc(lawyerUrl)}">${esc(T.lawyerLink)} ${icon('arrow')}</a>` : ''}</li></ul><p class="front-fine"><a href="/forfaits">${esc(T.plansLink)} ${icon('arrow')}</a></p></section>`;
+    const firms = `<section class="front-firms" id="avocats"><div><span class="front-firms-label">${esc(T.firmsLabel)}</span><h2>${esc(T.firmsTitle)}</h2><p>${esc(T.firmsText)}</p></div>${firmLink}</section>`;
+    const faq = `<section class="front-faq" id="faq" aria-labelledby="front-faq-title"><h2 id="front-faq-title">${esc(T.faqLabel)}</h2><dl>${T.faq.map(([q, a]) => `<div><dt>${esc(q)}</dt><dd>${esc(a)}</dd></div>`).join('')}</dl></section>`;
+    const footer = `<footer class="front-footer"><div class="front-footer-top"><img src="/brand/besoinavocat-logo.png" width="152" height="27" alt="BesoinAvocat" loading="lazy"><nav aria-label="${lang === 'en' ? 'Site links' : 'Liens du site'}">${T.footerLinks.map(([href, label]) => `<a href="${href}">${esc(label)}</a>`).join('')}</nav></div><p class="front-legal">${esc(T.legal)}</p><p class="front-footer-site">${esc(T.footerSite)}</p></footer>`;
+    return `<div class="front" lang="${lang}">${nav}${hero}${screens}${guide}${features}${integrations}${apps}${steps}${plans}${firms}${faq}${footer}</div>`;
   }
   function noCase() {
     return `${intro('VOTRE ESPACE DE TRAVAIL', VIEW_LABELS[state.view], 'Chaque pièce et chaque échange sont rattachés à un dossier.')}<section class="panel empty-state">${icon('folder')}<h2>Commencez par un dossier.</h2><p>Ouvrez un dossier existant ou créez-en un depuis la page Dossiers.</p><button class="button" data-action="go-cases">Voir mes dossiers ${icon('arrow')}</button></section>`;
@@ -858,7 +1044,7 @@
   }
   function settingsView() {
     const tour = { unseen: 'pas encore vue', skipped: 'passée', done: 'terminée' }[tutorialMemory.status];
-    return `${intro('VOTRE ESPACE', 'Réglages', 'Ce qui est réglable aujourd’hui, et ce qui ne l’est pas encore.')}<div class="settings-grid"><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Session</h2><p>${esc(state.demo ? 'Aperçu sans session.' : state.mode === 'authenticated' ? 'Session vérifiée par le serveur.' : 'Non connecté.')}</p></div></div><div class="panel-body"><p class="table-subtext">Les droits sont accordés dossier par dossier. Fermez la session avec le bouton de déconnexion du menu.</p></div></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Visite guidée</h2><p>État : ${esc(tour)}.</p></div><button type="button" class="button small" data-action="tutorial-start">Relancer</button></div><div class="panel-body"><p class="table-subtext">Seule la progression de la visite est mémorisée, et seulement tant que la page reste ouverte. Aucune donnée de client ou de dossier n’y est liée.</p></div></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Langue et thème</h2><p><span class="badge neutral">bientôt</span></p></div></div><div class="panel-body"><p class="table-subtext">Français, thème clair. Les animations sont réduites si votre appareil le demande.</p></div></section><section class="panel cockpit-panel live-panel span-all" data-live="notices" aria-label="Courriels d’avis"></section><section class="panel cockpit-panel live-panel span-all" data-live="phone" aria-label="Téléphone et MIMT"></section><section class="panel cockpit-panel live-panel span-all" data-live="calendar-feed" aria-label="Abonnement agenda"></section><section class="panel cockpit-panel live-panel span-all" data-live="billing" aria-label="Mon forfait"></section><section class="panel cockpit-panel live-panel span-all" data-live="membership" aria-label="Abonnement à la plateforme"></section></div>`;
+    return `${intro('VOTRE ESPACE', 'Réglages', 'Ce qui est réglable aujourd’hui, et ce qui ne l’est pas encore.')}<div class="settings-grid"><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Session</h2><p>${esc(state.demo ? 'Aperçu sans session.' : state.mode === 'authenticated' ? 'Session vérifiée par le serveur.' : 'Non connecté.')}</p></div></div><div class="panel-body"><p class="table-subtext">Les droits sont accordés dossier par dossier. Fermez la session avec le bouton de déconnexion du menu.</p></div></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Visite guidée</h2><p>État : ${esc(tour)}.</p></div><button type="button" class="button small" data-action="tutorial-start">Relancer</button></div><div class="panel-body"><p class="table-subtext">Seule la progression de la visite est mémorisée, et seulement tant que la page reste ouverte. Aucune donnée de client ou de dossier n’y est liée.</p></div></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Langue et thème</h2><p><span class="badge neutral">bientôt</span></p></div></div><div class="panel-body"><p class="table-subtext">Français, thème clair. Les animations sont réduites si votre appareil le demande.</p></div></section>${state.demo ? '<section class="panel cockpit-panel span-all" aria-label="Réglages du compte"><div class="panel-heading"><div><h2>Réglages du compte</h2><p>Avis sur l’appareil, courriels d’avis, téléphone et MIMT, abonnement agenda, mon forfait, abonnement à la plateforme.</p></div></div><div class="panel-body"><p class="table-subtext">Ces réglages s’affichent une fois connecté : l’aperçu n’appelle aucun service.</p></div></section>' : '<section class="panel cockpit-panel live-panel span-all" data-live="push" aria-label="Avis sur cet appareil"></section><section class="panel cockpit-panel live-panel span-all" data-live="notices" aria-label="Courriels d’avis"></section><section class="panel cockpit-panel live-panel span-all" data-live="phone" aria-label="Téléphone et MIMT"></section><section class="panel cockpit-panel live-panel span-all" data-live="calendar-feed" aria-label="Abonnement agenda"></section><section class="panel cockpit-panel live-panel span-all" data-live="billing" aria-label="Mon forfait"></section><section class="panel cockpit-panel live-panel span-all" data-live="membership" aria-label="Abonnement à la plateforme"></section>'}</div>`;
   }
   // Calls, video, sealed journal and generated documents: placeholders filled by public/live.js (window.BALive).
   function liveView() {
@@ -943,6 +1129,35 @@
     (document.getElementById('cockpit-consent') || cockpitModal.querySelector('[data-action="cockpit-modal-close"]'))?.focus();
   }
   function closeCockpitModal() { if (cockpitModal?.open) cockpitModal.close(); }
+  // Carte à l'inscription (D-046, 27 novembre 2026) : un compte client sans forfait ni essai en cours choisit son forfait
+  // et donne sa carte chez Stripe, qui offre les 14 jours puis facture l'année (ou le mois, 50 % plus cher). Le serveur
+  // bloque aussi l'ouverture de dossiers et le dépôt de pièces (CARD_REQUIRED); les dossiers existants restent lisibles.
+  async function maybeCardGate() {
+    if (state.demo || !state.capabilities?.clientAccount || !state.capabilities?.billing?.enforced) return false;
+    const o = await api('/api/billing').catch(() => null);
+    if (!o?.cardRequired || !cockpitModal) return false;
+    const plans = o.pricing?.client?.plans || [], days = o.trialDays || 14;
+    const card = (id, interval) => {
+      const plan = plans.find(p => p.id === id); if (!plan) return '';
+      const ok = o.available?.[interval === 'year' ? `${id}Year` : id];
+      const main = interval === 'year';
+      return `<button type="button" class="button${main ? '' : ' secondary'}" data-action="card-gate-checkout" data-item="${id}" data-interval="${interval}"${ok ? '' : ' disabled'}>${esc(plan.label)} · ${esc(money(plan.prices[interval]))} ${main ? 'par année' : 'par mois'}</button>`;
+    };
+    document.getElementById('cockpit-modal-content').innerHTML = `<div class="dialog-header"><div class="modal-title"><span class="tile-icon">${icon('check')}</span><div><h2 id="cockpit-modal-title">Activez vos ${esc(String(days))} jours gratuits</h2></div></div></div><div class="dialog-body"><p id="cockpit-modal-desc">Choisissez votre forfait, puis entrez votre carte chez Stripe. Rien n’est facturé pendant ${esc(String(days))} jours; ensuite, le forfait choisi est facturé automatiquement, sauf si vous l’annulez avant. Au mois, le prix est 50 % plus élevé qu’à l’année. Taxes en sus. BesoinAvocat ne voit jamais votre carte.</p><div class="form-actions">${card('member', 'year')}${card('premium', 'year')}</div><div class="form-actions">${card('member', 'month')}${card('premium', 'month')}</div>${o.mode === 'test' ? '<p class="table-subtext">Mode test de Stripe : aucun vrai paiement.</p>' : ''}<div class="form-actions"><button type="button" class="button subtle" data-action="cockpit-modal-close">Plus tard : voir mes dossiers seulement</button></div></div>`;
+    if (!cockpitModal.open) cockpitModal.showModal();
+    cockpitModal.querySelector('[data-action="card-gate-checkout"]:not([disabled])')?.focus();
+    return true;
+  }
+  async function cardGateCheckout(button) {
+    if (state.busy) return;
+    state.busy = true; button.disabled = true;
+    try {
+      const { url } = await api('/api/billing/checkout', { method: 'POST', body: JSON.stringify({ item: button.dataset.item, interval: button.dataset.interval }) });
+      const target = new URL(url);
+      if (target.protocol !== 'https:' || target.hostname !== 'checkout.stripe.com') throw new Error('Adresse de paiement invalide.');
+      window.location.assign(target.href);
+    } catch (error) { notify(error.message, true); button.disabled = false; } finally { state.busy = false; }
+  }
   cockpitModal?.addEventListener('close', () => { const back = modalReturn; modalReturn = null; if (back?.isConnected) back.focus(); });
 
   // ---------- Téléphonie MIMT (direction du propriétaire, 30 octobre 2026) ----------
@@ -1006,8 +1221,9 @@
   // The guide only points to existing features. No AI service is called and nothing leaves the page.
   const GUIDE_TEXT = '« Je suis là pour vous aider et vous guider. Pas vous conseiller, mais bien vous guider à préparer votre dossier pour votre avocat. »';
   const GUIDE_DISCLAIMER = 'BesoinAvocat n’est pas un cabinet d’avocats et ne donne aucun conseil juridique. Les décisions se prennent avec votre avocat.';
-  // Session memory only (no browser storage): the guide opens by itself once per page session.
+  // Session memory only (no browser storage). Lot 13 : autoShown marque l'ouverture d'accueil, une seule fois, sur ordinateur, avant connexion.
   const guideMemory = { autoShown: false, open: false };
+  const dockActive = () => ['demo', 'authenticated', 'signedout'].includes(state.mode);
   const helpMemory = { used: false, menuOpen: false };
   // Original illustration: a friendly robot wearing a judge's robe and a white collar with bands.
   function guideRobot(size = 'large') {
@@ -1025,13 +1241,29 @@
 <line x1="60" y1="88" x2="60" y2="110" stroke="#33415e" stroke-width="1.5"/></svg>`;
   }
   function guideHtml() {
+    if (state.mode === 'signedout') return frontGuideHtml();
     const upload = canMutate() && state.selectedId ? 'data-action="upload"' : 'data-view="documents"';
     const action = (attrs, glyph, label, sub) => `<li><button type="button" class="guide-action" ${attrs}><span class="queue-icon">${icon(glyph)}</span><span><strong>${esc(label)}</strong><small>${esc(sub)}</small></span></button></li>`;
     return `<div class="guide-head"><span class="eyebrow">GUIDE BESOINAVOCAT</span><button type="button" class="icon-button" data-action="guide-close" aria-label="Réduire le guide">${icon('close')}</button></div><div class="guide-hero">${guideRobot()}<div><h2 id="guide-title" class="sr-only">Guide BesoinAvocat</h2><p class="guide-quote">${esc(GUIDE_TEXT)}</p></div></div><p class="guide-badge"><span class="badge neutral">Assistant IA : réponses automatiques bientôt — aucun conseil juridique</span></p><ul class="guide-actions">${action('data-action="tutorial-start"', 'compass', 'Préparer mon dossier', 'Visite guidée, étape par étape')}${action(upload, 'upload', 'Ajouter une pièce', state.demo ? 'Aperçu : ajout désactivé' : 'Un document, une photo, avec sa provenance')}${action('data-view="messages"', 'message', 'Écrire mes questions pour l’avocat', 'Dans les échanges du dossier')}${action('data-view="communications"', 'calendar', 'Voir les rendez-vous', 'Du dossier sélectionné')}</ul><p class="guide-disclaimer">${icon('info')}<span>${esc(GUIDE_DISCLAIMER)}</span></p>`;
   }
+  // Lot 13 : avant connexion, le guide accueille la personne et mène aux bons endroits de la page. Aucun appel réseau.
+  function frontGuideHtml() {
+    const T = ft(), en = frontLang() === 'en';
+    const signupOpen = state.health?.loginConfigured === true && (state.health?.emailCodeConfigured === true || state.health?.googleSignIn === true) && state.health?.clientSignup === true;
+    const space = state.health?.lawyerSpace?.url, lawyerUrl = space && /^(\.\/|\/)[A-Za-z0-9/_-]*$/u.test(space) ? space : '';
+    const link = (href, glyph, label, sub) => `<li><a class="guide-action" href="${esc(href)}"><span class="queue-icon">${icon(glyph)}</span><span><strong>${esc(label)}</strong><small>${esc(sub)}</small></span></a></li>`;
+    const button = (attrs, glyph, label, sub) => `<li><button type="button" class="guide-action" ${attrs}><span class="queue-icon">${icon(glyph)}</span><span><strong>${esc(label)}</strong><small>${esc(sub)}</small></span></button></li>`;
+    return `<div class="guide-head"><span class="eyebrow">${en ? 'BESOINAVOCAT GUIDE' : 'GUIDE BESOINAVOCAT'}</span><button type="button" class="icon-button" data-action="guide-close" aria-label="${en ? 'Close the guide' : 'Réduire le guide'}">${icon('close')}</button></div><div class="guide-hero">${guideRobot()}<div><h2 id="guide-title" class="sr-only">${en ? 'BesoinAvocat guide' : 'Guide BesoinAvocat'}</h2><p class="guide-quote">${esc(GUIDE_TEXT)}</p></div></div><p class="guide-welcome">${en ? 'Welcome. I explain the portal, never the law. Where would you like to start?' : 'Bienvenue. J’explique le portail, jamais le droit. Par où voulez-vous commencer ?'}</p><ul class="guide-actions">${signupOpen ? button('data-action="login-mode" data-mode="signup"', 'folder', T.cta, en ? 'Name, email, a code: one minute' : 'Nom, courriel, un code : une minute') : ''}${link('?demo=1', 'eye', T.demo, en ? 'The cockpit with fictitious data' : 'Le cockpit avec des données fictives')}${link('#fonctionnement', 'compass', en ? 'How it works' : 'Comment ça marche', en ? 'Three steps, no jargon' : 'Trois étapes, aucun jargon')}${link('#fonctionnalites', 'grid', en ? 'Everything included' : 'Tout ce qui est compris', en ? 'Features, integrations, apps, plans' : 'Fonctions, intégrations, applications, forfaits')}${lawyerUrl ? link(lawyerUrl, 'team', en ? 'I am a lawyer' : 'Je suis avocat', en ? 'Files ready to accept, 14 free days' : 'Dossiers prêts à accepter, 14 jours gratuits') : ''}</ul><p class="guide-disclaimer">${icon('info')}<span>${esc(GUIDE_DISCLAIMER)}</span></p>`;
+  }
+  function frontHelpMenuHtml() {
+    const en = frontLang() === 'en';
+    const item = (attrs, glyph, label) => `<button type="button" class="help-item" ${attrs}><span class="queue-icon">${icon(glyph)}</span><span>${esc(label)}</span></button>`;
+    const link = (href, glyph, label) => `<a class="help-item" href="${esc(href)}"><span class="queue-icon">${icon(glyph)}</span><span>${esc(label)}</span></a>`;
+    return `<p class="help-title">${en ? 'Need help?' : 'Besoin d’aide ?'}</p>${item('data-action="guide-open"', 'spark', en ? 'BesoinAvocat guide' : 'Guide BesoinAvocat')}${link('?demo=1', 'eye', en ? 'See the demo' : 'Voir la démonstration')}${link('/aide', 'info', en ? 'Help centre' : 'Centre d’aide')}${item('data-action="front-login"', 'lock', en ? 'Sign in' : 'Se connecter')}<p class="help-note">${en ? 'Support in French and English. No legal advice.' : 'Soutien en français et en anglais. Aucun conseil juridique.'}</p>`;
+  }
   const guideNode = document.getElementById('cockpit-guide');
   function showGuide(focus = true) {
-    if (!guideNode || !['demo', 'authenticated'].includes(state.mode)) return;
+    if (!guideNode || !dockActive()) return;
     closeHelpMenu(false);
     guideNode.innerHTML = guideHtml(); guideNode.hidden = false; guideMemory.open = true;
     const avatar = document.getElementById('guide-avatar'); if (avatar) { avatar.hidden = true; avatar.setAttribute('aria-expanded', 'true'); }
@@ -1042,9 +1274,10 @@
     if (!guideNode || !guideMemory.open) return;
     guideNode.hidden = true; guideMemory.open = false;
     const avatar = document.getElementById('guide-avatar');
-    if (avatar) { avatar.hidden = !['demo', 'authenticated'].includes(state.mode); avatar.setAttribute('aria-expanded', 'false'); if (focusAvatar) avatar.focus(); }
+    if (avatar) { avatar.hidden = !dockActive(); avatar.setAttribute('aria-expanded', 'false'); if (focusAvatar) avatar.focus(); }
   }
   function helpMenuHtml() {
+    if (state.mode === 'signedout') return frontHelpMenuHtml();
     const callback = state.detail && (state.demo || canMutate()) ? '' : ' disabled';
     const item = (attrs, glyph, label, badge = '') => `<button type="button" class="help-item" ${attrs}><span class="queue-icon">${icon(glyph)}</span><span>${esc(label)}</span>${badge ? `<span class="badge neutral">${esc(badge)}</span>` : ''}</button>`;
     return `<p class="help-title">Besoin d’aide ?</p>${item(state.detail ? 'data-view="live"' : 'data-action="mimt-board" aria-haspopup="dialog"', 'phone', 'Appeler · Téléphonie MIMT', mimtBadge())}${item(`data-action="call-lawyer"${callback}`, 'message', 'Demander un rappel')}${item('data-view="equipe"', 'team', 'Équipe · appel de groupe', mimtBadge())}${item('data-action="tutorial-start"', 'compass', 'Visite guidée')}${item('data-action="guide-open"', 'spark', 'Guide BesoinAvocat')}<p class="help-note">${mimtConnected() ? 'Les appels passent par MIMT.' : 'Aucun appel n’est lancé tant que MIMT n’est pas raccordé.'}</p>`;
@@ -1064,7 +1297,8 @@
     if (focusFab) fab?.focus();
   }
   function paintHelpDock() {
-    const active = ['demo', 'authenticated'].includes(state.mode);
+    const active = dockActive();
+    const label = document.getElementById('help-fab')?.querySelector?.('.fab-label'); if (label) label.textContent = state.mode === 'signedout' && frontLang() === 'en' ? 'Need help?' : 'Besoin d’aide ?';
     const dock = document.getElementById('help-dock'); if (dock) dock.hidden = !active;
     const avatar = document.getElementById('guide-avatar');
     if (avatar && !avatar.dataset.ready) { avatar.innerHTML = guideRobot('small'); avatar.dataset.ready = '1'; }
@@ -1170,7 +1404,11 @@
     const shown = `${state.mode}:${state.view}:${state.selectedId || ''}`;
     main.classList.toggle('enter', main.dataset.shown !== shown);
     main.dataset.shown = shown;
-    if (state.mode === 'signedout') main.innerHTML = signedOut();
+    if (state.mode === 'signedout') {
+      main.innerHTML = signedOut();
+      // Lot 13 : sur ordinateur, le guide se présente une fois, deux secondes après l'arrivée; jamais sur téléphone (D-045).
+      if (!guideMemory.autoShown && desktop()) { guideMemory.autoShown = true; window.setTimeout(() => { if (state.mode === 'signedout' && !guideMemory.open && !helpMemory.menuOpen) showGuide(false); }, 2000); }
+    }
     else if (state.view === 'home' && desktop()) { const railScroll = document.getElementById('cockpit-dials')?.scrollLeft, listScroll = document.querySelector?.('.ws-list')?.scrollTop; main.innerHTML = workspaceView(); paintWorkspace(main); const rail = document.getElementById('cockpit-dials'); if (rail && Number.isFinite(railScroll)) rail.scrollLeft = railScroll; const list = document.querySelector?.('.ws-list'); if (list && Number.isFinite(listScroll)) list.scrollTop = listScroll; }
     else if (state.view === 'home') { const railScroll = document.getElementById('cockpit-dials')?.scrollLeft; main.innerHTML = cockpitView(); const rail = document.getElementById('cockpit-dials'); if (rail && Number.isFinite(railScroll)) rail.scrollLeft = railScroll; }
     else if (state.view === 'cases') main.innerHTML = casesView();
@@ -1184,8 +1422,7 @@
     window.BAWorkspace?.afterRender(main);
     window.BALive?.afterRender(main);
     if (focus) main.focus({ preventScroll: true });
-    // The guide opens by itself once per page session, on the cockpit, without taking the focus.
-    if (state.view === 'home' && ['demo', 'authenticated'].includes(state.mode) && !guideMemory.autoShown && !desktop()) { guideMemory.autoShown = true; showGuide(false); }
+    // Lot 11 : the guide no longer opens by itself (it covered the phone screen); the robot button opens it on demand.
   }
   function showDialog(title, subtitle, body) {
     document.getElementById('dialog-content').innerHTML = `<div class="dialog-header"><div><h2 id="dialog-title">${esc(title)}</h2><p>${esc(subtitle)}</p></div><button class="icon-button" type="button" data-action="close-dialog" aria-label="Fermer la fenêtre">${icon('close')}</button></div><div class="dialog-body">${body}</div>`;
@@ -1235,7 +1472,7 @@
     if (!canMutate()) return;
     const handoff = readHandoff();
     const subtitle = handoff ? 'Le domaine et le résumé de votre demande sont repris : vérifiez-les, donnez un titre, et le dossier est créé.'
-      : welcome ? 'Gratuit pour commencer, 14 jours Premium offerts sans carte. Un titre, le domaine, vos premières pièces : votre dossier est prêt à être préparé.'
+      : welcome ? '14 jours gratuits pour commencer. Un titre, le domaine, vos premières pièces : votre dossier est prêt à être préparé.'
         : 'Un titre clair, le domaine et quelques phrases suffisent pour commencer.';
     showDialog(welcome ? 'Votre premier dossier' : 'Nouveau dossier', subtitle, `<form id="case-form"><div class="field"><label for="case-title">Titre du dossier</label><input id="case-title" name="title" required maxlength="200" autocomplete="off" placeholder="Nommer le dossier"></div>${domainField(handoff?.domain || null)}${summaryField(handoff?.summary || '')}${filesField()}<div class="field"><label for="case-reference">Référence <span class="table-subtext">facultatif</span></label><input id="case-reference" name="reference" maxlength="100" autocomplete="off" placeholder="Votre référence de classement"><small>Évitez les renseignements personnels inutiles dans le titre et la référence.</small></div>${formFooter(welcome ? 'Créer mon dossier' : 'Créer le dossier')}</form>`);
   }
@@ -1916,6 +2153,7 @@
     if (button.classList.contains('search-hit')) closeLocalSearch(true);
     if (action === 'cockpit-integration') openIntegrationModal(button.dataset.id, button);
     if (action === 'cockpit-modal-close') closeCockpitModal();
+    if (action === 'card-gate-checkout') void cardGateCheckout(button);
     if (action === 'cockpit-drawer') toggleDrawer(button.dataset.panel);
     if (action === 'cockpit-drawer-close') closeDrawer();
     if (action === 'cockpit-select-case' && state.cases.some(item => item.id === button.dataset.id)) { if (button.dataset.id !== state.selectedId) void loadCase(button.dataset.id, 'home'); else closeDrawer(false); }
@@ -1943,7 +2181,11 @@
     if (action === 'login-mode' && !state.busy && !state.demo) {
       state.loginStep = button.dataset.mode === 'password' ? 'password' : button.dataset.mode === 'signup' && state.health?.clientSignup === true ? 'signup' : 'email';
       state.loginNotice = ''; render();
+      // Lot 13 : sur la page d'accueil, le formulaire est amené à l'écran (sur téléphone il est sous le texte).
+      if (state.mode === 'signedout') document.getElementById('login-title')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     }
+    if (action === 'front-lang' && ['fr', 'en'].includes(button.dataset.lang) && state.mode === 'signedout') { state.frontLang = button.dataset.lang; render(); if (guideMemory.open) showGuide(false); }
+    if (action === 'front-login') { closeHelpMenu(false); hideGuide(false); const title = document.getElementById('login-title'); title?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); document.getElementById('login-email')?.focus?.({ preventScroll: true }); }
     if (action === 'go-cases') navigate('cases');
     if (action === 'open-search') openSearch(button.dataset.scope);
     if (action === 'dictate') beginDictation();
@@ -2128,6 +2370,7 @@
       state.loginEmail = ''; state.loginNotice = ''; state.loginStep = 'email';
       // Une demande guidée laissée en attente (domaine, résumé) devient le premier dossier d'un compte encore vide.
       proposeFirstCase = !state.cases.length && Boolean(readHandoff());
+      void maybeCardGate();
       notify(proposeFirstCase ? 'Vous êtes connecté. Votre demande devient votre premier dossier.' : 'Vous êtes connecté à votre espace.');
     } catch (error) {
       if (generation === state.sessionVersion) { clearSession(); state.loginNotice = error.message; notify(error.message, true); render(); }
@@ -2176,8 +2419,9 @@
       await loadSession();
       if (generation !== state.sessionVersion) return;
       state.loginEmail = ''; state.signupName = ''; state.loginNotice = ''; state.loginStep = 'email';
-      notify(state.cases.length ? 'Vous êtes connecté à votre tableau de bord.' : 'Votre tableau de bord est créé, avec 14 jours Premium offerts. Ouvrez votre premier dossier et déposez vos pièces.');
+      notify(state.cases.length ? 'Vous êtes connecté à votre tableau de bord.' : 'Votre tableau de bord est créé. Activez vos 14 jours gratuits, puis ouvrez votre premier dossier.');
       state.busy = false; render(true);
+      if (await maybeCardGate()) return;
       if (!state.cases.length) openNewCase({ welcome: true });
       return;
     } catch (error) {
@@ -2268,8 +2512,10 @@
       await loadSession();
       if (state.googleReturn === 'connecte' && state.mode === 'authenticated') {
         state.googleReturn = '';
-        notify(state.cases.length ? 'Vous êtes connecté à votre tableau de bord.' : 'Votre tableau de bord est créé, avec 14 jours Premium offerts. Ouvrez votre premier dossier et déposez vos pièces.');
-        if (!state.cases.length) { render(); openNewCase(); return; }
+        notify(state.cases.length ? 'Vous êtes connecté à votre tableau de bord.' : 'Votre tableau de bord est créé. Activez vos 14 jours gratuits, puis ouvrez votre premier dossier.');
+        render();
+        if (await maybeCardGate()) return;
+        if (!state.cases.length) { openNewCase(); return; }
       }
       // Deep links: /#case/<id>[/<section>] opens one dossier directly (used by the lawyer space); /#integrations is the connector return page.
       const deep = /^#case\/([A-Za-z0-9_.:-]{1,80})(?:\/([a-z]+))?$/u.exec(window.location.hash || '');
@@ -2279,6 +2525,8 @@
         state.view = section;
       } else if (window.location.hash === '#integrations') state.view = 'integrations';
       render();
+      // Au retour de Stripe (#settings), la confirmation arrive par webhook : on n'affiche pas la fenêtre tout de suite.
+      if (window.location.hash !== '#settings') void maybeCardGate();
     }
     catch (error) {
       clearSession(); render();

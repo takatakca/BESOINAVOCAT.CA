@@ -20,12 +20,14 @@ import { createDocumentRequests } from './lib/document-requests.mjs';
 import { createDeadlines } from './lib/deadlines.mjs';
 import { calendarFeedConfiguration, createCalendarFeed } from './lib/calendar-feed.mjs';
 import { createSignatures } from './lib/signatures.mjs';
-import { createNotifications, notificationConfiguration } from './lib/notifications.mjs';
+import { NOTICE_KINDS, caseAudience, createNotifications, notificationConfiguration } from './lib/notifications.mjs';
+import { createWebPush } from './lib/web-push.mjs';
 import { createCanlii } from './lib/canlii.mjs';
 import { createClio } from './lib/clio.mjs';
 import { createMembership, membershipConfiguration } from './lib/membership.mjs';
 import { billingConfiguration, createBilling } from './lib/billing.mjs';
 import { createLawyerAccounts, lawyerAccountsConfiguration } from './lib/lawyer-accounts.mjs';
+import { createFirmsDirectory, firmsDirectoryConfiguration } from './lib/firms-directory.mjs';
 import { createClientAccounts } from './lib/client-accounts.mjs';
 import { createCaseMatching } from './lib/case-matching.mjs';
 import { createAuditSeal } from './lib/audit-seal.mjs';
@@ -76,6 +78,11 @@ const assets = new Map([
   ['/avocat/', ['avocat.html', 'text/html; charset=utf-8']],
   ['/avocat.js', ['avocat.js', 'text/javascript; charset=utf-8']],
   ['/avocat.css', ['avocat.css', 'text/css; charset=utf-8']],
+  // Annuaire public des cabinets : la page ne reçoit que la projection de lib/firms-directory.mjs (nom + ville + palier).
+  ['/avocats', ['avocats.html', 'text/html; charset=utf-8']],
+  ['/avocats/', ['avocats.html', 'text/html; charset=utf-8']],
+  ['/avocats.js', ['avocats.js', 'text/javascript; charset=utf-8']],
+  ['/avocats.css', ['avocats.css', 'text/css; charset=utf-8']],
   // Public help pages (support and Zoom app guide), linked from the Zoom App Marketplace listing.
   ['/aide', ['aide.html', 'text/html; charset=utf-8']],
   ['/aide/', ['aide.html', 'text/html; charset=utf-8']],
@@ -104,6 +111,18 @@ const assets = new Map([
   ['/screenshots/narrow-demande.png', ['screenshots/narrow-demande.png', 'image/png']],
   ['/screenshots/wide-accueil.png', ['screenshots/wide-accueil.png', 'image/png']],
   ['/screenshots/widget-dossier.png', ['screenshots/widget-dossier.png', 'image/png']],
+  // Écrans réels des cartes de la page d'accueil (lots 14 et 15, docs/COCKPIT-PREMIUM-2026-11-04.md).
+  ['/screenshots/front/annuaire.png', ['screenshots/front/annuaire.png', 'image/png']],
+  ['/screenshots/front/avocat.png', ['screenshots/front/avocat.png', 'image/png']],
+  ['/screenshots/front/dossiers.png', ['screenshots/front/dossiers.png', 'image/png']],
+  ['/screenshots/front/echanges.png', ['screenshots/front/echanges.png', 'image/png']],
+  ['/screenshots/front/equipe.png', ['screenshots/front/equipe.png', 'image/png']],
+  ['/screenshots/front/inscription.png', ['screenshots/front/inscription.png', 'image/png']],
+  ['/screenshots/front/outils.png', ['screenshots/front/outils.png', 'image/png']],
+  ['/screenshots/front/pieces.png', ['screenshots/front/pieces.png', 'image/png']],
+  ['/screenshots/front/recherche.png', ['screenshots/front/recherche.png', 'image/png']],
+  ['/screenshots/front/rendezvous.png', ['screenshots/front/rendezvous.png', 'image/png']],
+  ['/screenshots/front/temps.png', ['screenshots/front/temps.png', 'image/png']],
   // Windows widget board (manifest "widgets"): Adaptive Card template and its public data (no account data).
   ['/widgets/dossier-template.json', ['widgets/dossier-template.json', 'application/json; charset=utf-8']],
   ['/widgets/dossier-data.json', ['widgets/dossier-data.json', 'application/json; charset=utf-8']],
@@ -185,6 +204,7 @@ export function createApp({
   telephonyFetch = globalThis.fetch,
   paymentsFetch = globalThis.fetch,
   notificationFetch = globalThis.fetch,
+  pushFetch = globalThis.fetch,
   researchFetch = globalThis.fetch,
   clock = Date.now,
 } = {}) {
@@ -200,6 +220,8 @@ export function createApp({
   const store = createStore({ dbPath, blobDir, blobKey: loadBlobKey(env.BESOINAVOCAT_BLOB_KEY_FILE) });
   // Comptes avocats inscrits eux-mêmes : leur habilitation est lue à chaque connexion, en plus du fichier de grants.
   const accounts = createLawyerAccounts({ db: store.db, store, audit: store.audit, config: lawyerAccountsConfiguration(env), clock });
+  // Annuaire des cabinets : dataset arrière-plan lu une fois au démarrage; seule sa projection publique est servie.
+  const firmsDirectory = createFirmsDirectory(firmsDirectoryConfiguration(env));
   // Trois sources d'habilitation, relues à chaque requête : le fichier privé de grants, les comptes avocats, les comptes clients (D-036).
   const clients = createClientAccounts({ db: store.db, audit: store.audit, tenantId: accounts.config.tenantId, clock });
   const matching = createCaseMatching({ db: store.db, access: store.access, audit: store.audit, clock });
@@ -212,10 +234,10 @@ export function createApp({
   const integrations = createIntegrations({ db: store.db, access: store.access, audit: store.audit, config: integrationConfiguration(env), fetch: integrationFetch });
   const telephony = createTelephony({ db: store.db, access: store.access, audit: store.audit, store, config: telephonyConfiguration(env), fetch: telephonyFetch, clock });
   const video = createVideoRooms({ db: store.db, access: store.access, audit: store.audit, iceServers: createIceServers(iceConfiguration(env), clock), clock });
-  const membership = createMembership({ db: store.db, config: membershipConfiguration(env), fetch: paymentsFetch, clock, teamMembers: teamMembers(env.BESOINAVOCAT_TEAM_MEMBERS), isLawyer: accounts.has, trialDays: accounts.config.trialDays });
+  const membership = createMembership({ db: store.db, config: membershipConfiguration(env), fetch: paymentsFetch, clock, teamMembers: teamMembers(env.BESOINAVOCAT_TEAM_MEMBERS), isLawyer: accounts.has, trialDays: accounts.config.trialDays, cardTrial: env.BESOINAVOCAT_CARD_TRIAL !== 'false' });
   // Forfaits des clients, espace et modules d'intégration (lib/billing.mjs, D-041). Limites actives seulement quand
   // le paiement est raccordé; la garde des pièces s'exécute dans la transaction d'ajout.
-  const billing = createBilling({ db: store.db, config: billingConfiguration(env), fetch: paymentsFetch, clock, isClient: clients.has, isLawyer: accounts.has });
+  const billing = createBilling({ db: store.db, config: billingConfiguration(env), fetch: paymentsFetch, clock, isClient: clients.has, isLawyer: accounts.has, cardTrial: env.BESOINAVOCAT_CARD_TRIAL !== 'false' });
   store.setUploadGuard((actor, caseId, info) => billing.checkUpload(actor, caseId, info));
   // Accès avocat payant (propriétaire, 20 novembre 2026, D-044) : 14 jours gratuits, puis 100 $ par semaine ou 300 $
   // par mois avec engagement d'un an (lib/pricing.mjs). Par défaut, l'essai expiré ne bloque que lorsque Stripe est
@@ -226,13 +248,39 @@ export function createApp({
   // Essai ou abonnement en cours : exigé pour rejoindre ou accepter un dossier quand l'accès avocat est exigé.
   const requireLawyerAccess = user => {
     if (!accounts.has(user)) throw new HttpError(403, 'NOT_A_LAWYER', 'Ouvrez d’abord votre espace avocat.');
-    if (lawyerAccessEnforced && !membership.isActive(user)) throw new HttpError(402, 'PAYMENT_REQUIRED', 'Votre essai gratuit est terminé. Choisissez un abonnement pour continuer.');
+    if (lawyerAccessEnforced && !membership.isActive(user)) {
+      const state = membership.state(user);
+      throw new HttpError(402, 'PAYMENT_REQUIRED', state.cardRequired && !state.trial ? 'Activez vos 14 jours gratuits dans votre espace avocat : choisissez votre forfait et entrez votre carte chez Stripe.' : 'Votre essai gratuit est terminé. Choisissez un abonnement pour continuer.');
+    }
   };
   const documentRequests = createDocumentRequests({ db: store.db, access: store.access, audit: store.audit, clock });
   const deadlines = createDeadlines({ db: store.db, access: store.access, audit: store.audit, clock });
   const notifications = createNotifications({ db: store.db, audit: store.audit, config: notificationConfiguration(env), fetch: notificationFetch, clock, log: message => console.warn(message) });
   // Email notices never delay or fail the action that caused them.
-  const notify = (actor, caseId, kind, extra) => { void notifications.caseEvent(actor, caseId, kind, extra).catch(error => console.warn(`notification ${kind}: ${error.message}`)); };
+  const push = createWebPush({ db: store.db, audit: store.audit, origin: notificationConfiguration(env).origin, fetch: pushFetch, clock, env, log: message => console.warn(message) });
+  // Avis d'un événement de dossier : courriel (si l'adresse est confirmée) et appareils inscrits (Web Push, D-047).
+  const notify = (actor, caseId, kind, extra = {}) => {
+    void notifications.caseEvent(actor, caseId, kind, extra).catch(error => console.warn(`notification ${kind}: ${error.message}`));
+    const notice = NOTICE_KINDS[kind];
+    if (notice && push.ready()) {
+      let subjects = [];
+      try { subjects = caseAudience(store.db, actor, caseId, kind, extra.sender); } catch { subjects = []; }
+      if (subjects.length) void push.notify(actor.tenantId, subjects, { kind, caseId, title: notice.subject, body: notice.body, url: `/#case/${encodeURIComponent(caseId)}` }).catch(error => console.warn(`push ${kind}: ${error.message}`));
+    }
+  };
+  // Un dossier déclaré prêt : les avocats actifs dont les domaines le couvrent (ou sans domaine déclaré) en sont avisés
+  // sur leurs appareils. Le message ne dit que le domaine; le dossier ne s'ouvre qu'après l'acceptation.
+  const notifyReady = (actor, caseId, profile) => {
+    if (!push.ready() || !profile?.domain) return;
+    let subjects = [];
+    try {
+      subjects = store.db.prepare('SELECT subject, domains FROM lawyer_accounts WHERE tenantId=? AND active=1').all(actor.tenantId)
+        .filter(row => { let list = []; try { list = JSON.parse(row.domains || '[]'); } catch { list = []; } return !list.length || list.includes(profile.domain); })
+        .map(row => row.subject)
+        .filter(subject => subject !== actor.subject && !store.db.prepare('SELECT 1 FROM members WHERE tenantId=? AND caseId=? AND subject=?').get(actor.tenantId, caseId, subject));
+    } catch { subjects = []; }
+    if (subjects.length) void push.notify(actor.tenantId, subjects, { kind: 'case_ready', caseId, title: 'Un dossier prêt dans votre domaine', body: `Un dossier ${profile.domainLabel ? `en ${profile.domainLabel.toLowerCase()} ` : ''}est prêt à être accepté sur BesoinAvocat.`, url: '/avocat#ready-panel' }).catch(error => console.warn(`push case_ready: ${error.message}`));
+  };
   const canliiKey = typeof env.BESOINAVOCAT_CANLII_API_KEY === 'string' && /^[\x21-\x7e]{8,4096}$/u.test(env.BESOINAVOCAT_CANLII_API_KEY) ? env.BESOINAVOCAT_CANLII_API_KEY : null;
   const canlii = createCanlii({ db: store.db, config: { apiKey: canliiKey }, fetch: researchFetch, clock });
   const clio = createClio({ db: store.db, access: store.access, audit: store.audit, clio: integrations.clio, clock });
@@ -260,7 +308,9 @@ export function createApp({
       res.setHeader('Cache-Control', 'public, max-age=3600');
       return json(res, 200, assetLinks);
     }
-    if (path === '/api/health' && method === 'GET') return json(res, 200, { status: 'ok', mode: 'pilot', identityConfigured, loginConfigured, emailCodeConfigured, intakeConfigured: intake.configured, apiKeysConfigured: apiKeys.configured, lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays }, clientSignup: emailCodeConfigured || googleConfigured, googleSignIn: googleConfigured });
+    if (path === '/api/health' && method === 'GET') return json(res, 200, { status: 'ok', mode: 'pilot', identityConfigured, loginConfigured, emailCodeConfigured, intakeConfigured: intake.configured, apiKeysConfigured: apiKeys.configured, lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays }, clientSignup: emailCodeConfigured || googleConfigured, googleSignIn: googleConfigured, connectorsReady: integrations.engineReady() });
+    // Annuaire public : nom du cabinet, ville et palier seulement — jamais une coordonnée (lib/firms-directory.mjs).
+    if (path === '/api/firms' && method === 'GET') return json(res, 200, firmsDirectory.publicDirectory());
     // Public price grid (lib/pricing.mjs): no account state, readable before sign-in.
     if (path === '/api/pricing') {
       if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Méthode non autorisée.');
@@ -588,10 +638,14 @@ export function createApp({
     if (path === '/api/notifications' || path.startsWith('/api/notifications/')) {
       if (url.search) throw invalid('Paramètre URL non autorisé.');
       if (path === '/api/notifications' && method === 'GET') return json(res, 200, notifications.status(user));
+      if (path === '/api/notifications/push' && method === 'GET') return json(res, 200, push.status(user));
       if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Méthode non autorisée.');
       if (path === '/api/notifications/email') return json(res, 200, await notifications.register(user, await readJson(req, 512)));
       if (path === '/api/notifications/verify') return json(res, 200, notifications.verify(user, await readJson(req, 128)));
       if (path === '/api/notifications/pause') return json(res, 200, notifications.pause(user, await readJson(req, 128)));
+      if (path === '/api/notifications/push/subscribe') return json(res, 200, push.subscribe(user, await readJson(req, 4096)));
+      if (path === '/api/notifications/push/unsubscribe') return json(res, 200, push.unsubscribe(user, await readJson(req, 4096)));
+      if (path === '/api/notifications/push/test') { fields(await readJson(req, 128, { allowEmpty: true }), []); return json(res, 200, await push.test(user)); }
       if (path === '/api/notifications/remove') { fields(await readJson(req, 128, { allowEmpty: true }), []); return json(res, 200, notifications.remove(user)); }
       throw new HttpError(404, 'NOT_FOUND', 'Ressource introuvable.');
     }
@@ -611,7 +665,7 @@ export function createApp({
         return json(res, 200, { account, tenantId: user.tenantId, membership: account ? { ...await membership.overview(user), accessFree: lawyerAccessFree, accessEnforced: lawyerAccessEnforced } : null, cases: matching.decorate(user.tenantId, store.listCases(user)), trialDays: accounts.config.trialDays, payments: membershipConfiguration(env).configured, domains: matching.domains });
       }
       // Dossiers prêts du domaine de l'avocat (D-036) : titre, domaine, résumé, nombre de pièces; jamais les pièces.
-      if (path === '/api/lawyer/ready-cases' && method === 'GET') { requireLawyerAccess(user); return json(res, 200, matching.readyCases(user, accounts.domainsOf(user))); }
+      if (path === '/api/lawyer/ready-cases' && method === 'GET') { requireLawyerAccess(user); return json(res, 200, matching.readyCases(user, accounts.domainsOf(user), { priorityOf: payer => billing.priorityRank(payer) })); }
       if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Méthode non autorisée.');
       if (path === '/api/lawyer/activate') {
         const account = accounts.activate(user, await readJson(req, 2048));
@@ -622,7 +676,9 @@ export function createApp({
       if (path === '/api/lawyer/accept') {
         requireLawyerAccess(user);
         const body = fields(await readJson(req, 256), ['caseId'], ['caseId']);
-        return json(res, 200, matching.accept(user, identifier(body.caseId), { lawyerName: accounts.get(user)?.name ?? '' }));
+        const accepted = matching.accept(user, identifier(body.caseId), { lawyerName: accounts.get(user)?.name ?? '' });
+        notify(user, accepted.case.id, 'case_accepted');
+        return json(res, 200, accepted);
       }
       throw new HttpError(404, 'NOT_FOUND', 'Ressource introuvable.');
     }
@@ -702,7 +758,13 @@ export function createApp({
     // Préparation du dossier pour un avocat (D-036) : domaine, résumé, « prêt », retour en préparation.
     if (suffix === '/profile' && method === 'GET') return json(res, 200, { profile: matching.profile(user, caseId) });
     if (suffix === '/profile' && method === 'POST') return json(res, 200, { profile: matching.setProfile(user, caseId, await readJson(req, 4096)) });
-    if (suffix === '/ready' && method === 'POST') { fields(await readJson(req, 128, { allowEmpty: true }), []); return json(res, 200, { profile: matching.markReady(user, caseId) }); }
+    if (suffix === '/ready' && method === 'POST') {
+      fields(await readJson(req, 128, { allowEmpty: true }), []);
+      const before = matching.profile(user, caseId).status;
+      const profile = matching.markReady(user, caseId);
+      if (before !== 'pret' && profile.status === 'pret') notifyReady(user, caseId, profile);
+      return json(res, 200, { profile });
+    }
     if (suffix === '/reopen' && method === 'POST') { fields(await readJson(req, 128, { allowEmpty: true }), []); return json(res, 200, { profile: matching.reopen(user, caseId) }); }
     // Older appointments and usages, page by page (?offset=200&limit=200).
     const pageQuery = () => {
@@ -819,7 +881,9 @@ export function createApp({
     }
     if (suffix === '/messages' && method === 'POST') {
       const body = fields(await readJson(req), ['body'], ['body']);
-      return json(res, 201, { message: store.addMessage(user, caseId, text(body.body, 'Message', 20000, { multiline: true })) });
+      const message = store.addMessage(user, caseId, text(body.body, 'Message', 20000, { multiline: true }));
+      notify(user, caseId, 'message_posted');
+      return json(res, 201, { message });
     }
     if (suffix === '/time' && method === 'POST') {
       const body = fields(await readJson(req, 16384), ['description', 'minutes'], ['description', 'minutes']);

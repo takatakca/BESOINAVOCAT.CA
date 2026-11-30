@@ -122,7 +122,8 @@ test('the « Nouvelles demandes » dial is real only for the intake team and lin
   const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
   const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(app, /function intakeReviewer\(\) \{ return !state\.demo && state\.capabilities\?\.intakeReview === true; \}/u);
-  assert.match(app, /label: 'Nouvelles demandes', value: intakeReviewer\(\) \? window\.BALive\?\.intakeCount\?\.\(\) \?\? null : null/u);
+  // Lot 48 : pour un avocat qui n'est pas réviseur, le même instrument compte les dossiers prêts (cockpit.test.mjs).
+  assert.match(app, /label: readyChip\(\) \? 'Dossiers prêts' : 'Nouvelles demandes', value: intakeReviewer\(\) \? window\.BALive\?\.intakeCount\?\.\(\) \?\? null : readyChip\(\) && state\.ready && !state\.ready\.error \? String\(state\.ready\.total\) : null/u);
   assert.match(live, /'intake-counts': paintIntakes/u);
   assert.match(live, /\/api\/intakes\?status=received&limit=1/u, 'only the counts are read, never a contact');
   assert.match(live, /href="\/demandes"/u);

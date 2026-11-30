@@ -162,6 +162,13 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 19 — chronologie du dossier (30 novembre 2026)
+
+- **Quoi** : un onglet « Chronologie » dans chaque dossier, pour le client comme pour l'avocat. Un seul fil, du plus récent au plus ancien, groupé par jour, qui réunit ce que les modules enregistrent déjà : ouverture du dossier, pièces (et versions), échanges, temps, échéances, pièces demandées, rendez-vous, appels MIMT, salles vidéo et envois à signer. Filtre par type (puces avec compte), lien « Ouvrir … » vers la section concernée.
+- **Rien d'inventé** : `platform/lib/case-timeline.mjs` ne lit que les fonctions de liste des modules existants (`store.details`, `deadlines.list`, `documentRequests.list`, `communications.list`, `telephony.listCalls`, `video.history`, `signatures.list`), donc avec leurs droits : la personne cliente ne voit que les échéances partagées, jamais les envois à signer. Lecture seule : `GET /api/cases/{id}/timeline` (405 sinon, 400 avec paramètre URL, 404 hors dossier).
+- **Écran** : `timelineView()` dans `app.js` (lecture une seule fois par dossier, `state.timeline`/`state.timelineCase`, filtre `state.timelineFilter`), aperçu construit localement depuis les données fictives. CSS bloc « Lot 19 » (`.timeline`, `.timeline-item`, pastilles colorées par ton).
+- **Tests** : `api.test.mjs` (lot 19 : contenu, ordre, droits client/avocat/responsable, 404/405/400), `cockpit.test.mjs` (onglet, lecture unique, groupes par jour, filtre, liens, aperçu sans appel). Captures : `/mnt/project-files/dashboard/lot19/`.
+
 ## Lot 18 — aperçu enrichi des sections connectées (30 novembre 2026)
 
 - **Avant** : en mode aperçu (`?demo=1`), les 13 sections qui dépendent d'un service (Appels du dossier, Salle vidéo, Journal horodaté, Actes et documents, Échéances, Console Équipe, Téléphone et MIMT, Courriels d'avis, Avis sur cet appareil, Abonnement agenda, Mon forfait, Abonnement à la plateforme, Pièces demandées) n'affichaient qu'une ligne « L'aperçu n'appelle aucun service ». La page Réglages de l'aperçu cachait même ces sections derrière une seule carte (lot 11).

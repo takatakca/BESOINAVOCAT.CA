@@ -4,7 +4,7 @@
   const MAX_FILE_BYTES = 64 * 1024 * 1024;
   const SOURCE_LABELS = { original: 'Pièce source ou copie', declaration: 'Déclaration', analyse: 'Analyse', ocr: 'Extraction ou transcription' };
   // Order follows the cockpit navigation (swipe on mobile follows it too).
-  const VIEW_LABELS = { home: 'Accueil', cases: 'Dossiers', documents: 'Pièces et sources', clients: 'Clients', integrations: 'Intégrations', settings: 'Réglages', search: 'Recherche', messages: 'Échanges', communications: 'Rendez-vous', usage: 'Usages', time: 'Suivi du temps', live: 'Appels et vidéo', journal: 'Journal et actes', equipe: 'Équipe' };
+  const VIEW_LABELS = { home: 'Accueil', cases: 'Dossiers', timeline: 'Chronologie', documents: 'Pièces et sources', clients: 'Clients', integrations: 'Intégrations', settings: 'Réglages', search: 'Recherche', messages: 'Échanges', communications: 'Rendez-vous', usage: 'Usages', time: 'Suivi du temps', live: 'Appels et vidéo', journal: 'Journal et actes', equipe: 'Équipe' };
   const PATHS = {
     folder: '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3z"/>',
     document: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4M9 12h6M9 16h6"/>',
@@ -74,7 +74,7 @@
     googleReturn: new URLSearchParams(window.location.search).get('google') || '',
     handoff: null, pendingRequest: null, caseDomainFilter: '',
     mode: 'loading', view: 'home', cases: [], selectedId: null, detail: null,
-    capabilities: null, health: null, user: null, integrations: null, clients: null, clientsLoading: false, cockpitQuery: '', cockpitPanel: null, signupName: '',
+    capabilities: null, health: null, user: null, integrations: null, clients: null, clientsLoading: false, timeline: null, timelineCase: null, timelineLoading: false, timelineFilter: '', cockpitQuery: '', cockpitPanel: null, signupName: '',
     loginStep: 'email', loginEmail: '', loginNotice: '', frontLang: 'fr',
     documentCategory: '', onlyUnresolved: false, pageRequest: 0, searchResults: null, searchQuery: '', requestVersion: 0, sessionVersion: 0, caseLoading: false, busy: false,
     searchScope: 'all', searchMode: 'terms', searchMeta: null, searchRequest: 0, searchPending: false,
@@ -126,7 +126,7 @@
     state.pageRequest += 1;
     state.caseLoading = false;
     state.mode = 'signedout'; state.user = null; state.cases = []; state.detail = null;
-    state.selectedId = null; state.capabilities = null; state.integrations = null; state.clients = null; state.clientsLoading = false; state.searchResults = null; state.searchQuery = ''; state.searchMeta = null; state.overview = {}; state.overviewLoading = false;
+    state.selectedId = null; state.capabilities = null; state.integrations = null; state.clients = null; state.clientsLoading = false; state.timeline = null; state.timelineCase = null; state.timelineFilter = ''; state.searchResults = null; state.searchQuery = ''; state.searchMeta = null; state.overview = {}; state.overviewLoading = false;
     state.uploads = [];
     if (dialog.open) dialog.close();
     window.BAWorkspace?.reset();
@@ -1014,7 +1014,7 @@
   }
   function wsStage() {
     const item = currentCase();
-    const tabs = [['home', 'Aperçu'], ['documents', 'Pièces'], ['live', 'Appels et vidéo'], ['messages', 'Échanges'], ['communications', 'Rendez-vous'], ['time', 'Temps'], ['journal', 'Journal et actes'], ['search', 'Recherche']];
+    const tabs = [['home', 'Aperçu'], ['timeline', 'Chronologie'], ['documents', 'Pièces'], ['live', 'Appels et vidéo'], ['messages', 'Échanges'], ['communications', 'Rendez-vous'], ['time', 'Temps'], ['journal', 'Journal et actes'], ['search', 'Recherche']];
     const tabbar = `<nav class="ws-tabs" aria-label="Sections du dossier">${tabs.map(([view, label]) => view === 'home' ? `<span class="ws-tab is-active" aria-current="page">${esc(label)}</span>` : `<button type="button" class="ws-tab" data-view="${view}">${esc(label)}</button>`).join('')}</nav>`;
     const head = item ? `<div class="ws-stage-head"><span class="ws-case-mark large" aria-hidden="true">${esc(initials(item.title))}</span><div class="ws-stage-title"><span class="eyebrow">${state.demo ? 'DOSSIER FICTIF' : 'DOSSIER'}</span><h1>${esc(item.title)}</h1><p><span class="mono">${esc(item.reference || 'Référence à préciser')}</span> · ${esc(roleLabel(item.role))}</p></div></div>` : `<div class="ws-stage-head"><div class="ws-stage-title"><span class="eyebrow">ESPACE DE TRAVAIL</span><h1>Bonjour.</h1><p>${state.cases.length ? 'Choisissez un dossier à gauche pour l’ouvrir ici.' : 'Créez votre premier dossier pour commencer.'}</p></div></div>`;
     const banner = tutorialMemory.status === 'unseen' ? `<div class="tour-banner" role="region" aria-label="Visite guidée"><span class="tile-icon">${icon('compass')}</span><p><strong>Nouveau : l’espace de travail</strong>Une visite de deux minutes présente chaque zone. Vous pouvez la passer.</p><div class="tile-actions"><button type="button" class="button small" data-action="tutorial-start">Commencer</button><button type="button" class="button subtle small" data-action="tutorial-dismiss">Plus tard</button></div></div>` : '';
@@ -1077,6 +1077,43 @@
         : people.length ? `<label class="searchbox" for="client-filter">${icon('search')}<input id="client-filter" type="search" placeholder="Rechercher un nom, un courriel, un dossier…" autocomplete="off" aria-label="Rechercher un client"></label><div class="client-list">${people.map(clientCard).join('')}</div><p id="client-filter-empty" class="table-empty" hidden>Aucun client ne correspond à cette recherche.</p>`
           : `<div class="empty-state">${icon('users')}<h2>Aucune personne cliente pour l’instant.</h2><p>Dès qu’une personne vous rattache à son dossier, ou que vous acceptez un dossier prêt, elle apparaît ici avec ses dossiers.</p></div>`;
     return `${intro('PERSONNES ET DOSSIERS', 'Clients', 'Chaque personne cliente, avec ses dossiers, son domaine et sa dernière activité. Rien n’est inventé : les données viennent des comptes et des dossiers.')}<div class="metrics">${metric('Personnes clientes', people.length, state.demo ? 'Exemple fictif' : 'Des dossiers que vous suivez', 'users')}${metric('Dossiers suivis', total, 'Avec une personne cliente', 'folder')}${metric('Prêts à accepter', ready, 'Dossiers marqués prêts', 'check')}</div><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Annuaire</h2><p>${state.demo ? 'Aperçu : une personne fictive.' : 'Les personnes clientes de vos dossiers, les plus actives en premier.'}</p></div><span class="badge outline">${people.length} client${people.length > 1 ? 's' : ''}</span></div><div class="panel-body">${body}${readOnlyNote()}</div></section>`;
+  }
+  // Chronologie du dossier (lot 19) : un seul fil, lu par GET /api/cases/{id}/timeline (lib/case-timeline.mjs), qui
+  // réunit ce que les modules enregistrent déjà. Rien n'est inventé; l'aperçu se construit depuis les données fictives locales.
+  const TIMELINE_VIEW = { dossier: 'home', piece: 'documents', message: 'messages', temps: 'time', echeance: 'communications', demande: 'documents', rendezvous: 'communications', appel: 'live', video: 'live', signature: 'documents' };
+  const TIMELINE_ICON = { dossier: 'folder', piece: 'document', message: 'message', temps: 'clock', echeance: 'calendar', demande: 'document', rendezvous: 'calendar', appel: 'phone', video: 'video', signature: 'check' };
+  function demoTimeline() {
+    const d = state.detail; if (!d) return null;
+    const events = [{ type: 'dossier', typeLabel: 'Dossier', at: d.case.createdAt, title: 'Dossier ouvert', detail: d.case.reference, by: 'vous', tone: 'neutral' }];
+    for (const doc of d.documents || []) events.push({ type: 'piece', typeLabel: 'Pièce', at: doc.createdAt, title: `Pièce versée : ${doc.name}`, detail: doc.reviewStatus === 'controle_visuel' ? 'Contrôle visuel fait' : 'À vérifier', by: 'vous', tone: doc.reviewStatus === 'controle_visuel' ? 'teal' : 'warning' });
+    for (const m of d.messages || []) events.push({ type: 'message', typeLabel: 'Échange', at: m.createdAt, title: String(m.body || '').slice(0, 140), detail: null, by: m.authorSubject, tone: 'neutral' });
+    events.sort((a, b) => (a.at < b.at ? 1 : -1));
+    const counts = {}; for (const e of events) counts[e.type] = (counts[e.type] || 0) + 1;
+    return { events, total: events.length, counts, role: 'client' };
+  }
+  async function loadTimeline() {
+    const id = state.selectedId;
+    if (!id || state.demo || state.mode !== 'authenticated' || state.timelineLoading || (state.timeline && state.timelineCase === id)) return;
+    state.timelineLoading = true; state.timeline = null; state.timelineCase = id;
+    try { state.timeline = await api(`/api/cases/${encodeURIComponent(id)}/timeline`); } catch (error) { state.timeline = { events: [], total: 0, counts: {}, error: error.message }; } finally { state.timelineLoading = false; }
+    if (state.view === 'timeline' && state.selectedId === id) render();
+  }
+  function timelineView() {
+    const data = state.demo ? demoTimeline() : (state.timelineCase === state.selectedId ? state.timeline : null);
+    const filter = state.timelineFilter;
+    const labels = { dossier: 'Dossier', piece: 'Pièces', message: 'Échanges', temps: 'Temps', echeance: 'Échéances', demande: 'Pièces demandées', rendezvous: 'Rendez-vous', appel: 'Appels', video: 'Salles vidéo', signature: 'Signatures' };
+    const chips = data ? Object.keys(labels).filter(type => data.counts[type]).map(type => `<button type="button" class="domain-chip" data-action="timeline-filter" data-type="${type}" aria-pressed="${filter === type}">${esc(labels[type])}<span class="mono">${data.counts[type]}</span></button>`).join('') : '';
+    const events = (data?.events || []).filter(e => !filter || e.type === filter);
+    const groups = [];
+    for (const e of events) { const day = date(e.at); const last = groups[groups.length - 1]; if (last && last.day === day) last.items.push(e); else groups.push({ day, items: [e] }); }
+    const row = e => `<li class="timeline-item" data-tone="${esc(e.tone || 'neutral')}"><span class="timeline-dot" aria-hidden="true"><i></i></span><div class="timeline-card"><div class="timeline-head"><span class="timeline-type">${icon(TIMELINE_ICON[e.type] || 'folder')}${esc(e.typeLabel || e.type)}</span><time class="mono" datetime="${esc(e.at)}">${esc(date(e.at, true))}</time></div><p class="timeline-title">${esc(e.title)}</p>${e.detail || e.by ? `<p class="timeline-meta">${e.detail ? `<span class="badge ${esc(e.tone || 'neutral')}">${esc(e.detail)}</span>` : ''}${e.by ? `<span>par ${esc(e.by === state.user?.subject ? 'vous' : e.by)}</span>` : ''}</p>` : ''}${TIMELINE_VIEW[e.type] && TIMELINE_VIEW[e.type] !== 'home' ? `<button type="button" class="text-button timeline-link" data-action="timeline-open" data-view="${TIMELINE_VIEW[e.type]}">Ouvrir ${esc(VIEW_LABELS[TIMELINE_VIEW[e.type]])}</button>` : ''}</div></li>`;
+    const body = !state.selectedId ? '<p class="table-empty">Choisissez un dossier pour voir sa chronologie.</p>'
+      : !data ? '<p class="table-empty" aria-busy="true">Lecture de la chronologie…</p>'
+      : data.error ? `<div class="callout warning">${icon('info')}<p><strong>Chronologie indisponible</strong>${esc(data.error)}</p></div>`
+      : !events.length ? `<p class="table-empty">${filter ? 'Rien de ce type dans ce dossier.' : 'Aucun événement pour l’instant.'}</p>`
+      : `<ol class="timeline">${groups.map(g => `<li class="timeline-day"><h3>${esc(g.day)}</h3><ol>${g.items.map(row).join('')}</ol></li>`).join('')}</ol>`;
+    if (!state.demo) void loadTimeline();
+    return `${intro('FIL DU DOSSIER', 'Chronologie', 'Tout ce qui s’est passé dans le dossier, dans l’ordre : pièces, échanges, temps, échéances, rendez-vous, appels, salles vidéo et signatures. Chaque ligne vient d’une action réelle; rien n’est ajouté à la main.')}${context()}<section class="panel"><div class="panel-heading"><div><h2>Chronologie</h2><p>${data ? `${data.total} événement${data.total > 1 ? 's' : ''}${filter ? ` · filtre : ${esc(labels[filter])}` : ''}` : 'Du plus récent au plus ancien.'}</p></div></div><div class="panel-body">${chips ? `<div class="domain-chips" role="group" aria-label="Filtrer par type">${chips}</div>` : ''}${body}</div></section>`;
   }
   function settingsView() {
     const tour = { unseen: 'pas encore vue', skipped: 'passée', done: 'terminée' }[tutorialMemory.status];
@@ -1455,7 +1492,7 @@
     else if (state.view === 'settings') main.innerHTML = settingsView();
     else if (state.view === 'equipe') main.innerHTML = equipeView();
     else if (!state.detail) main.innerHTML = noCase();
-    else main.innerHTML = ({ documents: () => documentsView() + (state.demo ? '' : '<section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section>' + (isClientSide() ? '' : '<section class="panel cockpit-panel live-panel" data-live="case-signatures" aria-label="Signature électronique" hidden></section>')), messages: messagesView, time: timeView, communications: () => communicationsView() + (state.demo ? '' : '<section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section>'), usage: usageView, live: liveView, journal: journalView })[state.view]();
+    else main.innerHTML = ({ documents: () => documentsView() + (state.demo ? '' : '<section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section>' + (isClientSide() ? '' : '<section class="panel cockpit-panel live-panel" data-live="case-signatures" aria-label="Signature électronique" hidden></section>')), messages: messagesView, timeline: timelineView, time: timeView, communications: () => communicationsView() + (state.demo ? '' : '<section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section>'), usage: usageView, live: liveView, journal: journalView })[state.view]();
     window.BAWorkspace?.afterRender(main);
     window.BALive?.afterRender(main);
     if (focus) main.focus({ preventScroll: true });
@@ -1870,7 +1907,7 @@
     try {
       const detail = state.demo ? examples[id] : await api(`/api/cases/${encodeURIComponent(id)}`);
       if (version !== state.requestVersion || sessionVersion !== state.sessionVersion || !detail) return false;
-      state.selectedId = id; state.detail = detail; state.view = newView; state.documentCategory = ''; state.onlyUnresolved = false;
+      state.selectedId = id; state.detail = detail; state.view = newView; state.documentCategory = ''; state.onlyUnresolved = false; if (state.timelineCase !== id) { state.timeline = null; state.timelineFilter = ''; }
       if (!preserveSearch) { state.searchResults = null; state.searchQuery = ''; state.searchMeta = null; }
       if (!state.demo) state.overview[id] = { summary: summarize(detail), at: Date.now() };
       if (newView === 'home') void loadOverview();
@@ -2327,6 +2364,8 @@
     if (action === 'search-download') void openSearchSource(Number(button.dataset.resultIndex), true, button);
     if (action === 'open-case') void loadCase(button.dataset.id, 'documents', true);
     if (action === 'open-clients') { closeLocalSearch(); navigate('clients'); }
+    if (action === 'timeline-filter') { state.timelineFilter = state.timelineFilter === button.dataset.type ? '' : button.dataset.type; render(); }
+    if (action === 'timeline-open') navigate(button.dataset.view);
     if (action === 'new-case') openNewCase();
     else if (action === 'case-profile') openCaseProfile();
     else if (action === 'case-fiche-answer') openFicheAnswers();

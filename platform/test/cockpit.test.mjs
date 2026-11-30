@@ -3,7 +3,7 @@
 // Visual rendering, Escape on native dialogs and focus trapping are covered by the Chromium QA (docs/COCKPIT-2026-10-30.md).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import vm from 'node:vm';
 import { CLIENT_PLANS, LAWYER_ACCESS, PLUGIN_ACTIVATION } from '../lib/pricing.mjs';
@@ -840,9 +840,15 @@ test('lot 13: the signed-out front page shows the logo, the promise, the sign-in
   for (const name of ['Stripe', 'Google Agenda', 'Zoom', 'Outlook · Microsoft 365', 'Clio Manage', 'DocuSign', 'QuickBooks Online', 'CanLII', 'Téléphonie MIMT', 'Lexius', 'Notarius']) assert.match(html, new RegExp(`<strong>${name}</strong>`, 'u'), name);
   assert.match(html, /<strong>Stripe<\/strong><span class="front-state live">En ligne<\/span>/u);
   assert.match(html, /<strong>Notarius<\/strong><span class="front-state soon">À venir<\/span>/u);
-  assert.match(html, /<strong>Téléphonie MIMT<\/strong><span class="front-state key">En activation<\/span><\/div><p>Appels et textos depuis le dossier au \(855\) 3-AVOCAT/u, 'the decided public number (D-037), shown as activating');
+  assert.match(html, /<strong>Téléphonie MIMT<\/strong><span class="front-state key">En activation<\/span><\/div><small>Appels et textos au \(855\) 3-AVOCAT<\/small>/u, 'the decided public number (D-037), shown as activating');
+  // Lot 14 : real screens of the portal on the feature cards, monogram tiles for integrations and apps, one line of text each.
+  for (const shot of ['dossiers', 'pieces', 'outils', 'recherche', 'echanges', 'avocat', 'temps', 'annuaire', 'equipe']) assert.match(html, new RegExp(`<li class="front-card"><img class="front-card-shot" src="/screenshots/front/${shot}\\.png" width="1440" height="900" alt="" loading="lazy">`, 'u'), shot);
+  assert.equal((html.match(/<span class="front-card-art (live|key|soon)">/gu) || []).length, 5, 'five cards without a demo screen get an illustrated tile');
+  assert.match(html, /<li class="front-logo"><span class="front-mono violet" aria-hidden="true">S<\/span><div><div class="front-logo-head"><strong>Stripe<\/strong>/u);
+  assert.match(html, /<li class="front-logo"><span class="front-mono green" aria-hidden="true">Play<\/span><div><div class="front-logo-head"><strong>Google Play<\/strong>/u);
+  for (const shot of ['dossiers', 'pieces', 'outils', 'recherche', 'echanges', 'avocat', 'temps', 'annuaire', 'equipe']) assert.ok(existsSync(new URL(`../public/screenshots/front/${shot}.png`, import.meta.url)), `${shot}.png is shipped`);
   assert.match(html, /<section class="front-apps" id="applications"/u);
-  assert.match(html, /<strong>Android · Google Play<\/strong><span class="front-state key">/u, 'store apps are shown as under review, never as published');
+  assert.match(html, /<strong>Google Play<\/strong><span class="front-state key">/u, 'store apps are shown as under review, never as published');
   assert.match(html, /<section class="front-steps" id="fonctionnement" aria-label="Comment ça marche">.*<ol>(<li><span class="front-step-number">0[123]<\/span><h3>[^<]+<\/h3><p>[^<]+<\/p><\/li>){3}<\/ol><\/section>/su);
   assert.match(html, /<section class="front-plans" id="forfaits-accueil"/u);
   assert.match(html, /<section class="front-firms" id="avocats">.*<a class="button light" href="\.\/avocat">Espace avocat · 14 jours gratuits /su, 'the firms band links to the lawyer space the server announced');

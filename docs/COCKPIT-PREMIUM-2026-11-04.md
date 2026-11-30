@@ -162,6 +162,14 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 14 — milieu de page plus visuel (30 novembre 2026)
+
+Retour du propriétaire sur le lot 13 (« trop de texte, pas assez de visuel » dans les cartes du milieu). Complète D-050 :
+- Les cartes de fonctions (`.front-card`) portent un **vrai écran du portail** en haut (captures de l'aperçu, données fictives, `platform/public/screenshots/front/{dossiers,pieces,outils,recherche,echanges,avocat,temps,annuaire,equipe}.png`, 1440×900, 48 à 150 Ko) ou, pour les cinq fonctions sans écran d'aperçu, une tuile illustrée `.front-card-art` (icône sur fond marine). Une seule ligne de texte par carte.
+- Intégrations et applications : tuiles `.front-logo` avec monogramme coloré `.front-mono` (une lettre, pas de logo de marque : aucun logo tiers n'est dans le dépôt), nom, état, une courte ligne.
+- Barre de la page resserrée sous 600 px (débordement horizontal corrigé). Tests : 441/441 (vérifications des images livrées, des tuiles et des monogrammes ajoutées au test « lot 13 »). Captures : `/mnt/project-files/dashboard/lot14/`.
+- Pour refaire les écrans après un changement d'interface : lancer l'aperçu (`/?demo=1`) à 1280×800 en facteur 2, découper les zones, ajuster en « cover » 1440×900 (le script du fil est dans le journal; à refaire à la main au besoin).
+
 ## Lot 13 — page d'accueil complète, FR/EN (30 novembre 2026)
 
 Décision D-050. Écran avant connexion seulement; parcours de connexion et d'inscription inchangés :

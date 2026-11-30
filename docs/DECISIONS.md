@@ -10,6 +10,7 @@ Le propriétaire a rejeté la page du lot 12 (D-049) le 30 nov 2026 à 02:48 : �
 - **Interdits respectés** : aucun chiffre d'usage, aucun avis, aucun nom d'avocat, aucun témoignage (D-013); la marque TAKATAK n'apparaît pas (séparation des marques); aucune ligne `style=` (CSP); pas de stockage navigateur. Les mentions reprennent `forfaits.html`, `avocat.html` et `demande.html` (dont « composez le 911 »).
 - **Tests** : trois tests « lot 13 » (contenu, prix comparés à `lib/pricing.mjs`, FR/EN + guide + menu d'aide + pop-up); le test du lot 12 est remplacé. Captures avant/après : `/mnt/project-files/dashboard/lot13/`.
 - **Limites** : la page décrit; elle ne branche rien. L'activation de MIMT, des connecteurs et des magasins reste suivie dans les fils concernés.
+- **Complément du 30 nov (lot 14)** : à la demande du propriétaire (« trop de texte, pas assez de visuel »), les cartes de fonctions montrent un vrai écran du portail (captures de l'aperçu dans `platform/public/screenshots/front/`) ou une tuile illustrée, avec une seule ligne de texte; intégrations et applications passent en tuiles à monogramme (aucun logo de marque tiers n'est reproduit).
 
 ## D-049 — Page d'accueil du portail refaite : une promesse, le formulaire, trois étapes, un mot aux cabinets (30 novembre 2026)
 

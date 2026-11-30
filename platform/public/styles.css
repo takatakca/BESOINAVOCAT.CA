@@ -1840,3 +1840,9 @@ body.signed-out .app-shell { min-height: 100vh; }
 .overview-figure.overview-new { border-color: var(--wine); background: var(--wine); color: #fff; } /* lot 22 : nouveautés aussi dans la vue d'ensemble de l'accueil */
 .overview-figure.overview-new:hover { background: var(--wine-dark); }
 .overview-figure.overview-new strong { color: #fff; }
+/* Lot 24 — dates partagées avec le client sur son accueil */
+.client-next[data-tone="late"] { border-left-color: var(--wine); }
+.client-dates { padding: 14px 18px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.client-dates h3 { margin: 0 0 8px; font-size: .9rem; font-weight: 600; color: var(--ink-2); }
+.client-dates ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: .95rem; color: var(--ink); }
+.live-deadline p .table-subtext, .live-request .table-subtext.inline { display: inline; margin-top: 0; } /* lot 24b : « dans 3 j · visible par le client » reste sur la ligne de la date */

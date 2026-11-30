@@ -162,6 +162,14 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 24 — les dates partagées par l'avocat sur l'accueil du client (30 novembre 2026)
+
+- **Quoi** : sur l'accueil du client (« Votre prochaine étape »), une échéance que l'avocat a cochée « visible par le client » et qui tombe dans les 7 prochains jours devient la prochaine étape, juste après une pièce demandée et avant le prochain rendez-vous (« Date à retenir : dans 3 j », ou « Une date communiquée par votre avocat est passée », liseré bordeaux). Sous les quatre actions, un bloc « Dates communiquées par votre avocat · 7 prochains jours » liste ces dates. Les dates internes de l'avocat ne sont jamais envoyées au client (filtre serveur de `/api/deadlines/upcoming`, inchangé).
+- **24b** : dans les cartes « Échéances du dossier » de l'avocat, « dans 3 j · visible par le client » s'empilait sur quatre lignes (`.table-subtext` est en bloc); remis sur la ligne de la date.
+- **Code** : `platform/public/live.js` (`paintClientHome` : `loadWeek()` déjà existant, filtre sur le dossier affiché), `platform/public/styles.css` (bloc « Lot 24 » : `.client-next[data-tone="late"]`, `.client-dates`, règle 24b).
+- **Vérification réelle** : serveur de test démarré avec une authentification factice (`createApp({ authenticate })` comme dans `api.test.mjs`) et Chromium avec l'en-tête `Authorization` injecté : client, client sur téléphone et avocat capturés avec des données réelles (demande fournie, échéance partagée, échéance interne). Captures : `/mnt/project-files/dashboard/lot24/` (`client-accueil.png`, `client-dates.png`, `avocat-file-de-travail.png`, `avocat-echeances.png`). Script : scratchpad `real24.mjs` (à reprendre pour les prochains lots « session réelle »).
+- **Tests** : `live.test.mjs` (lot 24, sur le code source). 465/465.
+
 ## Lot 23 — la « File de travail » voit les pièces fournies et les échéances de la semaine (30 novembre 2026)
 
 - **Avant** : la file de travail de l'accueil (avocat, responsable) ne connaissait que les rendez-vous, le temps à valider et les pièces à vérifier. Une pièce fournie par le client en réponse à une demande, ou une audience dans trois jours, n'y figurait pas : il fallait descendre jusqu'aux panneaux « Pièces demandées » et « Échéances ».

@@ -1,5 +1,11 @@
 # DECISIONS — BESOINAVOCAT.CA
 
+## D-056 — Les boutons de la vitrine ouvrent le questionnaire et l'inscription du portail (30 novembre 2026)
+- Demande du propriétaire : besoinavocat.ca vit maintenant dans ce dépôt (`www/`); ses boutons et formulaires doivent mener au questionnaire puis à l'inscription.
+- Dans les deux styles (copie exacte D-032 et style D-026), tout lien `/demande` ou `/demande/` (popup « Préparer mon dossier », en-tête, pied de page, accueil, « Décrire mon besoin ») ouvre `https://portail.besoinavocat.ca/demande`, et tout lien `/tableau-de-bord/` ouvre `https://portail.besoinavocat.ca/?signup=1` (`toPortal` dans `www/build.mjs`). Le questionnaire mène à l'inscription et ses réponses deviennent le premier dossier (D-052).
+- Seule la destination change : textes, mise en page et couleurs restent ceux de WordPress. `check-site` relit ces deux destinations comme celles de WordPress, au même titre que `/contact/` (D-033).
+- Le domaine besoinavocat.ca pointe encore sur l'ancien WordPress chez MochaHost : la bascule DNS (sans toucher au MX) reste à faire par le technicien, selon docs/STOREFRONT.md.
+
 ## D-052 — La demande guidée devient la fiche du premier dossier (30 novembre 2026)
 - Quand la réception des demandes est fermée, `/demande` ne s'arrête plus : la personne remplit tout (domaine, questions du domaine, situation, urgence, échéance, autres parties, aide juridique, disponibilités, coordonnées) et le dernier bouton « Créer mon tableau de bord avec ces réponses » l'envoie à l'inscription du portail.
 - Les réponses voyagent dans le fragment de l'adresse (`#demande=`), jamais envoyé au serveur ni conservé dans le navigateur; le tableau de bord les lit une fois puis efface l'adresse. Nom et courriel préremplissent l'inscription; rien n'est redemandé.

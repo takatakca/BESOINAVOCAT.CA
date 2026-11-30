@@ -53,7 +53,7 @@ function validateLegacyForms(html) {
 
 
 // Exact copy (D-032): what a visitor or a crawler can read is what WordPress served. Only the host of same-site addresses may change.
-const sameSite = (value) => { const path = value.replace(/^https?:\/\/(?:www\.)?besoinavocat\.ca(?=[\/?#]|$)/, '') || '/'; return /^\/contact\/?$/.test(path) ? 'https://portail.besoinavocat.ca/demande' : path; }; // /contact/ is dead on WordPress; the copy repairs it (D-033)
+const sameSite = (value) => { const path = value.replace(/^https?:\/\/(?:www\.)?besoinavocat\.ca(?=[\/?#]|$)/, '') || '/'; if (/^\/(?:contact|demande)\/?$/.test(path)) return 'https://portail.besoinavocat.ca/demande'; if (/^\/tableau-de-bord\/?$/.test(path)) return 'https://portail.besoinavocat.ca/?signup=1'; return path.replace(/^(https:\/\/portail\.besoinavocat\.ca\/demande)\?domaine=[a-z-]+$/, '$1'); }; // /contact/ is dead on WordPress; the copy repairs it (D-033). /demande and /tableau-de-bord/ open the portal (D-056)
 const anchors = (html) => [...html.matchAll(/<a\b([^>]*)>/gi)].map((m) => ['href', 'target', 'rel'].map((name) => {
   const v = (m[1].match(new RegExp(`(?:^|\\s)${name}\\s*=\\s*["']([^"']*)["']`, 'i')) || [])[1];
   return v === undefined ? '' : name === 'href' ? sameSite(decode(v)) : v;

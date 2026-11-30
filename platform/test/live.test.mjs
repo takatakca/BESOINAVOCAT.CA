@@ -579,3 +579,13 @@ test('lot 39: qa-sweep walks the public preview too, reports console errors in e
   assert.match(tool, /!\(outIndex >= 0 && i === outIndex \+ 1\)/u, 'first positional mode is kept when --out is absent');
   for (const mode of ['phone', 'a11y']) assert.match(tool, new RegExp(`reportConsole\\('${mode}', await walk\\(`, 'u'));
 });
+
+test('lot 40: qa-sweep has a contrast mode that blends translucent backgrounds and applies the WCAG AA thresholds', async () => {
+  const tool = await readFile(new URL('../tools/qa-sweep.mjs', import.meta.url), 'utf8');
+  assert.match(tool, /'keyboard', 'contrast'\]\)/u, 'contrast is swept by default');
+  assert.match(tool, /wanted\.has\('contrast'\)/u);
+  assert.match(tool, /const large = size >= 24 \|\| \(size >= 18\.66 && bold\)/u);
+  assert.match(tool, /\(large \? 3 : 4\.5\)/u);
+  assert.match(tool, /layers\.unshift\(c\); if \(c\.a >= 1\) break;/u, 'walks up to the first opaque ancestor');
+  assert.match(tool, /QA_CONTRAST_MIN/u);
+});

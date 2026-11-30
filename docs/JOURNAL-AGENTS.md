@@ -500,3 +500,13 @@ Fichier ajouté : `docs/INDEX-CLASSEMENT-PC-2026-11-26.md` (structure et totaux 
 ### 2026-11-30 14:45 UTC — Dashboard — DÉBUT + FIN ET PR lot 39
 - Fichiers : platform/tools/qa-sweep.mjs, platform/README.md, test/live.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
 - Lot 39 : l'outil de balayage couvre l'aperçu public (téléphone, accessibilité, clavier : propres) et signale erreurs de console et réponses 4xx/5xx dans tous les modes; correctif de lecture des arguments. 481/481 tests.
+
+## 2026-11-30 14:52 UTC — Dashboard — FUSION lot 39
+PR 162 fusionnée (squash) dans main : ce79b45. qa-sweep couvre l'aperçu public et les erreurs de console. Sans effet sur le conteneur. Suite : lot 40.
+
+## 2026-11-30 14:58 UTC — Dashboard — DÉBUT lot 40
+- Fichiers : platform/tools/qa-sweep.mjs, platform/README.md, test/live.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
+- Lot 40 : mode « contrast » du balayage QA (WCAG AA, fond réel calculé). Sans effet sur le conteneur.
+
+## 2026-11-30 15:02 UTC — Dashboard — FIN ET PR lot 40
+- Lot 40 : mode « contrast » du balayage QA. Résultat : aucun texte sous WCAG AA (plus faible : 5,05:1). 482/482 tests. Sans effet sur le conteneur.

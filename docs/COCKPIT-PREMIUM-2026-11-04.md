@@ -162,6 +162,12 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 39 — l'aperçu public passe les mêmes balayages (30 novembre 2026)
+
+- `platform/tools/qa-sweep.mjs` parcourt maintenant trois personnes : l'avocat, la cliente et l'aperçu public (`/?demo=1`, sans connexion, ce que voit un prospect). Chaque mode signale aussi les erreurs de console, les erreurs de page et toute réponse 4xx/5xx rencontrée (une fois par personne), pas seulement le mode « identifiers ».
+- Correctif de l'outil : sans `--out`, le premier mode passé en argument était ignoré (`node tools/qa-sweep.mjs phone a11y` ne lançait que `a11y`).
+- Résultat sur l'aperçu public : téléphone, accessibilité et clavier propres; aucune erreur de console ni réponse 4xx/5xx pour les trois personnes. Test `live.test.mjs` lot 39.
+
 ## Lot 38 — balayage au clavier, et l'outil de balayage QA entre au dépôt (30 novembre 2026)
 
 - Clavier (bureau 1440 px et téléphone 390 px, avocat et client, 7 écrans, 120 tabulations) : aucun focus sur un élément invisible, hors écran ou masqué; anneau de focus visible partout (les champs de recherche le portent sur leur cadre `.searchbox` / `.ws-filter`); Échap ferme le tiroir, les tiroirs du cockpit et les boîtes de dialogue. Le rail des puces défile en douceur (`scroll-behavior: smooth`), la puce visée arrive à l'écran en moins de 350 ms.

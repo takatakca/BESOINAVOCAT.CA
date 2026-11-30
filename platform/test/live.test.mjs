@@ -570,3 +570,12 @@ test('lot 38: the case call history names both parties (identifiers kept as a to
   assert.match(live, /<div class="live-card"><h3>Groupe dans MIMT<\/h3>/u);
   assert.match(live, /<div class="live-card"><h3>Crédits MIMT<\/h3>/u);
 });
+
+test('lot 39: qa-sweep walks the public preview too, reports console errors in every mode, and reads its mode arguments without --out', async () => {
+  const tool = await readFile(new URL('../tools/qa-sweep.mjs', import.meta.url), 'utf8');
+  assert.match(tool, /\[null, 'aperçu'\]/u, 'third walker without a token');
+  assert.match(tool, /token \? `\$\{base\}\/` : `\$\{base\}\/\?demo=1`/u);
+  assert.match(tool, /page\.on\('response', r => \{ if \(r\.status\(\) >= 400\)/u);
+  assert.match(tool, /!\(outIndex >= 0 && i === outIndex \+ 1\)/u, 'first positional mode is kept when --out is absent');
+  for (const mode of ['phone', 'a11y']) assert.match(tool, new RegExp(`reportConsole\\('${mode}', await walk\\(`, 'u'));
+});

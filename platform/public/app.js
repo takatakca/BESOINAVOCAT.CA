@@ -296,8 +296,8 @@
       integrationsIntro: 'Chaque avocat et chaque cabinet connecte ses propres comptes depuis le portail. Rien n’est partagé sans un écran qui explique d’abord ce qui circule.',
       integrations: [
         ['Stripe', 'Paiement des forfaits', 'live', 'S', 'violet'], ['Avis courriel', 'avis@besoinavocat.ca', 'live', '@', 'wine'],
-        ['Google Agenda', 'Rendez-vous du dossier', 'key', 'G', 'blue'], ['Zoom', 'Rencontres vidéo', 'key', 'Z', 'sky'],
-        ['Outlook · Microsoft 365', 'Agenda et courriel', 'key', 'O', 'indigo'], ['Clio Manage', 'Dossiers du cabinet', 'key', 'C', 'teal'],
+        ['Google Agenda', 'Rendez-vous du dossier', 'live', 'G', 'blue'], ['Zoom', 'Rencontres vidéo', 'live', 'Z', 'sky'],
+        ['Outlook · Microsoft 365', 'Agenda et courriel', 'live', 'O', 'indigo'], ['Clio Manage', 'Dossiers du cabinet', 'live', 'C', 'teal'],
         ['DocuSign', 'Signature électronique', 'key', 'D', 'gold'], ['QuickBooks Online', 'Comptabilité', 'key', 'Q', 'green'],
         ['CanLII', 'Décisions citées', 'key', 'L', 'navy'], ['Téléphonie MIMT', 'Appels et textos au (855) 3-AVOCAT', 'key', 'M', 'wine'],
         ['Lexius', 'Dépôt au tribunal', 'live', 'X', 'navy'], ['Notarius', 'Signature officielle', 'soon', 'N', 'slate'],
@@ -373,8 +373,8 @@
       integrationsIntro: 'Each lawyer and firm connects their own accounts from the portal. Nothing is shared without a screen that first explains what flows.',
       integrations: [
         ['Stripe', 'Plan payments', 'live', 'S', 'violet'], ['Email notices', 'avis@besoinavocat.ca', 'live', '@', 'wine'],
-        ['Google Calendar', 'File appointments', 'key', 'G', 'blue'], ['Zoom', 'Video meetings', 'key', 'Z', 'sky'],
-        ['Outlook · Microsoft 365', 'Calendar and email', 'key', 'O', 'indigo'], ['Clio Manage', 'Firm matters', 'key', 'C', 'teal'],
+        ['Google Calendar', 'File appointments', 'live', 'G', 'blue'], ['Zoom', 'Video meetings', 'live', 'Z', 'sky'],
+        ['Outlook · Microsoft 365', 'Calendar and email', 'live', 'O', 'indigo'], ['Clio Manage', 'Firm matters', 'live', 'C', 'teal'],
         ['DocuSign', 'Electronic signature', 'key', 'D', 'gold'], ['QuickBooks Online', 'Accounting', 'key', 'Q', 'green'],
         ['CanLII', 'Cited decisions', 'key', 'L', 'navy'], ['MIMT telephony', 'Calls and texts at (855) 3-AVOCAT', 'key', 'M', 'wine'],
         ['Lexius', 'Court filing', 'live', 'X', 'navy'], ['Notarius', 'Official signature', 'soon', 'N', 'slate'],

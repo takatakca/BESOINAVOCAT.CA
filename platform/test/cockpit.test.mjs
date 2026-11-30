@@ -1251,3 +1251,22 @@ test('lot 47: a lawyer accepts a ready dossier from the dashboard after a recap,
   assert.ok(app.includes("if (state.cases.some(item => item.id === caseId)) await loadCase(caseId, 'home', true);"));
   assert.match(styles, /\.accept-recap \{/u);
 });
+
+test('lot 48: for a lawyer, the « Nouvelles demandes » instrument counts the ready dossiers and opens them with « Accepter »', async () => {
+  const h = harness();
+  signedIn(h);
+  h.ui.state.capabilities = { lawyerSpace: { account: true } };
+  h.handler = async path => response(path === '/api/lawyer/ready-cases' ? { cases: [{ id: 'r1', title: 'Bail fictif prêt', domainLabel: 'Civil et contrats', documents: 1 }, { id: 'r2', title: 'Garde fictive', domainLabel: 'Famille et jeunesse', documents: 0 }] } : null);
+  h.ui.navigate('home');
+  await new Promise(resolve => setImmediate(resolve)); await new Promise(resolve => setImmediate(resolve));
+  const chipHtml = chipOf(h.main(), 'Dossiers prêts');
+  assert.match(chipHtml, /<span class="chip-value">2<\/span>/u);
+  h.click({ action: 'cockpit-drawer', panel: 'demandes' });
+  const html = h.main();
+  assert.match(html, /<h2 id="cockpit-drawer-title">Dossiers prêts à accepter<\/h2>/u);
+  assert.equal((html.match(/id="cockpit-drawer"[^]*?<\/section>/u)[0].match(/data-action="ready-accept"/gu) || []).length, 2);
+  const other = harness(); signedIn(other); other.ui.state.capabilities = { lawyerSpace: { account: false } }; other.ui.render();
+  assert.match(chipOf(other.main(), 'Nouvelles demandes'), /bientôt/u, 'without a lawyer account, the honest « bientôt » stays');
+  const reviewer = harness(); signedIn(reviewer); reviewer.ui.state.capabilities = { lawyerSpace: { account: true }, intakeReview: true }; reviewer.ui.render();
+  assert.match(reviewer.main(), /Nouvelles demandes/u, 'the intake reviewer keeps the intake counts');
+});

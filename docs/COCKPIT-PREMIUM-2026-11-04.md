@@ -162,6 +162,13 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 48 — l'instrument « Dossiers prêts » pour l'avocat (2026-11-30)
+
+- Pour un avocat qui a un compte avocat et qui n'est pas réviseur des demandes, l'instrument « Nouvelles demandes » du cockpit devient « Dossiers prêts ». Il affiche le nombre de dossiers prêts de ses domaines (`state.ready.total`).
+- Son tiroir « Dossiers prêts à accepter » liste jusqu'à 8 dossiers, chacun avec son bouton « Accepter » (même récapitulatif que le lot 47), et un lien « Ouvrir l'espace avocat ».
+- Le réviseur des demandes garde « Nouvelles demandes » ; sans compte avocat, l'instrument reste « bientôt ».
+- Code : `readyChip()`, `readyCasesBody(limit)` dans platform/public/app.js. Tests : cockpit.test.mjs (lot 48), deadlines.test.mjs (expression de l'instrument).
+
 ## Lot 47 — accepter un dossier prêt depuis le tableau de bord (2026-11-30)
 
 - Chaque dossier du panneau « Dossiers prêts à accepter » montre le début de son résumé et un bouton « Accepter ». Le bouton ouvre un récapitulatif (dossier, domaine, résumé, nombre de pièces visibles après l'acceptation) ; rien n'est accepté avant « Accepter ce dossier ». Puis `POST /api/lawyer/accept` (mêmes règles serveur que l'espace avocat), rechargement des dossiers, et ouverture du dossier accepté. Erreur (essai terminé, déjà accepté par un autre) : affichée dans la fenêtre, la liste se recharge.

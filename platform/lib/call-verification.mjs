@@ -22,7 +22,7 @@ export function codeFor(secret, counter) {
 }
 const same = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-export function createCallVerification({ db, access, audit, clock = Date.now, origin = 'https://portail.besoinavocat.ca' }) {
+export function createCallVerification({ db, access, audit, clock = Date.now, origin = 'https://portail.besoinavocat.ca', onBlocked = () => {} }) {
   if (!db || typeof access !== 'function' || typeof audit !== 'function') throw new Error('Call verification requires db, access and audit');
   db.exec(`
     CREATE TABLE IF NOT EXISTS case_call_keys (
@@ -32,6 +32,16 @@ export function createCallVerification({ db, access, audit, clock = Date.now, or
   `);
   const base = /^https:\/\/[a-z0-9.-]+$/u.test(origin) ? origin : 'https://portail.besoinavocat.ca';
   const failures = new Map();
+  // Lot 54 : la mémoire des essais ratés est purgée (pas de croissance sans fin) et l'alerte n'est donnée qu'une fois
+  // par fenêtre de 15 minutes, par personne et par dossier.
+  const alerted = new Map();
+  let lastSweep = 0;
+  const sweep = now => {
+    if (now - lastSweep < 60_000) return;
+    lastSweep = now;
+    for (const [key, list] of failures) if (!list.some(at => now - at < FAILURE_WINDOW_MS)) failures.delete(key);
+    for (const [key, at] of alerted) if (now - at >= FAILURE_WINDOW_MS) alerted.delete(key);
+  };
   const secretOf = (tenantId, caseId) => {
     const row = db.prepare('SELECT secret FROM case_call_keys WHERE tenantId=? AND caseId=?').get(tenantId, caseId);
     if (row) return Buffer.from(row.secret);
@@ -55,17 +65,25 @@ export function createCallVerification({ db, access, audit, clock = Date.now, or
     const typed = String(code ?? '').replace(/\s+/gu, '');
     if (!CODE.test(typed)) throw invalid('Le code compte 6 chiffres.');
     const key = `${user.tenantId}/${user.subject}/${row.id}`, now = clock();
+    sweep(now);
     const recent = (failures.get(key) || []).filter(at => now - at < FAILURE_WINDOW_MS);
     if (recent.length >= MAX_FAILURES) {
       audit(user, row.id, 'call.verification.blocked');
+      if (!alerted.has(key)) { alerted.set(key, now); try { onBlocked(user, row.id); } catch { /* l'alerte ne bloque jamais la réponse */ } }
       throw new HttpError(429, 'VERIFICATION_LIMIT', 'Trop d’essais ratés. Attendez quelques minutes, puis réessayez. Si quelqu’un insiste au téléphone, raccrochez.');
     }
     const secret = secretOf(user.tenantId, row.id), counter = counterAt(now);
     const valid = [counter, counter - 1].some(n => same(codeFor(secret, n), typed));
     if (valid) failures.delete(key); else { recent.push(now); failures.set(key, recent); }
     audit(user, row.id, valid ? 'call.verification.valid' : 'call.verification.invalid');
+    // Le 5e essai raté déclenche l'alerte tout de suite (sans attendre un 6e essai).
+    if (!valid && recent.length >= MAX_FAILURES && !alerted.has(key)) {
+      alerted.set(key, now);
+      audit(user, row.id, 'call.verification.blocked');
+      try { onBlocked(user, row.id); } catch { /* idem */ }
+    }
     return { valid, checkedAt: new Date(now).toISOString(), triesLeft: valid ? MAX_FAILURES : Math.max(0, MAX_FAILURES - recent.length) };
   }
 
-  return { current, check };
+  return { current, check, trackedCount: () => failures.size };
 }

@@ -2,6 +2,13 @@
 
 Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal dashboard to premium level »), branche `claude/project-thread-jc2sy5`.
 
+
+## Lot 54 (2026-11-30) : alerte immédiate quand quelqu'un se fait passer pour un membre
+
+- Au 5e code de vérification d'appel faux dans un dossier, la vérification se bloque (déjà au lot 51) et, nouveau, les autres membres du dossier reçoivent tout de suite l'avis « Alerte : code d'appel refusé dans votre dossier » par courriel confirmé et sur leurs appareils inscrits. Jamais la personne qui a tapé les codes. Une seule alerte par 15 minutes par personne et dossier.
+- La mémoire des essais ratés est purgée chaque minute (pas de croissance sans fin du serveur).
+- Le panneau « Vérifier qui vous appelle » l'explique en une phrase.
+
 ## Pourquoi le portail paraissait « dégradé »
 
 - Le cockpit premium de Juriste (PR 13, 30–31 octobre) n'a jamais été fusionné ni déployé. Rien n'est perdu : son travail est déjà dans `main` (vérifié le 4 novembre) et cette branche le reprend.

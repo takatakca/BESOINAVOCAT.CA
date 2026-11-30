@@ -308,7 +308,7 @@ export function createApp({
       res.setHeader('Cache-Control', 'public, max-age=3600');
       return json(res, 200, assetLinks);
     }
-    if (path === '/api/health' && method === 'GET') return json(res, 200, { status: 'ok', mode: 'pilot', identityConfigured, loginConfigured, emailCodeConfigured, intakeConfigured: intake.configured, apiKeysConfigured: apiKeys.configured, lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays }, clientSignup: emailCodeConfigured || googleConfigured, googleSignIn: googleConfigured, connectorsReady: integrations.engineReady() });
+    if (path === '/api/health' && method === 'GET') return json(res, 200, { status: 'ok', mode: 'pilot', identityConfigured, loginConfigured, emailCodeConfigured, intakeConfigured: intake.configured, apiKeysConfigured: apiKeys.configured, lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays }, clientSignup: emailCodeConfigured || googleConfigured, googleSignIn: googleConfigured, connectorsReady: integrations.engineReady(), connectors: integrations.configuredProviders() });
     // Annuaire public : nom du cabinet, ville et palier seulement — jamais une coordonnée (lib/firms-directory.mjs).
     if (path === '/api/firms' && method === 'GET') return json(res, 200, firmsDirectory.publicDirectory());
     // Public price grid (lib/pricing.mjs): no account state, readable before sign-in.
@@ -723,7 +723,7 @@ export function createApp({
       if (team && team[2] === 'recording' && method === 'GET') return audio(res, await telephony.teamRecording(user, team[1]));
       throw new HttpError(404, 'NOT_FOUND', 'Ressource introuvable.');
     }
-    if ([...url.searchParams.keys()].some(k => !((path.endsWith('/search') && k === 'q') || (path.endsWith('/pages') && ['offset','limit'].includes(k)))) || [...url.searchParams.keys()].some(k => url.searchParams.getAll(k).length > 1)) throw invalid('Paramètre URL non autorisé.');
+    if ([...url.searchParams.keys()].some(k => !((path.endsWith('/search') && k === 'q') || (path.endsWith('/pages') && ['offset','limit'].includes(k)) || (path.endsWith('/messages') && k === 'after'))) || [...url.searchParams.keys()].some(k => url.searchParams.getAll(k).length > 1)) throw invalid('Paramètre URL non autorisé.');
     if (path === '/api/me' && method === 'GET') return json(res, 200, { user });
     if (path === '/api/addons' && method === 'GET') return json(res, 200, publicAddonCatalog());
     // Connectors belong to the person, not to a case: each lawyer connects their own Zoom, Outlook or Google account.
@@ -878,6 +878,11 @@ export function createApp({
     if (suffix === '/search' && method === 'GET') {
       const query = text(url.searchParams.get('q'), 'Recherche', 200).trim();
       return json(res, 200, { results: store.search(user, caseId, query) });
+    }
+    if (suffix === '/messages' && method === 'GET') {
+      const after = url.searchParams.get('after');
+      if (after !== null && !/^\d{4}-\d{2}-\d{2}T[0-9:.]+Z$/u.test(after)) throw invalid('Position invalide.');
+      return json(res, 200, { messages: store.listMessages(user, caseId, { after }) });
     }
     if (suffix === '/messages' && method === 'POST') {
       const body = fields(await readJson(req), ['body'], ['body']);

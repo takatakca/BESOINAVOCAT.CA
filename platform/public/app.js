@@ -296,7 +296,7 @@
       integrationsIntro: 'Chaque avocat et chaque cabinet connecte ses propres comptes depuis le portail. Rien n’est partagé sans un écran qui explique d’abord ce qui circule.',
       integrations: [
         ['Stripe', 'Paiement des forfaits', 'live', 'S', 'violet'], ['Avis courriel', 'avis@besoinavocat.ca', 'live', '@', 'wine'],
-        ['Google Agenda', 'Rendez-vous du dossier', 'live', 'G', 'blue'], ['Zoom', 'Rencontres vidéo', 'live', 'Z', 'sky'],
+        ['Google Agenda', 'Rendez-vous du dossier', 'key', 'G', 'blue'], ['Zoom', 'Rencontres vidéo', 'key', 'Z', 'sky'],
         ['Outlook · Microsoft 365', 'Agenda et courriel', 'live', 'O', 'indigo'], ['Clio Manage', 'Dossiers du cabinet', 'live', 'C', 'teal'],
         ['DocuSign', 'Signature électronique', 'key', 'D', 'gold'], ['QuickBooks Online', 'Comptabilité', 'live', 'Q', 'green'],
         ['CanLII', 'Décisions citées', 'key', 'L', 'navy'], ['Téléphonie MIMT', 'Appels et textos au (855) 3-AVOCAT', 'key', 'M', 'wine'],
@@ -373,7 +373,7 @@
       integrationsIntro: 'Each lawyer and firm connects their own accounts from the portal. Nothing is shared without a screen that first explains what flows.',
       integrations: [
         ['Stripe', 'Plan payments', 'live', 'S', 'violet'], ['Email notices', 'avis@besoinavocat.ca', 'live', '@', 'wine'],
-        ['Google Calendar', 'File appointments', 'live', 'G', 'blue'], ['Zoom', 'Video meetings', 'live', 'Z', 'sky'],
+        ['Google Calendar', 'File appointments', 'key', 'G', 'blue'], ['Zoom', 'Video meetings', 'key', 'Z', 'sky'],
         ['Outlook · Microsoft 365', 'Calendar and email', 'live', 'O', 'indigo'], ['Clio Manage', 'Firm matters', 'live', 'C', 'teal'],
         ['DocuSign', 'Electronic signature', 'key', 'D', 'gold'], ['QuickBooks Online', 'Accounting', 'live', 'Q', 'green'],
         ['CanLII', 'Cited decisions', 'key', 'L', 'navy'], ['MIMT telephony', 'Calls and texts at (855) 3-AVOCAT', 'key', 'M', 'wine'],
@@ -959,9 +959,11 @@
     const providers = cockpitProviders();
     // Lot 9 : seuls les comptes reliés, à reconnecter ou prêts à connecter ont une tuile; le reste (accès
     // développeur à créer, « bientôt ») tient en une ligne. L'aperçu montre tout le catalogue.
-    const linked = providers ? providers.filter(provider => state.demo || ['connected', 'reconnect_required', 'active_on_server', 'available'].includes(provider.state)) : [];
-    const others = providers ? providers.filter(provider => !linked.includes(provider)) : [];
-    const cards = linked.map(provider => { const s = providerState(provider); return `<button type="button" class="integration-tile" data-action="cockpit-integration" data-id="${esc(provider.id)}" aria-haspopup="dialog"><span class="tile-icon">${icon(INTEGRATION_ICONS[provider.category] || 'layers')}</span><span class="tile-text"><strong>${esc(provider.label)}</strong><span class="badge ${esc(s.tone)}">${esc(s.label)}</span></span></button>`; }).join('');
+    // 30 nov. : chaque intégration construite garde sa tuile, avec son état réel; les comptes prêts passent devant.
+    const ready = provider => state.demo || ['connected', 'reconnect_required', 'active_on_server', 'available'].includes(provider.state);
+    const linked = providers ? providers.filter(ready) : [];
+    const others = [];
+    const cards = (providers ? [...linked, ...providers.filter(provider => !ready(provider))] : []).map(provider => { const s = providerState(provider); return `<button type="button" class="integration-tile" data-action="cockpit-integration" data-id="${esc(provider.id)}" aria-haspopup="dialog"><span class="tile-icon">${icon(INTEGRATION_ICONS[provider.category] || 'layers')}</span><span class="tile-text"><strong>${esc(provider.label)}</strong><span class="badge ${esc(s.tone)}">${esc(s.label)}</span></span></button>`; }).join('');
     const mimt = `<button type="button" class="integration-tile mimt-integration" data-action="mimt-board" aria-haspopup="dialog"><span class="tile-icon">${icon('phone')}</span><span class="tile-text"><strong>Téléphonie MIMT</strong><span class="badge neutral">${esc(mimtBadge())}</span></span></button>`;
     return `<section class="panel cockpit-panel" id="cockpit-integrations" aria-labelledby="cockpit-integrations-title"><div class="panel-heading"><div><h2 id="cockpit-integrations-title">Intégrations</h2><p>${state.demo ? 'Catalogue de l’aperçu : aucune connexion possible ici.' : linked.length ? `${linked.length} compte${linked.length > 1 ? 's' : ''} relié${linked.length > 1 ? 's' : ''} ou prêt${linked.length > 1 ? 's' : ''} à relier.` : 'Aucun compte relié pour l’instant.'}</p></div><button type="button" class="button secondary small" data-view="integrations">${linked.length ? 'Tout voir' : 'Relier un service'}</button></div><div class="integration-tiles">${mimt}${cards}</div>${providers ? (others.length ? `<p class="integration-more">${others.length} service${others.length > 1 ? 's' : ''} à relier depuis la section Intégrations : ${esc(others.map(provider => provider.label).join(', '))}. Chaque connexion explique d’abord ce qui est partagé.</p>` : '') : '<p class="integration-more">Le serveur n’a pas renvoyé la liste des autres intégrations.</p>'}</section>`;
   }

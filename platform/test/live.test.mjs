@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server.mjs';
@@ -451,4 +451,19 @@ test('the live screens script is served, loaded before app.js, CSP-clean and sto
   assert.equal(served.status, 200);
   assert.match(served.type, /^text\/javascript/u);
   assert.equal(served.bytes.toString('utf8'), source);
+});
+
+test('lot 18: the preview explains each connected section with steps and clearly fictional examples, without calling any service', async () => {
+  const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../public/styles.css', import.meta.url), 'utf8');
+  const sections = [...live.matchAll(/demo\('([^']+)'\)/gu)].map(m => m[1]);
+  assert.ok(sections.length >= 12, `sections previewed: ${sections.length}`);
+  for (const section of new Set(sections)) assert.match(live, new RegExp(`'${section.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}': \\{ lead:`, 'u'), `preview text for « ${section} »`);
+  assert.ok(!live.includes('L’aperçu n’appelle aucun service'), 'the bare placeholder is gone');
+  assert.match(live, /Aperçu · données fictives/u);
+  assert.match(live, /Exemple fictif/u);
+  assert.match(live, /Aucun service n’est appelé\. Connectez-vous pour utiliser cette section\./u);
+  assert.ok(!/\$\d|\d+ \$|\d+,\d+ \$/u.test(live.slice(live.indexOf('const PREVIEWS'), live.indexOf('function demo('))), 'no prices in the preview (D-013)');
+  assert.match(css, /\.demo-sample \{/u);
+  assert.match(css, /\.demo-preview \.demo-lead \{/u);
 });

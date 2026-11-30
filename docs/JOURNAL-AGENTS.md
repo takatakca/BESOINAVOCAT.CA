@@ -524,3 +524,10 @@ PR 163 fusionnée (squash) dans main : 5a920d7. Mode « contrast » du balayage 
 
 ## 2026-11-30 17:37 UTC — Dashboard — FUSION lot 41
 PR 165 fusionnée (squash) dans main : 9177867. « Ouvrir » depuis la chronologie mène à la ligne exacte. Marqueur conteneur : « is-revealed » dans /app.js et /styles.css. Suite : lot 42.
+
+## 2026-11-30 17:40 UTC — Dashboard — DÉBUT lot 42
+- Fichiers : platform/public/app.js, platform/public/live.js, platform/test/cockpit.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
+- Lot 42 : la file de travail et la prochaine étape du client mènent à la ligne exacte (même mécanisme que le lot 41).
+
+## 2026-11-30 17:46 UTC — Dashboard — FIN ET PR lot 42
+- Lot 42 vérifié en navigateur réel (avocat et cliente), balayage QA complet sans constat, 484/484 tests. PR ouverte. Marqueur conteneur : « data-ref-kind="deadline" » dans /live.js.

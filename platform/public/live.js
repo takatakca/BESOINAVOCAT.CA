@@ -36,7 +36,10 @@
   const empty = text => `<p class="table-empty">${esc(text)}</p>`;
   const errorBox = error => `<div class="callout warning">${icon('info')}<p><strong>Action impossible</strong>${esc(error.message)}${error.link ? ` <a href="${esc(error.link)}" target="_blank" rel="noopener noreferrer">Ouvrir MIMT</a>` : ''}</p></div>`;
 
+  const staff = () => Boolean(bridge?.staff?.());
   function notConnected(overview) {
+    // Lot 45 : les noms de variables du serveur ne s'affichent qu'à l'avocat ou au responsable.
+    if (!staff()) return `<div class="callout">${icon('info')}<p><strong>Appels téléphoniques bientôt ouverts</strong>Les appels avec votre avocat passeront par la téléphonie MIMT dès son ouverture. En attendant, écrivez-lui dans Échanges.</p></div>`;
     const missing = overview?.missing?.length ? ` Variables à renseigner dans Coolify : ${overview.missing.join(', ')}.` : '';
     return `<div class="callout">${icon('info')}<p><strong>Téléphonie MIMT à raccorder</strong>La clé MIMT Connect et le secret de webhook ne sont pas encore configurés sur le serveur. Aucun appel n’est lancé ni simulé.${esc(missing)}</p></div>`;
   }
@@ -691,7 +694,7 @@
     if (bridge.isDemo()) { node.innerHTML = demo('Courriels d’avis'); return; }
     const o = await api('/api/notifications');
     const head = `<div class="panel-heading"><div><h2>Courriels d’avis</h2><p>Un courriel bref quand quelque chose vous attend dans le portail. Jamais de nom, de titre de dossier ni de contenu.</p></div></div>`;
-    if (!o.configured) { node.innerHTML = `${head}<div class="panel-body"><div class="callout">${icon('info')}<p><strong>Courriels d’avis à activer</strong>Variables à renseigner dans Coolify : ${esc(o.missing.join(', '))}.</p></div></div>`; return; }
+    if (!o.configured) { node.innerHTML = `${head}<div class="panel-body"><div class="callout">${icon('info')}<p><strong>Courriels d’avis à activer</strong>${staff() ? `Variables à renseigner dans Coolify : ${esc(o.missing.join(', '))}.` : 'Les avis par courriel seront offerts bientôt. Vous retrouvez tout dans votre tableau de bord en attendant.'}</p></div></div>`; return; }
     const c = o.contact;
     const register = `<form data-live-form="notice-email" class="live-form"><div class="field"><label for="nt-email">Adresse courriel pour les avis</label><input id="nt-email" name="email" type="email" maxlength="254" autocomplete="email" required></div>
       <label class="check"><input type="checkbox" name="consent" required> J’accepte de recevoir à cette adresse des avis de BesoinAvocat sur mes dossiers. Je peux les suspendre ou retirer l’adresse en tout temps.</label>
@@ -757,7 +760,7 @@
     if (bridge.isDemo()) { node.innerHTML = demo('Abonnement agenda'); return; }
     const o = await api('/api/calendar-feed');
     const head = `<div class="panel-heading"><div><h2>Abonnement agenda</h2><p>Vos échéances et rendez-vous dans Outlook, Google Agenda ou Apple Calendrier, mis à jour automatiquement.</p></div></div>`;
-    if (!o.enabled) { node.innerHTML = `${head}<div class="panel-body"><div class="callout">${icon('info')}<p><strong>Abonnement agenda à activer</strong>Variables à renseigner dans Coolify : ${esc(o.missing.join(', '))}. En attendant, chaque dossier offre l’export .ics de ses échéances.</p></div></div>`; return; }
+    if (!o.enabled) { node.innerHTML = `${head}<div class="panel-body"><div class="callout">${icon('info')}<p><strong>Abonnement agenda à activer</strong>${staff() ? `Variables à renseigner dans Coolify : ${esc(o.missing.join(', '))}.` : 'L’abonnement agenda sera offert bientôt.'} En attendant, chaque dossier offre l’export .ics de ses échéances.</p></div></div>`; return; }
     const select = `<label class="field-inline">Détail <select id="feed-detail">${o.details.map(d => `<option value="${esc(d)}"${(o.feed?.detail || 'discreet') === d ? ' selected' : ''}>${esc(FEED_DETAIL[d] || d)}</option>`).join('')}</select></label>`;
     const fresh = feedLink ? `<div class="callout success">${icon('check')}<p><strong>Votre lien privé</strong>Copiez-le maintenant : il ne sera plus affiché. Collez-le dans votre agenda (« Ajouter un agenda par URL » ou « S’abonner »).</p></div>
       <p><input class="mono" id="feed-url" type="text" readonly value="${esc(feedLink.url)}" aria-label="Lien privé de l’agenda"></p>

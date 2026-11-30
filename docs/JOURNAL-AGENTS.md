@@ -551,3 +551,13 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 
 ## 2026-11-30 18:09 UTC — Dashboard — FIN ET PR lot 44
 - Lot 44 vérifié (appel en navigateur réel), balayage QA complet sans constat, 486/486 tests. PR ouverte. Marqueur conteneur : « data-ref="call: » dans /live.js.
+
+### 2026-11-30 18:23 UTC — FUSION lot 44 (fil Dashboard)
+- PR #168 fusionnée (squash) dans main : 9a0b38f. Cinq contrôles verts (validate, chromium, platform, storefront, qa-sweep).
+- Déploiement demandé au fil « Terminer ce qui reste » avec le marqueur `data-ref="call:` dans /live.js ; ce déploiement porte aussi le lot 43 (workflow CI qa-sweep, sans conteneur).
+- À faire côté GitHub (propriétaire) : ajouter `qa-sweep` aux contrôles requis de la branche main.
+
+### 2026-11-30 18:45 UTC — DÉBUT lot 45 (fil Dashboard) : premier pas d’un nouveau client
+- Constat (balayage téléphone, client sans dossier et client avec dossier vide) : le client sans dossier voit le tableau de bord avocat (file de travail, 9 intégrations « accès développeur à configurer ») ; la section Appels montre au client des noms de variables Coolify ; Pièces vide dit « aucune pièce ne correspond à ces filtres ».
+- Fichiers : platform/public/app.js, platform/public/live.js, platform/public/styles.css, platform/test/cockpit.test.mjs, platform/test/live.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
+- 18:58 UTC FIN ET PR lot 45 : tests 488/488, qa-sweep sans constat. PR ouverte (voir ci-dessous).

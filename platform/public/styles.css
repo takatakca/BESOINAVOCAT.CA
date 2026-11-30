@@ -1868,3 +1868,11 @@ body.signed-out .app-shell { min-height: 100vh; }
 tr.is-revealed { outline-offset: -2px; }
 @keyframes reveal-fade { 0%, 55% { outline-color: var(--wine); } 100% { outline-color: transparent; } }
 @media (prefers-reduced-motion: reduce) { .is-revealed { animation: none; } }
+
+/* Lot 45 : premier pas d'une personne cliente sans dossier */
+.first-steps-panel { max-width: 720px; }
+.first-steps-list { list-style: none; margin: 0 0 20px; padding: 0; display: grid; gap: 14px; }
+.first-step { display: grid; grid-template-columns: 36px 1fr; gap: 14px; align-items: start; }
+.first-step-n { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--wine); color: var(--wine); font-weight: 600; }
+.first-step strong { display: block; margin-bottom: 2px; }
+.first-step p { margin: 0; color: var(--muted); }

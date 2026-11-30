@@ -484,3 +484,14 @@ test('lot 20: the chronology PDF lists the case timeline, newest first, with its
   assert.match(text, /Dossier Dossier ouvert/u);
   assert.equal((await f.request(`/api/cases/${caseId}/generate`, { method: 'POST', body: { kind: 'timeline' } })).status, 403, 'clients do not generate');
 });
+
+test('lot 24: the client home counts the dates the lawyer shared (this week, this dossier) as a next step, after a requested piece', async () => {
+  const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
+  const home = live.slice(live.indexOf('async function paintClientHome'), live.indexOf('// ---------- Échéances du dossier'));
+  assert.match(home, /const week = await loadWeek\(\)\.catch\(\(\) => null\);/u, 'reads the 7-day list the server already filters for the client');
+  assert.match(home, /filter\(d => d\.caseId === bridge\.caseId\(\)\)/u, 'only this dossier');
+  assert.match(home, /: soon \? \{ tone: soon\.overdue \? 'late' : 'wait'/u, 'after an open request, before the next meeting');
+  assert.match(home, /Dates communiquées par votre avocat · 7 prochains jours/u);
+  const css = await readFile(new URL('../public/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.client-next\[data-tone="late"\] \{ border-left-color: var\(--wine\); \}/u);
+});

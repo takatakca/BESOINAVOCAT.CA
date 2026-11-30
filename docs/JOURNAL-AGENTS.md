@@ -461,3 +461,7 @@ Fichier ajouté : `docs/INDEX-CLASSEMENT-PC-2026-11-26.md` (structure et totaux 
 
 ### 2026-11-30 13:40 UTC — Dashboard — FUSION lot 33
 - PR 156 fusionnée (squash) dans main : f731a6d. Lot 33 : console Équipe par noms. Mise en ligne par le fil « Terminer ce qui reste ».
+
+### 2026-11-30 13:47 UTC — Dashboard — DÉBUT + FIN ET PR lot 34
+- Fichiers : lib/case-timeline.mjs, test/api.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
+- Lot 34 : la chronologie nomme les personnes dans les titres d'appel et les présences vidéo (comptes; identifiant conservé sans compte). 476/476 tests. Capture lot34/avocat-chronologie-zoom.png.

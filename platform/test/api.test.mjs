@@ -526,6 +526,16 @@ test('lot 19: the case timeline gathers what the modules already record, newest 
   assert.equal(owner.json.role, 'owner');
   assert.deepEqual(owner.json.events.filter(e => e.type === 'echeance').map(e => e.title), ['Audience : Audience', 'Autre : Note interne'], 'the owner is a manager and sees both');
 
+  // Lot 34 : les appels de la chronologie nomment les personnes du dossier à partir de leurs comptes.
+  const stamp = new Date().toISOString();
+  f.app.store.db.prepare("INSERT INTO lawyer_accounts (subject, tenantId, email, name, barNumber, firm, active, createdAt, updatedAt, source) VALUES (?,?,?,?,?,?,1,?,?,'signup')").run('lawyer', 'tenant-a', 'avocat@exemple.test', 'Me Paul Essai', '000000', 'Cabinet Essai', stamp, stamp);
+  f.app.store.db.prepare("INSERT INTO telephony_calls (id,tenantId,caseId,kind,callerSubject,calleeSubject,via,status,createdAt,durationSeconds) VALUES (?,?,?,'case_call',?,?,'app','completed',?,?)").run('call-34', 'tenant-a', created.id, 'lawyer', 'alice', '2027-03-01T10:00:00.000Z', 125);
+  const named = await f.request(`${base}/timeline`, { token: 'lawyer' });
+  const call = named.json.events.find(e => e.type === 'appel');
+  assert.equal(call.title, 'Appel MIMT : Me Paul Essai → alice', 'account name for the lawyer, identifier kept when no account');
+  assert.equal(call.by, 'lawyer');
+  assert.equal(named.json.people.lawyer.name, 'Me Paul Essai');
+
   assert.equal((await f.request(`${base}/timeline`, { token: 'stranger' })).status, 404);
   assert.equal((await f.request(`${base}/timeline`, { token: 'otherTenant' })).status, 404);
   assert.equal((await f.request(`${base}/timeline`, { method: 'POST', body: {} })).status, 405);

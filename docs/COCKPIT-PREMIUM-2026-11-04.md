@@ -162,6 +162,13 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 34 — la chronologie nomme les personnes dans ses titres (30 novembre 2026)
+
+- `lib/case-timeline.mjs` : les titres d'appel (« Appel MIMT : Me X → Jeanne Y ») et la liste des présences d'une salle vidéo utilisent les noms de `detail.people` (lot 25); sans compte, l'identifiant reste. `by` garde l'identifiant (le cockpit le nomme via `personName`). La réponse ajoute `people`.
+- Côté PDF, la « Chronologie du dossier » (lot 20) reprend ces titres, donc elle est nommée elle aussi.
+- Test : `api.test.mjs` lot 19 étendu (appel inséré, compte avocat → titre nommé; `people` présent).
+- Capture : `/mnt/project-files/dashboard/lot34/avocat-chronologie-zoom.png`.
+
 ## Lot 33 — les avocats du groupe Équipe par leur nom (30 novembre 2026)
 
 - Console Équipe (`/api/telephony/team`) : chaque membre du groupe porte maintenant `name` (lu dans `lawyer_accounts` ou `client_accounts`, jamais inventé; `null` sans compte), et la réponse ajoute `names` (identifiant → nom) pour les membres et les avocats qui ont répondu ou rappelé. Nouvelle fonction `store.names(tenantId, subjects)`, même source que `people()` du lot 25.

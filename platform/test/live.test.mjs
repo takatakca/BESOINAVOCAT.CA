@@ -485,6 +485,29 @@ test('lot 20: the chronology PDF lists the case timeline, newest first, with its
   assert.equal((await f.request(`/api/cases/${caseId}/generate`, { method: 'POST', body: { kind: 'timeline' } })).status, 403, 'clients do not generate');
 });
 
+test('lot 27: generated PDFs name the people (account name when it exists, else the identifier) in the chronology, the time statement and the summary', async t => {
+  const f = await fixture(t);
+  const caseId = await f.caseWithLawyer();
+  const now = new Date().toISOString();
+  f.app.store.db.prepare('INSERT INTO client_accounts (subject, tenantId, email, name, active, createdAt, updatedAt) VALUES (?,?,?,?,1,?,?)').run('client-1', 'tenant-a', 'client@exemple.test', 'Jeanne Fictive', now, now);
+  await f.request(`/api/cases/${caseId}/messages`, { method: 'POST', body: { body: 'Question de la cliente.' } });
+  assert.equal((await f.request(`/api/cases/${caseId}/time`, { method: 'POST', body: { description: 'Lecture', minutes: 20 } })).status, 201);
+  const textOf = async kind => {
+    const made = await f.request(`/api/cases/${caseId}/generate`, { token: 'lawyer', method: 'POST', body: { kind } });
+    assert.equal(made.status, 201, made.text);
+    return f.app.store.db.prepare('SELECT extractedText FROM documents WHERE id=?').get(made.json.document.id).extractedText;
+  };
+  const chrono = await textOf('timeline');
+  assert.match(chrono, /Échange Question de la cliente\. {2}Jeanne Fictive/u, 'the client is named');
+  assert.ok(!chrono.includes('client-1'), 'no bare identifier for a named person');
+  assert.match(chrono, /Dossier Dossier ouvert SYN-1 Jeanne Fictive/u);
+  const time = await textOf('time_statement');
+  assert.match(time, /Jeanne Fictive 20 min Lecture/u);
+  const pdf = (await f.request((await f.request(`/api/cases/${caseId}/generate`, { token: 'lawyer', method: 'POST', body: { kind: 'case_summary' } })).json.document.downloadUrl, { token: 'lawyer' })).text;
+  assert.match(pdf, /Jeanne Fictive/u, 'the summary names the person');
+  assert.match(pdf, /lawyer-1/u, 'no account for the lawyer: identifier kept');
+});
+
 test('lot 24: the client home counts the dates the lawyer shared (this week, this dossier) as a next step, after a requested piece', async () => {
   const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
   const home = live.slice(live.indexOf('async function paintClientHome'), live.indexOf('// ---------- Échéances du dossier'));

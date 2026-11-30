@@ -162,6 +162,11 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 27 — les personnes nommées dans les PDF générés (30 novembre 2026)
+
+`document-generator.mjs` : `who(subject)` (nom du compte via `details().people`, sinon l'identifiant) dans « Généré par », la table « Personnes » du résumé (colonne « Personne »), appels et présences vidéo, journal scellé, chronologie (colonne « Par » élargie), relevé de temps (« Oui, par … »), gabarit (`{{auteur}}`). Le texte indexé pour la recherche suit. Sans compte, rien ne change (identifiant conservé).
+- Test : live « lot 27 ». 470/470.
+
 ## Lot 26 — les personnes du dossier sous son titre (30 novembre 2026)
 
 Dans l'espace de travail, sous la référence du dossier, une rangée de puces « Personnes du dossier » : initiales (`avatarOf`), nom du compte (ou libellé de rôle) et rôle (avocat, personne cliente, responsable). Vous en premier, puis l'avocat, puis la personne cliente. Rien en aperçu ni sans données `people` (lot 25).

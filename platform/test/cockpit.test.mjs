@@ -795,11 +795,11 @@ test('lot 10: a client-only account does not see Clients, Usages and Suivi du te
   assert.deepEqual(signedOut.lists['[data-view]'].filter(b => b.hidden), [], 'nothing hidden before sign-in');
 });
 
-test('lot 11: the preview Réglages shows one account-settings card instead of five empty service panels', () => {
+test('lot 18 (replaces lot 11): the preview Réglages shows the account-settings service panels, filled by the live module with fictional previews', () => {
   const demo = harness(true); Object.assign(demo.ui.state, { mode: 'demo', demo: true, view: 'settings' }); demo.ui.render();
   const html = demo.main();
-  assert.doesNotMatch(html, /data-live="(notices|phone|calendar-feed|billing|membership)"/u);
-  assert.match(html, /Réglages du compte/u);
+  for (const live of ['push', 'notices', 'phone', 'calendar-feed', 'billing', 'membership']) assert.match(html, new RegExp(`data-live="${live}"`, 'u'));
+  assert.doesNotMatch(html, /Réglages du compte/u);
   const h = harness(); signedIn(h); h.ui.state.view = 'settings'; h.ui.render();
   for (const live of ['notices', 'phone', 'calendar-feed', 'billing', 'membership']) assert.match(h.main(), new RegExp(`data-live="${live}"`, 'u'));
 });

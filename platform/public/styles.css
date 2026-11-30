@@ -1775,3 +1775,13 @@ body.signed-out .app-shell { min-height: 100vh; }
   .client-card .queue-item { grid-template-columns: 26px minmax(0, 1fr); }
   .client-card .queue-item .tile-actions { grid-column: 2; }
 }
+
+/* Lot 18 — aperçu enrichi des sections connectées (mode ?demo=1) */
+.demo-preview .demo-lead { margin: 0 0 6px; font-size: 14px; line-height: 1.55; color: var(--ink-2); }
+.demo-preview .live-steps li { align-items: flex-start; }
+.demo-preview .live-steps li span.mono { flex: none; margin-top: 1px; }
+.demo-preview .demo-step { font-weight: 400; color: var(--ink-2); line-height: 1.45; }
+.demo-sample { display: grid; gap: 10px; justify-items: start; margin-top: 16px; padding: 14px; border: 1px dashed var(--line-strong); border-radius: var(--r); background: var(--sunken); }
+.demo-sample .table-wrap { width: 100%; }
+.demo-sample p { margin: 0; color: var(--ink-2); }
+.demo-preview .callout { margin-bottom: 0; }

@@ -31,8 +31,48 @@
     const missing = overview?.missing?.length ? ` Variables à renseigner dans Coolify : ${overview.missing.join(', ')}.` : '';
     return `<div class="callout">${icon('info')}<p><strong>Téléphonie MIMT à raccorder</strong>La clé MIMT Connect et le secret de webhook ne sont pas encore configurés sur le serveur. Aucun appel n’est lancé ni simulé.${esc(missing)}</p></div>`;
   }
+  // Lot 18 : l'aperçu (?demo=1) montre ce que fait chaque section une fois connecté, avec des exemples clairement fictifs. Aucun service n'est appelé.
+  const sampleRow = cells => `<tr>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
+  const PREVIEWS = {
+    'Téléphone et MIMT': { lead: 'Vos appels passent par la téléphonie MIMT (mimt.ca). L’avocat de votre dossier vous appelle depuis le portail sans jamais voir votre numéro, et vous pouvez le retirer en tout temps.',
+      steps: ['Vous enregistrez un numéro canadien ou américain et donnez votre consentement', 'L’avocat lance l’appel depuis le dossier; MIMT fait sonner les deux lignes', 'Heure, durée et état de l’appel sont notés au dossier et au journal'] },
+    'Appels du dossier': { lead: 'Chaque appel entre l’avocat et la personne cliente part du dossier. L’avocat répond d’abord, puis MIMT compose l’autre personne avec sa ligne. Les heures et durées viennent des notifications signées de MIMT.',
+      steps: ['L’avocat choisit « Mon app MIMT » ou « Mon cellulaire » puis Appeler', 'La personne cliente reçoit l’appel au numéro qu’elle a enregistré', 'L’historique s’ajoute au dossier : écoute de l’enregistrement, temps facturable, procès-verbal PDF'],
+      sample: () => `<div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>De → à</th><th>État</th><th>Durée</th></tr></thead><tbody>${sampleRow(['Exemple', 'Avocat → Personne cliente', pill('ok', 'Terminé'), '<span class="mono">12 min 04 s</span>'])}${sampleRow(['Exemple', 'Personne cliente → Avocat', pill('warn', 'Sans réponse'), '<span class="mono">—</span>'])}</tbody></table></div>` },
+    'Salle vidéo': { lead: 'Une rencontre vidéo directement entre les navigateurs, jusqu’à 4 personnes du dossier, avec un clavardage qui reste dans les échanges du dossier. Rien n’est enregistré; arrivées et départs sont horodatés au journal.',
+      steps: ['Un membre ouvre la salle depuis le dossier', 'Les autres membres la rejoignent d’un clic, sur ordinateur ou téléphone', 'Pendant l’appel : micro, caméra, clavardage; à la fin, la présence de chacun est consignée'],
+      sample: () => `<p>${pill('live', 'Salle ouverte')} ${esc('Exemple : 2 présents · Avocat, Personne cliente')}</p>` },
+    'Journal horodaté': { lead: 'Chaque action du dossier (pièce versée, message, appel, rendez-vous) est inscrite dans un journal chaîné par SHA-256 : on ne peut ni retirer ni modifier une ligne sans que la vérification le signale.',
+      steps: ['Les événements s’ajoutent dans l’ordre, chacun lié au précédent par son empreinte', 'L’avocat peut vérifier la chaîne et la sceller à tout moment', 'Le sceau devient une preuve de l’état du dossier à une date donnée'],
+      sample: () => `<div class="table-wrap"><table class="data-table"><thead><tr><th>#</th><th>Horodatage (UTC)</th><th>Personne</th><th>Action</th><th>Chaîne</th></tr></thead><tbody>${sampleRow(['<span class="mono">1</span>', '<span class="mono">exemple</span>', 'Personne cliente', 'Pièce versée', '<span class="mono">a1b2…</span>'])}${sampleRow(['<span class="mono">2</span>', '<span class="mono">exemple</span>', 'Avocat', 'Message envoyé', '<span class="mono">c3d4…</span>'])}${sampleRow(['<span class="mono">3</span>', '<span class="mono">exemple</span>', 'Avocat', 'Journal scellé', '<span class="mono">e5f6…</span>'])}</tbody></table></div>` },
+    'Échéances du dossier': { lead: 'Les dates importantes du dossier, saisies par l’avocat : audience, délai de dépôt, rendez-vous, rappel. La personne cliente voit celles que l’avocat lui communique; tout le monde les retrouve dans l’agenda et le rappel des 7 prochains jours.',
+      steps: ['L’avocat ajoute une date avec son type et une note', 'Chaque personne du dossier la voit dans sa semaine et peut l’exporter (.ics)', 'Les échéances passées ou réglées sont marquées comme telles'],
+      sample: () => `<p>${pill('wait', 'Dans 6 jours')} ${esc('Exemple : Dépôt des pièces · Délai')}</p>` },
+    'Actes et documents': { lead: 'L’avocat établit des PDF à partir des données du dossier (liste des pièces, chronologie, procès-verbal d’appel, document selon son propre gabarit). Ils sont versés aux pièces avec l’état « À vérifier ». Aucun texte juridique n’est inventé.',
+      steps: ['L’avocat choisit un type de document ou colle son gabarit', 'Le portail remplit les champs du dossier (titre, référence, date, pièces)', 'Le PDF apparaît dans les pièces, à vérifier puis à partager'] },
+    'Console Équipe': { lead: 'Le numéro public de BesoinAvocat fait sonner en même temps les avocats disponibles du groupe Équipe; le premier qui appuie sur 1 prend l’appel. Les appels manqués peuvent être rappelés d’un clic.',
+      steps: ['L’administration ajoute l’avocat au groupe MIMT « Équipe »', 'Chaque avocat règle sa disponibilité (ici ou dans l’app MIMT)', 'Appels entrants, rappels et enregistrements apparaissent dans la console'] },
+    'Abonnement à la plateforme': { lead: 'Les avocats paient leur accès à la plateforme chez Stripe, après l’essai gratuit; BesoinAvocat ne voit jamais la carte. Aucun paiement de client, aucune avance d’honoraires et aucune commission ne passent par BesoinAvocat.',
+      steps: ['Inscription et essai gratuit, sans limite de fonctions', 'Choix d’un forfait sur la <a href="/forfaits" target="_blank" rel="noopener">page Forfaits</a>', 'Gestion de l’abonnement (carte, factures, résiliation) chez Stripe'] },
+    'Mon forfait': { lead: 'Le forfait de la personne cliente : espace de stockage, modules et options, payés chez Stripe. Les prix sont présentés sur la <a href="/forfaits" target="_blank" rel="noopener">page Forfaits</a>; BesoinAvocat ne voit jamais la carte.',
+      steps: ['Un forfait de départ gratuit avec son espace de stockage', 'Changement de forfait ou ajout d’espace en quelques clics', 'Factures et carte gérées chez Stripe'] },
+    'Signature électronique': { lead: 'L’avocat envoie un document du dossier à signer par DocuSign; chaque personne signe depuis son courriel ou son téléphone, et la version signée revient dans les pièces avec son certificat.',
+      steps: ['L’avocat choisit la pièce et les signataires', 'Chacun reçoit le courriel de DocuSign et signe', 'La version signée et le certificat sont versés aux pièces'],
+      sample: () => `<p>${pill('wait', 'Envoyé')} ${esc('Exemple : 1 signature sur 2 reçue')}</p>` },
+    'Courriels d’avis': { lead: 'Un courriel bref quand quelque chose vous attend dans le portail : un message, une pièce demandée, un rendez-vous. Jamais de nom, de titre de dossier ni de contenu dans le courriel.',
+      steps: ['Vous confirmez votre adresse avec un code à six chiffres', 'Les avis partent au moment utile, jamais en rafale', 'Suspension ou retrait de l’adresse en un clic'] },
+    'Avis sur cet appareil': { lead: 'Une alerte sur votre téléphone ou votre ordinateur quand un avocat accepte votre dossier, vous écrit ou vous demande une pièce. Gratuit, sans nom ni contenu dans l’alerte.',
+      steps: ['Vous activez les avis sur l’appareil de votre choix', 'Le navigateur demande une seule fois la permission', 'Chaque appareil peut être retiré séparément'] },
+    'Abonnement agenda': { lead: 'Vos échéances et rendez-vous dans Outlook, Google Agenda ou Apple Calendrier, mis à jour automatiquement par un lien privé. Deux niveaux de détail : discret (type et référence) ou complet.',
+      steps: ['Vous copiez le lien privé d’abonnement', 'Vous l’ajoutez à votre agenda comme calendrier par URL', 'Les nouvelles dates apparaissent sans rien refaire'] },
+  };
   function demo(section) {
-    return `<div class="panel-heading"><div><h2>${esc(section)}</h2><p>Aperçu</p></div></div><div class="panel-body">${empty('L’aperçu n’appelle aucun service. Connectez-vous pour utiliser cette section.')}</div>`;
+    const p = PREVIEWS[section];
+    const steps = p?.steps ? `<h3 class="live-sub">Comment ça marche</h3><ol class="live-steps">${p.steps.map((label, i) => `<li><span class="mono">${i + 1}</span><b class="demo-step">${label}</b></li>`).join('')}</ol>` : '';
+    const sample = p?.sample ? `<div class="demo-sample"><span class="badge outline">Exemple fictif</span>${p.sample()}</div>` : '';
+    return `<div class="panel-heading"><div><h2>${esc(section)}</h2><p>Aperçu · données fictives</p></div><span class="badge neutral">Aperçu</span></div>
+      <div class="panel-body demo-preview">${p ? `<p class="demo-lead">${p.lead}</p>` : ''}${steps}${sample}
+      <div class="callout">${icon('info')}<p><strong>Aperçu en lecture seule</strong>Aucun service n’est appelé. Connectez-vous pour utiliser cette section.</p></div></div>`;
   }
   async function overview(force = false) {
     if (!cache.overview || force) cache.overview = await api('/api/telephony');
@@ -376,7 +416,7 @@
       <div class="field"><label for="rq-note">Précisions pour le client (facultatif)</label><textarea id="rq-note" name="note" rows="3" maxlength="2000"></textarea></div>
       <p class="form-error" role="alert" hidden></p><div class="form-actions"><button class="button small" type="submit">Envoyer la demande</button></div></form></details>` : '';
     const items = list.requests.filter(r => r.status !== 'cancelled' || list.canRequest);
-    node.innerHTML = `${head}<div class="panel-body">${form}${items.length ? `<div class="live-stack">${items.map(r => requestCard(r, list)).join('')}</div>` : empty(list.demo ? 'L’aperçu n’appelle aucun service.' : 'Aucune pièce demandée dans ce dossier.')}</div>`;
+    node.innerHTML = `${head}<div class="panel-body">${form}${items.length ? `<div class="live-stack">${items.map(r => requestCard(r, list)).join('')}</div>` : empty(list.demo ? 'Aperçu : les pièces demandées par l’avocat apparaîtront ici une fois connecté.' : 'Aucune pièce demandée dans ce dossier.')}</div>`;
   }
   async function paintClientHome(node) {
     const list = await loadRequests().catch(() => ({ requests: [], open: 0 }));
@@ -441,7 +481,7 @@
     node.innerHTML = `${head}<div class="panel-body">${form}${shown.length ? `<div class="live-stack">${shown.map(d => deadlineCard(d, list)).join('')}</div>` : empty(list.canEdit ? 'Aucune échéance dans ce dossier.' : 'Votre avocat n’a communiqué aucune date pour l’instant.')}</div>`;
   }
   async function paintWeek(node) {
-    if (bridge.isDemo()) { node.innerHTML = '<p class="drawer-empty">L’aperçu n’appelle aucun service.</p>'; return; }
+    if (bridge.isDemo()) { node.innerHTML = '<p class="drawer-empty">Aperçu : les échéances ouvertes de vos dossiers (7 jours) apparaîtront ici une fois connecté.</p>'; return; }
     const week = await loadWeek(true);
     syncWeekChip();
     node.innerHTML = week.deadlines.length ? `<ul class="drawer-list">${week.deadlines.map(d => `<li><span class="queue-icon">${icon('calendar')}</span><span class="queue-text"><strong>${esc(d.title)}</strong><small>${esc(d.dueDate)}${d.dueTime ? ` ${esc(d.dueTime)}` : ''} · ${esc(d.kindLabel)} · ${esc(d.caseReference || d.caseTitle)} · ${esc(daysText(d))}</small></span></li>`).join('')}</ul><p class="drawer-note">Échéances ouvertes dans vos dossiers, jusqu’à 7 jours, y compris celles dépassées. Dates saisies par les avocats.</p>`

@@ -531,3 +531,6 @@ PR 165 fusionnée (squash) dans main : 9177867. « Ouvrir » depuis la chronolog
 
 ## 2026-11-30 17:46 UTC — Dashboard — FIN ET PR lot 42
 - Lot 42 vérifié en navigateur réel (avocat et cliente), balayage QA complet sans constat, 484/484 tests. PR ouverte. Marqueur conteneur : « data-ref-kind="deadline" » dans /live.js.
+
+## 2026-11-30 17:50 UTC — Dashboard — FUSION lot 42
+PR 166 fusionnée (squash) dans main : 552f822. File de travail et prochaine étape du client mènent à la ligne exacte. Marqueur conteneur : « data-ref-kind="deadline" » dans /live.js. Rapport au propriétaire (lots 41–42). Suite : lot 43.

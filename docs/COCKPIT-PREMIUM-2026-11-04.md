@@ -162,6 +162,18 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 15 — finition de la page d'accueil (30 novembre 2026)
+
+Passe critique après les lots 13 et 14, ordinateur (1440 px) et téléphone (390 px), sans question au propriétaire.
+
+- **Trois étapes** : les trois étapes deviennent des cartes illustrées, comme les fonctions : un vrai écran par étape (`inscription.png`, nouvelle capture de la carte « Créer mon compte »; `pieces.png`; `avocat.png`) avec un badge numéroté bleu marine en haut à droite, puis le titre et une phrase.
+- **Groupe avocat** : les six cartes « Pour l'avocat et le cabinet » passent sur trois colonnes (classe `three`, posée quand le groupe compte un multiple de trois cartes sans être un multiple de quatre), au lieu de quatre cartes puis deux orphelines.
+- **Questions fréquentes** : chaque question est une carte à fond clair avec une pastille « ? », comme le reste du milieu de page.
+- **Titres de section** : largeur portée à 760 px pour que « Les outils que les cabinets utilisent déjà. » tienne sur une ligne; les paragraphes restent à 62 caractères.
+- Vérifié à 04:17 UTC sur portail.besoinavocat.ca : lot 13 en ligne, lot 14 pas encore (Redeploy Coolify à cliquer par le propriétaire).
+- Hors de ce lot : les étiquettes Google Agenda, Zoom, Clio et Outlook (tableaux `integrations` de `FRONT_TEXT`) appartiennent au fil « Terminer ce qui reste de BesoinAvocat », qui a trouvé leurs clés dans Coolify et corrige lui-même.
+- Tests : `platform/test/cockpit.test.mjs` vérifie les trois cartes d'étapes avec leur image, l'image `inscription.png` livrée et le groupe avocat sur trois colonnes. Captures : `/mnt/project-files/dashboard/lot15/`.
+
 ## Lot 14 — milieu de page plus visuel (30 novembre 2026)
 
 Retour du propriétaire sur le lot 13 (« trop de texte, pas assez de visuel » dans les cartes du milieu). Complète D-050 :

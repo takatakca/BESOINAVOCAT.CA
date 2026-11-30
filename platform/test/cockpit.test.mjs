@@ -833,7 +833,7 @@ test('lot 13: the signed-out front page shows the logo, the promise, the sign-in
   assert.match(html, /data-action="guide-open">Ouvrir le guide /u);
   assert.match(html, /<section class="front-features" id="fonctionnalites"/u);
   assert.match(html, /<h3 class="front-group-title">Pour la personne qui prépare son dossier<\/h3><ul class="front-grid">(<li class="front-card">.*?<\/li>){8}<\/ul>/su, 'eight client features');
-  assert.match(html, /<h3 class="front-group-title">Pour l’avocat et le cabinet<\/h3><ul class="front-grid">(<li class="front-card">.*?<\/li>){6}<\/ul>/su, 'six lawyer features');
+  assert.match(html, /<h3 class="front-group-title">Pour l’avocat et le cabinet<\/h3><ul class="front-grid three">(<li class="front-card">.*?<\/li>){6}<\/ul>/su, 'six lawyer features');
   for (const feature of ['Dossier par domaine de droit', 'Pièces avec leur provenance', 'Outils de travail intégrés', 'Recherche qui cite ses sources', 'Salle vidéo du dossier', 'Paquet pour le tribunal', 'Dossiers prêts à accepter', 'Journal scellé et actes PDF', 'Groupe Équipe et appels']) assert.match(html, new RegExp(`<strong>${feature}</strong>`, 'u'));
   assert.match(html, /<strong>Groupe Équipe et appels<\/strong><span class="front-state key">En activation<\/span>/u, 'telephony is shown as activating, not live');
   assert.match(html, /<section class="front-integrations" id="integrations-accueil"/u);
@@ -849,7 +849,9 @@ test('lot 13: the signed-out front page shows the logo, the promise, the sign-in
   for (const shot of ['dossiers', 'pieces', 'outils', 'recherche', 'echanges', 'avocat', 'temps', 'annuaire', 'equipe']) assert.ok(existsSync(new URL(`../public/screenshots/front/${shot}.png`, import.meta.url)), `${shot}.png is shipped`);
   assert.match(html, /<section class="front-apps" id="applications"/u);
   assert.match(html, /<strong>Google Play<\/strong><span class="front-state key">/u, 'store apps are shown as under review, never as published');
-  assert.match(html, /<section class="front-steps" id="fonctionnement" aria-label="Comment ça marche">.*<ol>(<li><span class="front-step-number">0[123]<\/span><h3>[^<]+<\/h3><p>[^<]+<\/p><\/li>){3}<\/ol><\/section>/su);
+  assert.match(html, /<section class="front-steps" id="fonctionnement" aria-label="Comment ça marche">.*<ol class="front-step-grid">(<li class="front-step"><div class="front-step-shot"><img class="front-card-shot" src="\/screenshots\/front\/(inscription|pieces|avocat)\.png"[^>]*><span class="front-step-number">0[123]<\/span><\/div><div class="front-card-body"><h3>[^<]+<\/h3><p>[^<]+<\/p><\/div><\/li>){3}<\/ol><\/section>/su, 'lot 15: the three steps are illustrated cards with a real screen each');
+  assert.ok(existsSync(new URL('../public/screenshots/front/inscription.png', import.meta.url)), 'lot 15: the signup screen used by step 1 is shipped');
+  assert.match(html, /<h3 class="front-group-title">Pour l’avocat et le cabinet<\/h3><ul class="front-grid three">/u, 'lot 15: the six lawyer cards sit on three columns');
   assert.match(html, /<section class="front-plans" id="forfaits-accueil"/u);
   assert.match(html, /<section class="front-firms" id="avocats">.*<a class="button light" href="\.\/avocat">Espace avocat · 14 jours gratuits /su, 'the firms band links to the lawyer space the server announced');
   assert.match(html, /<section class="front-faq" id="faq"[^>]*><h2 id="front-faq-title">Questions fréquentes<\/h2><dl>(<div><dt>[^<]+<\/dt><dd>[^<]+<\/dd><\/div>){4}<\/dl><\/section>/u);

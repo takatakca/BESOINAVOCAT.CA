@@ -584,3 +584,8 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 ### 2026-11-30 20:10 UTC — DÉBUT, FIN ET PR lot 49 (fil Dashboard) : la personne cliente voit quel avocat a accepté son dossier
 - Fichiers : platform/public/app.js, platform/public/styles.css, platform/test/cockpit.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
 - Tests 494/494. Lot 48 fusionné (2b11f39), mise en ligne quand l'ordinateur du propriétaire revient.
+- 20:15 UTC FUSION lot 49 : PR #173 fusionnée (squash, 1217623). Mise en ligne avec le lot 48 au retour de l'ordinateur (marqueur « caseLawyerName »).
+
+### 2026-11-30 20:25 UTC — DÉBUT, FIN ET PR lot 50 (fil Dashboard) : la prochaine étape du client suit la préparation du dossier
+- Fichiers : platform/public/live.js, platform/public/app.js, platform/test/live.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
+- Tests 495/495.

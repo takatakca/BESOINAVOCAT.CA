@@ -162,6 +162,12 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 50 — la prochaine étape du client suit la préparation du dossier (2026-11-30)
+
+- Avant qu'un avocat accepte le dossier, « Votre prochaine étape » ne dit plus « Votre avocat vous écrira ici ». Elle nomme ce qui manque (domaine, résumé, première pièce) avec le bon bouton, puis propose « Mon dossier est prêt pour un avocat » quand tout y est, puis « En attente d'un avocat du domaine » une fois offert.
+- Les pièces demandées, les dates partagées et les rendez-vous passent toujours avant. Rien n'est promis (ni acceptation ni délai).
+- Code : `prepStep()` dans platform/public/live.js, pont `profile` dans app.js. Test : live.test.mjs (lot 50).
+
 ## Lot 49 — la personne cliente voit quel avocat a accepté son dossier (2026-11-30)
 
 - Le panneau d'état du dossier dit « Dossier accepté par Me X » quand l'avocat a un nom de compte ; sinon il garde « Dossier accepté par un avocat » (rien d'inventé).

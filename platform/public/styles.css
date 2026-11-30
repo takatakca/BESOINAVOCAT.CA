@@ -1913,3 +1913,14 @@ tr.is-revealed { outline-offset: -2px; }
 .support-queue { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--line, #e3ddd3); }
 .support-queue h3 { margin: 0 0 4px; }
 @media (max-width: 560px) { .support-head { flex-direction: column; align-items: flex-start; } .support-badges { justify-content: flex-start; } }
+
+/* Lot 53 : sécurité de mon compte. */
+.security-h { font-size: 0.95rem; margin: 14px 0 6px; }
+.security-h:first-child { margin-top: 0; }
+.security-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.security-list li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: var(--sunken); }
+.security-list li > span:last-child { display: grid; gap: 2px; }
+.security-list small { color: var(--muted); }
+.security-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 7px; flex-shrink: 0; background: #2f7a52; }
+.security-dot[data-tone="late"] { background: var(--wine); }
+.security-ok { display: flex; gap: 8px; align-items: center; color: #17603b; margin: 0 0 10px; }

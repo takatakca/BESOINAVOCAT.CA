@@ -21,6 +21,7 @@ import { createDocumentRequests } from './lib/document-requests.mjs';
 import { createDeadlines } from './lib/deadlines.mjs';
 import { createCallVerification } from './lib/call-verification.mjs';
 import { createSupport } from './lib/support.mjs';
+import { createSecurityActivity } from './lib/security-activity.mjs';
 import { calendarFeedConfiguration, createCalendarFeed } from './lib/calendar-feed.mjs';
 import { createSignatures } from './lib/signatures.mjs';
 import { NOTICE_KINDS, caseAudience, createNotifications, notificationConfiguration } from './lib/notifications.mjs';
@@ -279,6 +280,7 @@ export function createApp({
   const documentRequests = createDocumentRequests({ db: store.db, access: store.access, audit: store.audit, clock });
   const deadlines = createDeadlines({ db: store.db, access: store.access, audit: store.audit, clock });
   const callVerification = createCallVerification({ db: store.db, access: store.access, audit: store.audit, clock, origin: env.APP_ORIGIN });
+  const securityActivity = createSecurityActivity({ db: store.db, names: store.names, clock });
   // Service à la clientèle (lib/support.mjs, lot 52) : l'équipe = réviseurs des demandes + BESOINAVOCAT_SUPPORT_AGENTS.
   const supportAgents = new Set(reviewerDirectory(env.BESOINAVOCAT_SUPPORT_AGENTS).map(entry => entry.subject));
   const support = createSupport({ db: store.db, audit: store.audit, clock,
@@ -674,6 +676,8 @@ export function createApp({
       return json(res, 200, result);
     }
     // Open deadlines of every case of the user in the next days (lib/deadlines.mjs).
+    // Sécurité de mon compte (lot 53).
+    if (path === '/api/security/activity' && method === 'GET') return json(res, 200, securityActivity.read(user));
     // Service à la clientèle (lot 52).
     if (path === '/api/support' && method === 'GET') return json(res, 200, support.overview(user));
     if (path === '/api/support' && method === 'POST') return json(res, 201, support.create(user, await readJson(req, 8192)));

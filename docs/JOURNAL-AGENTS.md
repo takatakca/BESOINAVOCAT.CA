@@ -601,3 +601,8 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - Fichiers : platform/lib/support.mjs (nouveau), platform/server.mjs, platform/public/live.js, platform/public/app.js, platform/public/styles.css, platform/test/support.test.mjs (nouveau), platform/test/live.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
 - Variable nouvelle (facultative) : BESOINAVOCAT_SUPPORT_AGENTS (rapport deploy-readiness : ligne « support »).
 - Tests 506/506 (avec passenger), sauvegarde OK.
+- 21:20 UTC FUSION lot 52 : PR #176 fusionnée (e3608dd). Déploiement demandé (marqueur « paintSupport »).
+
+### 2026-11-30 21:25 UTC — DÉBUT, FIN ET PR lot 53 (fil Dashboard) : sécurité de mon compte et alertes d'usurpation
+- Fichiers : platform/lib/security-activity.mjs (nouveau), platform/server.mjs, platform/public/live.js, platform/public/app.js, platform/public/styles.css, platform/test/call-verification.test.mjs, platform/test/live.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
+- Tests 508/508.

@@ -672,3 +672,15 @@ test('lot 52: the support panel lists the person’s requests, a compose form an
   assert.match(app, /data-live="support" id="support" aria-label="Service à la clientèle"/u);
   assert.match(app, /item\('data-action="support-open"', 'message', 'Écrire au service à la clientèle'\)/u);
 });
+
+test('lot 53: the security panel shows alerts first, then my activity; the verify panel warns that a caller number can be spoofed and offers « Signaler un appel suspect »', async () => {
+  const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
+  const panel = live.slice(live.indexOf('async function paintSecurity'), live.indexOf('// ---------- Échéances du dossier'));
+  assert.match(panel, /await api\('\/api\/security\/activity'\)/u);
+  assert.ok(panel.indexOf('Alertes de vos dossiers') < panel.indexOf('Votre activité'));
+  assert.match(live, /fiez-vous au code, jamais au numéro/u);
+  assert.match(live, /action === 'support-report'\) \{ support\.compose = true; support\.preset = 'securite'; bridge\.navigate\('settings'\)/u);
+  assert.match(live, /security: paintSecurity/u);
+  const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(app, /data-live="security" aria-label="Sécurité de mon compte"/u);
+});

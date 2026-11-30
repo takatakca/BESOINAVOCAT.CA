@@ -162,6 +162,13 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 53 — sécurité de mon compte et alertes d'usurpation (2026-11-30)
+
+- Réglages → « Sécurité de mon compte » (`GET /api/security/activity`, lecture seule du journal d'audit, 30 jours) : alertes de vos dossiers d'abord (un code d'appel faux ou bloqué saisi par une AUTRE personne du dossier, signe d'une tentative d'usurpation), puis votre activité (codes vérifiés, appareils, courriels d'avis, téléphone, intégrations, accès refusés, demandes d'aide).
+- Le panneau « Vérifier qui vous appelle » avertit que le numéro affiché peut être falsifié et offre « Signaler un appel suspect », qui ouvre une demande d'aide « Sécurité » déjà remplie (tête de file).
+- Numéros masqués : déjà en place dans les appels MIMT (`maskPhone`, lib/telephony.mjs) ; les appels restent éteints tant que la clé MIMT n'est pas dans Coolify.
+- Code : lib/security-activity.mjs (nouveau), paintSecurity dans live.js. Tests : call-verification.test.mjs (lot 53), live.test.mjs (lot 53).
+
 ## Lot 52 — service à la clientèle dans le portail (2026-11-30)
 
 - Demande du propriétaire : un vrai système de soutien, comme les grandes plateformes.

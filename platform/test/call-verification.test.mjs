@@ -84,3 +84,34 @@ test('lot 51: every member of the dossier sees the same code; a heard code is ch
     assert.ok(actions.includes('call.verification.valid') && actions.includes('call.verification.invalid') && actions.includes('call.verification.blocked'), 'every check is in the case journal');
   } finally { app.close(); await rm(dir, { recursive: true, force: true }); }
 });
+
+test('lot 53: « Sécurité de mon compte » lists my own security events and alerts me when ANOTHER member of my dossier typed a wrong call code', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ba-security-'));
+  const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), authenticate: async t => USERS[t] ?? null, env: {} });
+  app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  try {
+    const base = `http://127.0.0.1:${app.address().port}`;
+    const req = (route, token, method = 'GET', body) => fetch(base + route, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } : {}) }, body: body ? JSON.stringify(body) : undefined }).then(async r => ({ status: r.status, json: await r.json().catch(() => null) }));
+    const t = new Date().toISOString();
+    app.store.db.prepare("INSERT INTO lawyer_accounts (subject, tenantId, email, name, barNumber, firm, active, createdAt, updatedAt, source) VALUES (?,?,?,?,?,?,1,?,?,'signup')").run('avocate-fictive', 't1', 'avocate@exemple.test', 'Me Jeanne Fictive', '000000', 'Cabinet fictif', t, t);
+    const created = await req('/api/cases', 'client', 'POST', { title: 'Bail fictif', domain: 'civil', summary: 'Réparations.' });
+    const id = created.json.case.id;
+    await req(`/api/cases/${id}/ready`, 'client', 'POST', {});
+    await req('/api/lawyer/accept', 'avocate', 'POST', { caseId: id });
+    const code = (await req(`/api/cases/${id}/verification`, 'client')).json.code;
+    const wrong = String((Number(code) + 1) % 1_000_000).padStart(6, '0');
+    await req(`/api/cases/${id}/verification/check`, 'client', 'POST', { code: wrong });
+    await req(`/api/cases/${id}/verification/check`, 'client', 'POST', { code });
+
+    const lawyer = await req('/api/security/activity', 'avocate');
+    assert.equal(lawyer.status, 200);
+    assert.equal(lawyer.json.alerts.length, 1, 'the lawyer is told someone got a wrong code in her dossier');
+    assert.deepEqual({ ...lawyer.json.alerts[0], at: undefined }, { at: undefined, caseId: id, caseTitle: 'Bail fictif', blocked: false, who: 'Personne cliente' });
+    const client = await req('/api/security/activity', 'client');
+    assert.equal(client.json.alerts.length, 0, 'my own checks are not alerts for me');
+    assert.deepEqual(client.json.mine.map(m => m.label), ['Code d’appel vérifié : valide', 'Code d’appel vérifié : invalide']);
+    assert.equal(client.json.mine[0].caseTitle, 'Bail fictif');
+    const stranger = (await req('/api/security/activity', 'intrus')).json;
+    assert.deepEqual([stranger.mine, stranger.alerts], [[], []], 'nothing from other people’s dossiers');
+  } finally { app.close(); await rm(dir, { recursive: true, force: true }); }
+});

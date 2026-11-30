@@ -57,6 +57,8 @@
     'Journal horodaté': { lead: 'Chaque action du dossier (pièce versée, message, appel, rendez-vous) est inscrite dans un journal chaîné par SHA-256 : on ne peut ni retirer ni modifier une ligne sans que la vérification le signale.',
       steps: ['Les événements s’ajoutent dans l’ordre, chacun lié au précédent par son empreinte', 'L’avocat peut vérifier la chaîne et la sceller à tout moment', 'Le sceau devient une preuve de l’état du dossier à une date donnée'],
       sample: () => `<div class="table-wrap"><table class="data-table"><thead><tr><th>#</th><th>Horodatage (UTC)</th><th>Personne</th><th>Action</th><th>Chaîne</th></tr></thead><tbody>${sampleRow(['<span class="mono">1</span>', '<span class="mono">exemple</span>', 'Personne cliente', 'Pièce versée', '<span class="mono">a1b2…</span>'])}${sampleRow(['<span class="mono">2</span>', '<span class="mono">exemple</span>', 'Avocat', 'Message envoyé', '<span class="mono">c3d4…</span>'])}${sampleRow(['<span class="mono">3</span>', '<span class="mono">exemple</span>', 'Avocat', 'Journal scellé', '<span class="mono">e5f6…</span>'])}</tbody></table></div>` },
+    'Sécurité de mon compte': { lead: 'Le journal de sécurité de la personne : codes vérifiés, appareils, courriels d’avis, services connectés. Si quelqu’un saisit un faux code d’appel dans un de ses dossiers, une alerte le lui dit.',
+      steps: ['Chaque événement sensible est inscrit au journal du portail', 'La personne voit les 30 derniers jours', 'Un faux code saisi par l’autre membre du dossier déclenche une alerte et un signalement en un clic'] },
     'Service à la clientèle': { lead: 'Une question, un problème ou un appel suspect : la personne écrit à l’équipe de BesoinAvocat depuis son tableau de bord et suit la réponse au même endroit. Les demandes de sécurité passent en tête de file.',
       steps: ['La personne choisit le sujet et écrit son message, en joignant au besoin le dossier ouvert', 'L’équipe de soutien voit la file, prend la demande en charge et répond', 'La personne lit la réponse, répond ou marque la demande comme résolue; tout reste dans l’historique'] },
     'Vérifier qui vous appelle': { lead: 'Contre l’usurpation de numéro et d’identité : l’avocat et la personne cliente voient le même code à 6 chiffres, qui change toutes les 5 minutes. Qui appelle doit le connaître; sinon, on raccroche.',
@@ -506,14 +508,15 @@
       <button type="button" class="button secondary small" data-live-action="verify-qr" aria-expanded="${verifyQr}">${verifyQr ? 'Masquer le code QR' : 'Montrer le code QR'}</button></div>${qr}
       <form data-live-form="verify-check" class="live-form"><div class="form-grid"><div class="field"><label for="verify-heard">Code entendu au téléphone</label><input id="verify-heard" name="code" inputmode="numeric" autocomplete="off" maxlength="7" pattern="[0-9 ]{6,7}" placeholder="000 000" required></div></div>
       <p class="form-error" role="alert" hidden></p><div class="form-actions"><button class="button small" type="submit">${icon('check')}Vérifier ce code</button></div></form>${result}
-      <p class="table-subtext">BesoinAvocat ne vous demandera jamais votre mot de passe, un code reçu par texto ni un paiement par téléphone.</p></div>`;
+      <p class="table-subtext">Le numéro affiché sur votre téléphone peut être falsifié : fiez-vous au code, jamais au numéro. BesoinAvocat ne vous demandera jamais votre mot de passe, un code reçu par texto ni un paiement par téléphone.</p>
+      <div class="tile-actions"><button type="button" class="button ${verifyResult && !verifyResult.valid ? '' : 'secondary '}small" data-live-action="support-report">${icon('info')}Signaler un appel suspect</button></div></div>`;
     clearTimeout(verifyTimer);
     verifyTimer = setTimeout(() => { verifyResult = null; repaint('call-verify'); }, Math.min(v.secondsLeft, 300) * 1000 + 500);
   }
 
   // ---------- Service à la clientèle (lot 52, lib/support.mjs) ----------
   // Demandes d'aide suivies : la personne écrit, l'équipe répond depuis sa file; aucun délai de réponse n'est promis.
-  const support = { open: null, compose: false };
+  const support = { open: null, compose: false, preset: null };
   const SUPPORT_TONE = { ouvert: 'wait', en_cours: 'live', resolu: 'ok' };
   const ticketRow = (t, team) => `<li class="support-item${support.open === t.id ? ' is-open' : ''}"><button type="button" class="support-head" data-live-action="support-thread" data-id="${esc(t.id)}" aria-expanded="${support.open === t.id}">
       <span class="support-title"><strong>${esc(t.title)}</strong><small><span class="mono">${esc(t.reference)}</span> · ${esc(t.categoryLabel)} · ${esc(when(t.updatedAt))}</small></span>
@@ -531,10 +534,10 @@
     if (bridge.isDemo()) { node.innerHTML = demo('Service à la clientèle'); return; }
     const o = await api('/api/support');
     const caseId = bridge.caseId();
-    const options = Object.entries(o.categories).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('');
+    const options = Object.entries(o.categories).map(([k, v]) => `<option value="${esc(k)}"${support.preset === k ? ' selected' : ''}>${esc(v)}</option>`).join('');
     const compose = support.compose ? `<form data-live-form="support-create" class="live-form support-compose"><div class="form-grid">
         <div class="field"><label for="sp-cat">Sujet de la demande</label><select id="sp-cat" name="category">${options}</select></div>
-        <div class="field"><label for="sp-title">En une phrase</label><input id="sp-title" name="title" maxlength="160" required></div></div>
+        <div class="field"><label for="sp-title">En une phrase</label><input id="sp-title" name="title" maxlength="160" required${support.preset === 'securite' ? ' value="Appel suspect"' : ''}></div></div>
         <div class="field"><label for="sp-body">Votre message</label><textarea id="sp-body" name="body" rows="4" maxlength="4000" required></textarea></div>
         ${caseId ? '<label class="check"><input type="checkbox" name="withCase" checked> Joindre le dossier ouvert (l’équipe voit seulement son numéro)</label>' : ''}
         <p class="table-subtext">Appel suspect ou accès douteux ? Choisissez « Sécurité ou appel suspect » : votre demande passe en tête de file. N’écrivez jamais de mot de passe ni de numéro de carte.</p>
@@ -553,6 +556,18 @@
       queue = `<div class="support-queue"><h3>File de soutien</h3><p class="table-subtext">${c.open} demande${c.open > 1 ? 's' : ''} ouverte${c.open > 1 ? 's' : ''} · ${c.urgent} urgente${c.urgent > 1 ? 's' : ''} · ${c.awaiting} à répondre. Les urgentes passent en premier, puis les plus anciennes.</p>${(await list(o.queue.filter(t => !t.mine), true)) || empty('Aucune demande en attente.')}</div>`;
     }
     node.innerHTML = `${head}<div class="panel-body">${compose}${mine || (support.compose ? '' : empty('Aucune demande pour l’instant.'))}${queue}</div>`;
+  }
+
+  // ---------- Sécurité de mon compte (lot 53, lib/security-activity.mjs) ----------
+  async function paintSecurity(node) {
+    if (bridge.isDemo()) { node.innerHTML = demo('Sécurité de mon compte'); return; }
+    const o = await api('/api/security/activity');
+    const alerts = o.alerts.length ? `<div class="callout warning" role="status">${icon('info')}<p><strong>${o.alerts.length === 1 ? 'Un code d’appel faux a été saisi dans un de vos dossiers' : `${o.alerts.length} codes d’appel faux ont été saisis dans vos dossiers`}</strong>Quelqu’un a peut-être appelé en se faisant passer pour un membre du dossier. Parlez-en avec l’autre personne dans les Échanges, et signalez-le au service à la clientèle.</p></div>
+      <ul class="security-list">${o.alerts.map(a => `<li><span class="security-dot" data-tone="late" aria-hidden="true"></span><span><strong>${esc(a.caseTitle)}</strong><small>${esc(a.who)} · ${esc(a.blocked ? 'vérification bloquée après 5 essais' : 'code invalide')} · ${esc(when(a.at))}</small></span></li>`).join('')}</ul>
+      <div class="tile-actions"><button type="button" class="button small" data-live-action="support-report">${icon('info')}Signaler un appel suspect</button></div>` : `<p class="security-ok">${icon('check')}Aucune alerte dans vos dossiers depuis 30 jours.</p>`;
+    const mine = o.mine.length ? `<ul class="security-list">${o.mine.map(m => `<li><span class="security-dot" data-tone="${m.action.endsWith('invalid') || m.action.endsWith('blocked') || m.action.endsWith('denied') ? 'late' : 'ok'}" aria-hidden="true"></span><span><strong>${esc(m.label)}</strong><small>${m.caseTitle ? `${esc(m.caseTitle)} · ` : ''}${esc(when(m.at))}</small></span></li>`).join('')}</ul>` : empty('Aucune activité de sécurité depuis 30 jours.');
+    node.innerHTML = `<div class="panel-heading"><div><h2>Sécurité de mon compte</h2><p>Les 30 derniers jours, tirés du journal du portail. Rien n’est ajouté ni supprimé à la main.</p></div><span class="badge outline">Journal</span></div>
+      <div class="panel-body"><h3 class="security-h">Alertes de vos dossiers</h3>${alerts}<h3 class="security-h">Votre activité</h3>${mine}</div>`;
   }
 
   // ---------- Échéances du dossier ----------
@@ -859,7 +874,7 @@
   }
 
   // ---------- Painting, refresh and events ----------
-  const PAINTERS = { phone: paintPhone, 'case-calls': paintCalls, 'case-video': paintVideo, 'case-journal': paintJournal, 'case-documents': paintDocuments, team: paintTeam, 'case-requests': paintRequests, 'client-home': paintClientHome, 'call-verify': paintCallVerify, support: paintSupport, membership: paintMembership, 'case-deadlines': paintDeadlines, 'deadline-week': paintWeek, 'intake-counts': paintIntakes, 'calendar-feed': paintCalendarFeed, 'case-signatures': paintSignatures, notices: paintNotices, push: paintPush, canlii: paintCanlii, 'case-clio': paintClio, billing: paintBilling };
+  const PAINTERS = { phone: paintPhone, 'case-calls': paintCalls, 'case-video': paintVideo, 'case-journal': paintJournal, 'case-documents': paintDocuments, team: paintTeam, 'case-requests': paintRequests, 'client-home': paintClientHome, 'call-verify': paintCallVerify, support: paintSupport, security: paintSecurity, membership: paintMembership, 'case-deadlines': paintDeadlines, 'deadline-week': paintWeek, 'intake-counts': paintIntakes, 'calendar-feed': paintCalendarFeed, 'case-signatures': paintSignatures, notices: paintNotices, push: paintPush, canlii: paintCanlii, 'case-clio': paintClio, billing: paintBilling };
   async function paint(node) {
     const painter = PAINTERS[node.dataset.live];
     if (!painter) return;
@@ -972,7 +987,8 @@
     else if (action === 'video-end') await videoLeave(true);
     else if (action === 'video-mic') toggleTrack('mic', button);
     else if (action === 'video-cam') toggleTrack('cam', button);
-    else if (action === 'support-compose') { support.compose = !support.compose; repaint('support'); if (support.compose) setTimeout(() => document.getElementById('sp-cat')?.focus(), 0); }
+    else if (action === 'support-report') { support.compose = true; support.preset = 'securite'; bridge.navigate('settings'); setTimeout(() => { document.getElementById('support')?.scrollIntoView?.({ block: 'start' }); document.getElementById('sp-body')?.focus(); }, 400); }
+    else if (action === 'support-compose') { support.compose = !support.compose; support.preset = null; repaint('support'); if (support.compose) setTimeout(() => document.getElementById('sp-cat')?.focus(), 0); }
     else if (action === 'support-thread') { support.open = support.open === id ? null : id; repaint('support'); }
     else if (action === 'support-status') { await post(`/api/support/${encodeURIComponent(id)}/status`, { status: button.dataset.status }); bridge.notify(button.dataset.status === 'resolu' ? 'Demande marquée comme résolue.' : button.dataset.status === 'en_cours' ? 'Demande prise en charge.' : 'Demande rouverte.'); repaint('support'); }
     else if (action === 'verify-qr') { verifyQr = !verifyQr; repaint('call-verify'); }
@@ -995,7 +1011,7 @@
     if (button) button.disabled = true;
     try {
       if (kind === 'video-chat') { await sendChat(form); return; }
-      if (kind === 'support-create') { const made = await post('/api/support', { category: String(data.get('category') || 'autre'), title: String(data.get('title') || '').trim(), body: String(data.get('body') || '').trim(), ...(data.get('withCase') === 'on' && bridge.caseId() ? { caseId: bridge.caseId() } : {}) }); support.compose = false; support.open = made.ticket.id; bridge.notify(`Demande ${made.ticket.reference} envoyée. La réponse arrivera ici.`); repaint('support'); return; }
+      if (kind === 'support-create') { const made = await post('/api/support', { category: String(data.get('category') || 'autre'), title: String(data.get('title') || '').trim(), body: String(data.get('body') || '').trim(), ...(data.get('withCase') === 'on' && bridge.caseId() ? { caseId: bridge.caseId() } : {}) }); support.compose = false; support.preset = null; support.open = made.ticket.id; bridge.notify(`Demande ${made.ticket.reference} envoyée. La réponse arrivera ici.`); repaint('support'); return; }
       if (kind === 'support-reply') { await post(`/api/support/${encodeURIComponent(form.dataset.id)}/messages`, { body: String(data.get('body') || '').trim() }); repaint('support'); return; }
       if (kind === 'verify-check') { verifyResult = await post(`${caseBase()}/verification/check`, { code: String(data.get('code') || '').replace(/\s+/gu, '') }); repaint('call-verify'); return; }
       if (kind === 'phone') cache.overview = await post('/api/telephony/phone', { phone: String(data.get('phone') || ''), consent: data.get('consent') === 'on' });

@@ -846,12 +846,45 @@
   function readyCasesPanel() {
     if (state.demo || !state.capabilities?.lawyerSpace?.account || !state.ready) return '';
     const r = state.ready, shown = r.cases.slice(0, 3);
-    const rows = shown.map(c => `<li class="queue-item"><span class="queue-icon">${icon('folder')}</span><span class="queue-text"><strong>${esc(c.title || 'Dossier sans titre')}</strong><small>${esc(c.domainLabel || 'Domaine à préciser')} · ${Number(c.documents) || 0} pièce${Number(c.documents) > 1 ? 's' : ''}</small></span></li>`).join('');
+    const brief = text => { const t = String(text || '').trim(); return t.length > 140 ? `${t.slice(0, 139)}…` : t; };
+    const rows = shown.map(c => `<li class="queue-item"><span class="queue-icon">${icon('folder')}</span><span class="queue-text"><strong>${esc(c.title || 'Dossier sans titre')}</strong><small>${esc(c.domainLabel || 'Domaine à préciser')} · ${Number(c.documents) || 0} pièce${Number(c.documents) > 1 ? 's' : ''}</small>${c.summary ? `<small class="ready-brief">${esc(brief(c.summary))}</small>` : ''}</span><button type="button" class="button secondary small" data-action="ready-accept" data-id="${esc(c.id)}"${canMutate() ? '' : ' disabled'}>Accepter</button></li>`).join('');
     const body = r.error === 'trial' ? '<p class="table-empty">Votre période d’essai est terminée. Rouvrez votre accès dans l’espace avocat pour voir les dossiers prêts.</p>'
       : r.error ? '<p class="table-empty">Liste indisponible pour l’instant. Réessayez dans un moment.</p>'
       : rows ? `<ol class="queue-list">${rows}</ol>` : '<p class="table-empty">Aucun dossier prêt dans vos domaines pour l’instant. Les nouveaux arrivent ici dès qu’une personne déclare le sien prêt.</p>';
     const more = r.total > shown.length ? ` · ${r.total - shown.length} autre${r.total - shown.length > 1 ? 's' : ''}` : '';
     return `<section class="panel cockpit-panel" id="ready-cases" aria-labelledby="ready-cases-title"><div class="panel-heading"><div><h2 id="ready-cases-title">Dossiers prêts à accepter</h2><p>Préparés par les personnes, dans vos domaines${esc(more)}.</p></div><span class="badge outline mono">${r.error ? '—' : r.total}</span></div><div class="panel-body">${body}<div class="tile-actions"><a class="button small" href="/avocat">${r.total && !r.error ? 'Voir et accepter' : 'Ouvrir l’espace avocat'} ${icon('arrow')}</a></div></div></section>`;
+  }
+  // Lot 47 : accepter un dossier prêt sans quitter le tableau de bord, après un récapitulatif. Le serveur garde
+  // toutes les règles (compte avocat, essai, domaine); la personne est avisée dans son dossier.
+  function openAcceptReady(id) {
+    const c = state.ready?.cases?.find(item => item.id === id);
+    if (!c || !canMutate()) return;
+    const n = Number(c.documents) || 0;
+    showDialog('Accepter ce dossier', 'Vous devenez l’avocat du dossier. La personne en est avisée dans son dossier; les conditions du mandat se conviennent ensuite entre vous.', `<form id="ready-accept-form"><input type="hidden" name="caseId" value="${esc(c.id)}"><dl class="accept-recap"><dt>Dossier</dt><dd>${esc(c.title || 'Dossier sans titre')}</dd><dt>Domaine</dt><dd>${esc(c.domainLabel || 'Domaine à préciser')}</dd><dt>Résumé</dt><dd>${c.summary ? esc(c.summary) : '<em>Aucun résumé fourni.</em>'}</dd><dt>Pièces</dt><dd>${n} pièce${n > 1 ? 's' : ''}, visibles après l’acceptation</dd></dl>${formFooter('Accepter ce dossier')}</form>`);
+  }
+  async function submitAcceptReady(form) {
+    if (!canMutate() || state.busy) return;
+    state.busy = true;
+    const button = form.querySelector('[type="submit"]'), errorNode = form.querySelector('.form-error');
+    if (button) button.disabled = true; if (errorNode) errorNode.hidden = true;
+    const sessionVersion = state.sessionVersion;
+    try {
+      const caseId = String(new FormData(form).get('caseId') || '');
+      const accepted = await api('/api/lawyer/accept', { method: 'POST', body: JSON.stringify({ caseId }) });
+      if (sessionVersion !== state.sessionVersion) return;
+      state.cases = (await api('/api/cases')).cases || [];
+      state.busy = false;
+      if (dialog.open) dialog.close();
+      notify(`Vous êtes maintenant l’avocat du dossier « ${accepted?.case?.title || 'accepté'} ». La personne en est avisée.`);
+      void loadReadyCases(true);
+      if (state.cases.some(item => item.id === caseId)) await loadCase(caseId, 'home', true);
+      else render();
+    } catch (error) {
+      state.busy = false;
+      if (button) button.disabled = false;
+      if (errorNode?.isConnected) { errorNode.textContent = error.message; errorNode.hidden = false; } else notify(error.message, true);
+      void loadReadyCases(true);
+    }
   }
   async function loadOverview() {
     if (state.demo || state.mode !== 'authenticated' || state.overviewLoading) return;
@@ -2478,6 +2511,7 @@
     else if (action === 'case-profile') openCaseProfile();
     else if (action === 'case-fiche-answer') openFicheAnswers();
     else if (action === 'pending-request') openNewCase({ welcome: !state.cases.length });
+    else if (action === 'ready-accept') openAcceptReady(button.dataset.id);
     else if (action === 'case-domain') { state.caseDomainFilter = button.dataset.domain || ''; render(); }
     else if (action === 'case-ready' || action === 'case-reopen') void setCaseReadiness(action === 'case-ready' ? 'ready' : 'reopen', button);
     if (action === 'upload') openUpload();
@@ -2531,6 +2565,7 @@
     else if (form.id === 'page-jump-form') void jumpPage(form);
     else if (['communication-form', 'communication-cancel-form'].includes(form.id)) void submitCommunication(form);
     else if (form.id === 'fiche-form') void submitFiche(form);
+    else if (form.id === 'ready-accept-form') void submitAcceptReady(form);
     else if (['case-form', 'upload-form', 'message-form', 'time-form', 'case-profile-form'].includes(form.id)) void submitMutation(form);
     else if (form.id === 'call-form') void submitCall(form);
     else if (form.id === 'cockpit-search-form') document.querySelector?.('#cockpit-search-results .search-hit, #cockpit-search-results .search-fulltext')?.focus();

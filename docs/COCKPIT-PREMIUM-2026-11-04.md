@@ -162,6 +162,12 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 47 — accepter un dossier prêt depuis le tableau de bord (2026-11-30)
+
+- Chaque dossier du panneau « Dossiers prêts à accepter » montre le début de son résumé et un bouton « Accepter ». Le bouton ouvre un récapitulatif (dossier, domaine, résumé, nombre de pièces visibles après l'acceptation) ; rien n'est accepté avant « Accepter ce dossier ». Puis `POST /api/lawyer/accept` (mêmes règles serveur que l'espace avocat), rechargement des dossiers, et ouverture du dossier accepté. Erreur (essai terminé, déjà accepté par un autre) : affichée dans la fenêtre, la liste se recharge.
+- Message à la personne : un nom d'avocat déjà saisi avec « Me » ne donne plus « Me Me » (lib/case-matching.mjs).
+- Vérifié dans Chromium de bout en bout (récapitulatif, acceptation, dossier ouvert, message reçu côté client). Captures : /mnt/project-files/dashboard/lot47/.
+
 ## Lot 46 — dossiers prêts à accepter sur le tableau de bord de l'avocat (2026-11-30)
 
 - L'avocat (compte avocat actif) voit sur son accueil, téléphone et ordinateur, le panneau « Dossiers prêts à accepter » : jusqu'à trois dossiers préparés par les personnes dans ses domaines (titre, domaine, nombre de pièces), le total, et « Voir et accepter » vers l'espace avocat (/avocat), qui garde l'acceptation. Même source que l'espace avocat (`GET /api/lawyer/ready-cases`, jamais les pièces). Rechargé à l'ouverture de session et au retour sur l'accueil (au plus une fois par minute). Essai terminé (402) : le panneau le dit.

@@ -568,3 +568,8 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - Fichiers : platform/public/app.js, platform/test/cockpit.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
 - Tests 490/490, qa-sweep sans constat.
 - 19:18 UTC FUSION lot 46 : PR #170 fusionnée (squash). Mise en ligne demandée (marqueur « ready-cases-title » dans /app.js).
+
+### 2026-11-30 19:30 UTC — DÉBUT, FIN ET PR lot 47 (fil Dashboard) : accepter un dossier prêt depuis le tableau de bord
+- Lot 46 fusionné, mise en ligne en attente (ordinateur du propriétaire déconnecté ; le fil « Terminer ce qui reste » rattrapera les lots en un seul déploiement).
+- Fichiers : platform/public/app.js, platform/public/styles.css, platform/lib/case-matching.mjs, platform/test/cockpit.test.mjs, platform/test/ready-accept.test.mjs (nouveau), docs/COCKPIT-PREMIUM-2026-11-04.md.
+- Tests 492/492, qa-sweep sans constat.

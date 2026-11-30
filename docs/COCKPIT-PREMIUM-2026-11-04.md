@@ -162,6 +162,11 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 40 — balayage du contraste des textes (30 novembre 2026)
+
+- `platform/tools/qa-sweep.mjs` gagne un cinquième mode, `contrast` : chaque texte visible des 15 écrans (avocat, cliente, aperçu public, bureau 1440 px) est comparé à son fond réel (calculé en remontant jusqu'au premier ancêtre opaque, fonds translucides fondus) et signalé sous WCAG AA (4,5:1, ou 3:1 pour le grand texte). Les éléments désactivés ou masqués sont ignorés. `QA_CONTRAST_MIN=7` permet de voir ce qui s'approche du seuil AAA.
+- Résultat : aucun texte sous AA. Le contraste le plus faible du portail est la pastille « Absent du groupe » de la console Équipe (5,05:1); viennent ensuite les surtitres bistre (5,36:1), les sous-textes gris-bleu des tableaux (5,66:1) et les badges ambrés (5,94:1). Rien à corriger, et le balayage empêchera une régression. Test `live.test.mjs` lot 40.
+
 ## Lot 39 — l'aperçu public passe les mêmes balayages (30 novembre 2026)
 
 - `platform/tools/qa-sweep.mjs` parcourt maintenant trois personnes : l'avocat, la cliente et l'aperçu public (`/?demo=1`, sans connexion, ce que voit un prospect). Chaque mode signale aussi les erreurs de console, les erreurs de page et toute réponse 4xx/5xx rencontrée (une fois par personne), pas seulement le mode « identifiers ».

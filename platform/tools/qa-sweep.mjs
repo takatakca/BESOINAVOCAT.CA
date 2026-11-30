@@ -7,7 +7,10 @@
 //   phone        — défilement horizontal ou élément plus large que l'écran au format téléphone (390 × 844);
 //   a11y         — boutons et liens sans nom accessible, champs sans étiquette, images sans alt, identifiants HTML en
 //                  double, sauts de niveau de titre, plus d'un h1;
-//   keyboard     — tabulation : focus sur un élément invisible, hors écran ou masqué, ou sans anneau de focus visible.
+//   keyboard     — tabulation : focus sur un élément invisible, hors écran ou masqué, ou sans anneau de focus visible;
+//   contrast     — texte visible dont le contraste avec son fond est sous WCAG AA (4,5:1, ou 3:1 pour le grand texte),
+//                  lot 40, fond calculé en remontant jusqu'au premier ancêtre opaque (bureau 1440 px);
+//                  QA_CONTRAST_MIN=7 impose un autre seuil (AAA) pour voir ce qui s'en approche.
 // Chaque balayage passe par l'avocat, la cliente et l'aperçu public (`?demo=1`, sans connexion), et signale toute erreur
 // de console ou réponse 4xx/5xx rencontrée en chemin (une fois par personne).
 // Sans mode, tout est balayé. Code de sortie 1 dès qu'un constat est fait. Aucune donnée réelle, aucun réseau sortant.
@@ -24,7 +27,7 @@ const args = process.argv.slice(2);
 const outIndex = args.indexOf('--out');
 const out = outIndex >= 0 ? args[outIndex + 1] : null;
 const modes = args.filter((a, i) => !a.startsWith('--') && !(outIndex >= 0 && i === outIndex + 1));
-const wanted = new Set(modes.length ? modes : ['identifiers', 'phone', 'a11y', 'keyboard']);
+const wanted = new Set(modes.length ? modes : ['identifiers', 'phone', 'a11y', 'keyboard', 'contrast']);
 const VIEWS = ['home', 'cases', 'timeline', 'documents', 'messages', 'communications', 'time', 'usage', 'live', 'journal', 'search', 'integrations', 'settings', 'equipe', 'clients'];
 const USERS = { alice: { subject: 'alice', tenantId: 'tenant-a', product: 'besoinavocat', active: true }, lawyer: { subject: 'lawyer', tenantId: 'tenant-a', product: 'besoinavocat', active: true } };
 
@@ -124,6 +127,32 @@ for (const [token, who] of [['lawyer', 'avocat'], ['alice', 'client'], [null, 'a
         if (Array.isArray(v) && v.length) note('a11y', who, view, `${k} : ${[...new Set(v)].slice(0, 6).join(', ')}`);
         if (k === 'h1' && v !== 1) note('a11y', who, view, `${v} h1`);
       }
+    }));
+  }
+  if (wanted.has('contrast')) {
+    reportConsole('contrast', await walk(browser, base, token, DESK, async (page, view) => {
+      if (process.env.QA_CONTRAST_MIN) await page.evaluate(m => { window.__QA_MIN = m; }, Number(process.env.QA_CONTRAST_MIN));
+      const low = await page.evaluate(() => {
+        const rgb = v => { const m = String(v).match(/rgba?\(([^)]+)\)/u); if (!m) return null; const [r, g, b, a = 1] = m[1].split(',').map(Number); return { r, g, b, a }; };
+        const lum = ({ r, g, b }) => { const f = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+        const blend = (fg, bg) => ({ r: fg.r * fg.a + bg.r * (1 - fg.a), g: fg.g * fg.a + bg.g * (1 - fg.a), b: fg.b * fg.a + bg.b * (1 - fg.a), a: 1 });
+        const background = el => { let bg = { r: 255, g: 255, b: 255, a: 1 }; const layers = []; for (let e = el; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c && c.a > 0) { layers.unshift(c); if (c.a >= 1) break; } } for (const l of layers) bg = blend(l, bg); return bg; };
+        const ratio = (a, b) => { const [h, l] = [lum(a), lum(b)].sort((x, y) => y - x); return (h + 0.05) / (l + 0.05); };
+        const out = []; const seen = new Set();
+        const walker = document.createTreeWalker(document.querySelector('#main-content') || document.body, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          const text = n.textContent.trim(); if (text.length < 2) continue;
+          const e = n.parentElement; if (!e || e.closest('[aria-hidden="true"], [hidden], script, style, [disabled], .is-disabled, [aria-disabled="true"]')) continue;
+          const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || cs.opacity === '0' || !e.getClientRects().length) continue;
+          const fg = rgb(cs.color); if (!fg) continue; const bg = background(e); const col = fg.a < 1 ? blend(fg, bg) : fg;
+          const size = parseFloat(cs.fontSize); const bold = parseInt(cs.fontWeight, 10) >= 700; const large = size >= 24 || (size >= 18.66 && bold);
+          const r = ratio(col, bg); const min = Number(window.__QA_MIN) || (large ? 3 : 4.5);
+          const key = `${e.tagName.toLowerCase()}.${String(e.className).split(' ')[0]}`;
+          if (r < min && !seen.has(key)) { seen.add(key); out.push(`${key} « ${text.slice(0, 24)} » ${r.toFixed(2)}:1 (${cs.color} sur rgb(${Math.round(bg.r)}, ${Math.round(bg.g)}, ${Math.round(bg.b)}))`); }
+        }
+        return out;
+      });
+      if (low.length) note('contrast', who, view, low.slice(0, 8).join(' | '));
     }));
   }
   if (wanted.has('keyboard')) {

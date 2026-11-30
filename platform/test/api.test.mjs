@@ -226,6 +226,27 @@ test('a new case grants client role only, and public membership/role escalation 
   assert.equal((await f.request(`/api/cases/${item.id}`)).json.case.role, 'client');
 });
 
+test('lot 17b: the client directory lists the clients of the cases one follows as lawyer or owner, nothing else', async t => {
+  const f = await fixture(t);
+  const first = await f.createCase('alice', 'Bail commercial'), second = await f.createCase('colleague', 'Succession');
+  const foreign = await f.createCase('stranger', 'Dossier étranger');
+  f.member(first.id, 'lawyer', 'lawyer'); f.member(second.id, 'lawyer', 'lawyer'); f.member(first.id, 'owner', 'owner');
+  f.app.store.db.prepare('INSERT INTO client_accounts (subject,tenantId,email,name,active,createdAt,updatedAt) VALUES (?,?,?,?,1,?,?)').run('alice', 'tenant-a', 'alice@example.test', 'Alice Tremblay', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z');
+  assert.equal((await f.request(`/api/cases/${first.id}/profile`, { method: 'POST', body: { domain: 'civil', summary: 'Un bail' } })).status, 200);
+  await f.upload(first.id);
+  assert.equal((await f.request('/api/clients?x=1', { token: 'lawyer' })).status, 400);
+  assert.equal((await f.request('/api/clients', { token: 'lawyer', method: 'POST', body: {} })).status, 405);
+  const list = (await f.request('/api/clients', { token: 'lawyer' })).json.clients;
+  assert.deepEqual(list.map(p => p.subject), ['alice', 'colleague'], 'the most recently active client first; the stranger’s case is not followed');
+  assert.equal(list[0].name, 'Alice Tremblay'); assert.equal(list[0].email, 'alice@example.test');
+  assert.equal(list[1].name, null, 'no account row: nothing invented');
+  assert.deepEqual(list[0].cases.map(c => [c.title, c.domain, c.domainLabel, c.status, Boolean(c.lastActivity)]), [['Bail commercial', 'civil', 'Civil et contrats', 'preparation', true]]);
+  assert.deepEqual((await f.request('/api/clients', { token: 'owner' })).json.clients.map(p => p.subject), ['alice']);
+  assert.deepEqual((await f.request('/api/clients')).json.clients, [], 'a client is not a lawyer: empty directory');
+  assert.deepEqual((await f.request('/api/clients', { token: 'stranger' })).json.clients, [], 'own cases as client do not list oneself');
+  assert.ok(foreign.id);
+});
+
 test('tenant isolation applies to lists, detail, download, search, writes and audit even for the same subject', async t => {
   const f = await fixture(t);
   const item = await f.createCase();

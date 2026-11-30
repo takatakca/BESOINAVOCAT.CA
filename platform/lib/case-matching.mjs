@@ -69,6 +69,7 @@ export function createCaseMatching({ db, access, audit, clock = Date.now }) {
     statuses: STATUSES,
     profile(user, caseId) { access(user, caseId); return publicProfile(rowOf(user.tenantId, caseId)); },
     // Ajoute `profile` à chaque dossier d'une liste déjà filtrée par l'accès de la personne.
+    domainLabel(domain) { return DOMAIN_LABELS[domain] ?? null; },
     decorate(tenantId, cases) {
       return cases.map(item => ({ ...item, profile: publicProfile(rowOf(tenantId, item.id)) }));
     },

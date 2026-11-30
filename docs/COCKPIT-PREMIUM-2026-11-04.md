@@ -162,6 +162,13 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 23 — la « File de travail » voit les pièces fournies et les échéances de la semaine (30 novembre 2026)
+
+- **Avant** : la file de travail de l'accueil (avocat, responsable) ne connaissait que les rendez-vous, le temps à valider et les pièces à vérifier. Une pièce fournie par le client en réponse à une demande, ou une audience dans trois jours, n'y figurait pas : il fallait descendre jusqu'aux panneaux « Pièces demandées » et « Échéances ».
+- **Après** : deux nouvelles lignes, sans appel de plus que ceux que l'accueil faisait déjà : « Pièce fournie à vérifier : … » (demandes du dossier affiché au statut `provided`, bouton vers Pièces) et « Échéance : … » (échéances ouvertes des 7 prochains jours, tous les dossiers, avec le nom du dossier et « dépassée » ou « aujourd'hui »; bouton principal si dépassée, qui ouvre le dossier concerné sur Rendez-vous).
+- **Code** : `platform/public/live.js` (`workExtras()`, `loadWork()` appelé par `afterRender` quand `#work-queue` est à l'écran, au plus une fois par dossier affiché puis un seul `bridge.refresh()`), `platform/public/app.js` (`workItems`). Rien n'est affiché tant que le serveur n'a pas répondu; rien en aperçu.
+- **Tests** : `cockpit.test.mjs` (lot 23). Pas de capture : ces lignes n'existent qu'en session réelle avec des demandes et des échéances.
+
 ## Lot 22 — nouveautés dans la « Vue d'ensemble » de l'accueil (30 novembre 2026)
 
 - **Quoi** : la « Vue d'ensemble » de l'accueil (tous les dossiers d'un coup d'œil) montre, pour chaque dossier, une pastille bordeaux « N nouveautés » en tête de ses chiffres, qui ouvre directement la section concernée (Pièces s'il y a une pièce nouvelle, sinon Échanges). L'en-tête du panneau totalise les nouveautés de tous les dossiers.

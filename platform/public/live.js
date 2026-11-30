@@ -753,7 +753,23 @@
     if (!ms) return;
     timers.set(key, setTimeout(() => { if (node.isConnected && !node.contains(document.activeElement)) void paint(node); }, ms));
   }
+  // Lot 23 : la « File de travail » de l'accueil (avocat et responsable) lit aussi les pièces fournies à vérifier et les
+  // échéances de la semaine. Chargement au plus une fois par dossier affiché, puis un seul rafraîchissement de l'écran.
+  const work = { tried: null };
+  function workExtras() {
+    return { deadlines: deadlines.week ? deadlines.week.deadlines : null, requests: requests.data && requests.data.caseId === bridge.caseId() ? requests.data : null };
+  }
+  function loadWork() {
+    const key = bridge.caseId() || '';
+    if (work.tried === key) return;
+    work.tried = key;
+    const jobs = [];
+    if (!deadlines.week) jobs.push(loadWeek());
+    if (key && !(requests.data && requests.data.caseId === key)) jobs.push(loadRequests());
+    if (jobs.length) Promise.allSettled(jobs).then(() => { if (document.getElementById('work-queue')) bridge.refresh?.(); });
+  }
   function afterRender(root) {
+    if (!bridge.isDemo() && document.getElementById('work-queue')) loadWork();
     if (!bridge.isDemo() && document.querySelector('[data-panel="echeances"].chip')) {
       if (deadlines.week) syncWeekChip(); else loadWeek().then(syncWeekChip, () => {});
     }
@@ -898,10 +914,11 @@
   window.BALive = Object.freeze({
     init(next) { bridge = next; },
     afterRender,
-    reset() { feedLink = null; canliiResult = null; requests.data = null; deadlines.data = null; deadlines.week = null; intakes.counts = null; cache.overview = null; cache.link = null; cache.team = null; for (const t of timers.values()) clearTimeout(t); timers.clear(); if (room.id) videoCleanup(); },
+    reset() { feedLink = null; canliiResult = null; requests.data = null; deadlines.data = null; deadlines.week = null; work.tried = null; intakes.counts = null; cache.overview = null; cache.link = null; cache.team = null; for (const t of timers.values()) clearTimeout(t); timers.clear(); if (room.id) videoCleanup(); },
     status: () => cache.overview,
     intakeCount: () => (intakes.counts ? String(intakes.counts.received ?? 0) : null),
     deadlineWeek: () => (deadlines.week ? String(deadlines.week.deadlines.length) : null),
+    workExtras,
     inRoom: () => Boolean(room.id),
   });
 })();

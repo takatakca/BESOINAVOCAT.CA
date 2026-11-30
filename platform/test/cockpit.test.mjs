@@ -46,6 +46,7 @@ function harness(demo = false, { hash = '', search = '' } = {}) {
   });
   vm.runInContext(source.replace('  void start();', `  globalThis.UI = { ${exported.join(',')} };`), context);
   h.ui = context.UI;
+  h.context = context;
   h.main = () => node('main-content').innerHTML;
   // A click on a fake button: dataset drives the handler; inModal mimics a button inside the pop-up.
   h.click = (dataset, { inModal = false, id = '' } = {}) => {
@@ -1038,4 +1039,23 @@ test('lot 22: the home overview lists the news of each dossier first, with a jum
   assert.match(h.main(), /<button type="button" class="overview-figure overview-new" data-action="open-case-view" data-id="case-b" data-section="messages" title="2 nouveautés : 2 échanges"><strong class="mono">2<\/strong> nouveautés<\/button>/u);
   assert.doesNotMatch(h.main(), /data-id="case-a" data-section="[a-z]+" title="[^"]*nouveaut/u);
   assert.match(h.main(), /<h2 id="cases-overview-title">Vue d’ensemble<\/h2>(?:(?!<ul).)*<span class="badge wine" title="[^"]+">2 nouveautés<\/span><span class="badge outline mono">2<\/span>/su, 'the heading totals the news of all dossiers');
+});
+
+test('lot 23: the work queue lists the pieces a client provided (to check) and the week’s deadlines, once live.js has them', () => {
+  const h = harness(); signedIn(h);
+  const extras = { requests: { canRequest: true, requests: [
+    { id: 'r1', title: 'Relevé bancaire', status: 'provided', documentName: 'releve-fictif.pdf' },
+    { id: 'r2', title: 'Bail', status: 'requested' }] },
+    deadlines: [{ id: 'd1', title: 'Audience', dueDate: '2026-12-03', dueTime: '09:30', caseId: 'case-b', caseTitle: 'Dossier fictif B', daysLeft: 3, overdue: false },
+      { id: 'd2', title: 'Dépôt de la défense', dueDate: '2026-11-28', dueTime: null, caseId: 'case-a', caseTitle: 'Dossier fictif A', daysLeft: -2, overdue: true }] };
+  h.context.window.BALive = { afterRender() {}, workExtras: () => extras };
+  h.ui.render();
+  const rows = (h.main().match(/<ol class="queue-list">.*?<\/ol>/su) || [''])[0].replace(/<svg.*?<\/svg>/gu, '');
+  assert.ok(rows.includes('<strong>Pièce fournie à vérifier : Relevé bancaire</strong><small>Pièce jointe : releve-fictif.pdf</small></span><button type="button" class="button secondary small" data-view="documents">Vérifier</button>'), rows);
+  assert.ok(!rows.includes('Pièce fournie à vérifier : Bail'), 'a piece still requested is the client’s job, not the lawyer’s');
+  assert.ok(rows.includes('<strong>Échéance : Audience</strong><small>2026-12-03 à 09:30 · Dossier fictif B</small></span><button type="button" class="button secondary small" data-action="open-case-view" data-id="case-b" data-section="communications">Voir</button>'), rows);
+  assert.ok(rows.includes('<strong>Échéance : Dépôt de la défense</strong><small>2026-11-28 · Dossier fictif A · dépassée</small></span><button type="button" class="button small" data-action="open-case-view" data-id="case-a"'), 'an overdue deadline gets the primary button');
+  h.context.window.BALive = { afterRender() {}, workExtras: () => ({ requests: null, deadlines: null }) };
+  h.ui.render();
+  assert.doesNotMatch(h.main(), /Échéance : Audience|Pièce fournie/u, 'nothing is shown before the server answered');
 });

@@ -941,6 +941,11 @@
       for (const entry of (state.detail?.usage?.entries || []).filter(entry => entry.status === 'submitted' && !entry.needsReview && entry.authorSubject !== me)) items.push({ glyph: 'check', title: 'Usage à valider en interne', sub: elapsed(entry.seconds), button: '<button type="button" class="button secondary small" data-view="usage">Valider</button>' });
     }
     for (const doc of (state.detail?.documents || []).filter(doc => doc.reviewStatus !== 'controle_visuel')) items.push({ glyph: KIND_ICONS[docKind(doc)], title: `Pièce à vérifier : ${doc.name}`, sub: SOURCE_LABELS[doc.sourceType] || 'Provenance à préciser', button: `<button type="button" class="button secondary small" data-action="preview" data-id="${esc(doc.id)}">Vérifier</button>` });
+    // Lot 23 : pièces fournies par le client à vérifier (dossier affiché) et échéances des 7 prochains jours (tous les
+    // dossiers), lues par live.js une fois chargées; rien tant que le serveur n'a pas répondu.
+    const extras = state.demo ? null : window.BALive?.workExtras?.();
+    if (extras?.requests?.canRequest) for (const r of extras.requests.requests.filter(r => r.status === 'provided')) items.push({ glyph: 'document', title: `Pièce fournie à vérifier : ${r.title}`, sub: r.documentName ? `Pièce jointe : ${r.documentName}` : 'Réponse écrite du client', button: '<button type="button" class="button secondary small" data-view="documents">Vérifier</button>' });
+    for (const d of extras?.deadlines || []) items.push({ glyph: 'calendar', title: `Échéance : ${d.title}`, sub: `${d.dueDate}${d.dueTime ? ` à ${d.dueTime}` : ''} · ${d.caseTitle || ''}${d.overdue ? ' · dépassée' : d.daysLeft === 0 ? ' · aujourd’hui' : ''}`, button: `<button type="button" class="button ${d.overdue ? '' : 'secondary '}small" data-action="open-case-view" data-id="${esc(d.caseId)}" data-section="communications">Voir</button>` });
     // Then the other dossiers, once their summary is loaded: the queue covers everything the person has access to.
     items.push(...linkedItems());
     return items;

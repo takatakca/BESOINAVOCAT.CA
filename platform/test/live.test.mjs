@@ -508,13 +508,25 @@ test('lot 27: generated PDFs name the people (account name when it exists, else 
   assert.match(pdf, /lawyer-1/u, 'no account for the lawyer: identifier kept');
 });
 
+test('lot 29: the client home names the lawyer of the dossier (account name from detail.people) and falls back to « votre avocat »', async () => {
+  const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
+  const home = live.slice(live.indexOf('function lawyerName'), live.indexOf('// ---------- Échéances du dossier'));
+  assert.match(home, /const people = bridge\.people\?\.\(\) \|\| \{\};/u, 'people come from the app through the bridge');
+  assert.match(home, /p\.role === 'lawyer' && p\.name/u);
+  assert.match(home, /const who = lawyer \|\| 'Votre avocat';/u);
+  assert.match(home, /lawyer \? `Écrire à \$\{lawyer\}` : 'Écrire à mon avocat'/u);
+  assert.match(home, /`\$\{who\} attend \$\{open\.length === 1/u);
+  const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(app, /people: \(\) => state\.detail\?\.people \|\| null/u, 'the bridge exposes people');
+});
+
 test('lot 24: the client home counts the dates the lawyer shared (this week, this dossier) as a next step, after a requested piece', async () => {
   const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
   const home = live.slice(live.indexOf('async function paintClientHome'), live.indexOf('// ---------- Échéances du dossier'));
   assert.match(home, /const week = await loadWeek\(\)\.catch\(\(\) => null\);/u, 'reads the 7-day list the server already filters for the client');
   assert.match(home, /filter\(d => d\.caseId === bridge\.caseId\(\)\)/u, 'only this dossier');
   assert.match(home, /: soon \? \{ tone: soon\.overdue \? 'late' : 'wait'/u, 'after an open request, before the next meeting');
-  assert.match(home, /Dates communiquées par votre avocat · 7 prochains jours/u);
+  assert.match(home, /Dates communiquées par \$\{esc\(lawyer \|\| 'votre avocat'\)\} · 7 prochains jours/u);
   const css = await readFile(new URL('../public/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.client-next\[data-tone="late"\] \{ border-left-color: var\(--wine\); \}/u);
 });

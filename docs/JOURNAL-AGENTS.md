@@ -567,3 +567,4 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - Lot 45 en ligne (vérifié 19:02 UTC par le fil « Terminer ce qui reste »).
 - Fichiers : platform/public/app.js, platform/test/cockpit.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
 - Tests 490/490, qa-sweep sans constat.
+- 19:18 UTC FUSION lot 46 : PR #170 fusionnée (squash). Mise en ligne demandée (marqueur « ready-cases-title » dans /app.js).

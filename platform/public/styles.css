@@ -1731,3 +1731,17 @@ body.signed-out .app-shell { min-height: 100vh; }
   .sheet-table col { width: 88px; }
   .sheet-table td, .sheet-table th, .sheet-input { height: 32px; }
 }
+/* Lot 16 — clavardage dans la salle vidéo : le fil des échanges du dossier, à côté de la scène. */
+.live-room { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); align-items: start; }
+.live-chat { display: flex; flex-direction: column; min-height: 320px; max-height: 480px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); overflow: hidden; }
+.live-chat-title { display: flex; align-items: center; gap: 8px; margin: 0; padding: 12px 14px; font-size: 14px; border-bottom: 1px solid var(--line); }
+.live-chat-title svg { width: 16px; height: 16px; color: var(--navy-3); }
+.live-chat-list { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 10px; align-content: start; padding: 12px 14px; }
+.live-chat-list .message-text { font-size: 13px; line-height: 1.5; padding: 8px 10px; }
+.live-chat-list .table-empty { margin: 0; }
+.live-chat-form { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px; border-top: 1px solid var(--line); background: #fbfbfd; }
+.live-chat-form textarea { flex: 1; min-height: 44px; max-height: 120px; resize: none; }
+.live-chat-form .button { flex: none; padding-inline: 12px; }
+.live-chat-form .button svg { margin: 0; }
+.live-chat-note { margin: 0; padding: 6px 14px 10px; font-size: 11.5px; color: var(--muted); }
+@media (max-width: 900px) { .live-room { grid-template-columns: 1fr; } .live-chat { min-height: 240px; max-height: 360px; } }

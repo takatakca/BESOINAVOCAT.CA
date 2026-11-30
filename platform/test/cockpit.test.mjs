@@ -330,8 +330,7 @@ test('MIMT telephony: card, six-step board with real MIMT links, honest status, 
   assert.match(html, /class="integration-tile mimt-integration" data-action="mimt-board"/u, 'MIMT is the first integration tile');
   assert.ok(html.indexOf('mimt-integration') < html.indexOf('data-id="zoom"'), 'a provider ready to connect has a tile after MIMT');
   const planned = harness(); signedIn(planned, { providers: [provider('zoom', 'not_configured')] }); planned.ui.render();
-  assert.doesNotMatch(planned.main(), /data-action="cockpit-integration" data-id="zoom"/u, 'lot 9: a provider without developer access has no tile on the home');
-  assert.match(planned.main(), /class="integration-more">1 service à relier depuis la section Intégrations : Zoom\./u);
+  assert.match(planned.main(), /data-action="cockpit-integration" data-id="zoom"[\s\S]*?Accès développeur à configurer/u, 'a provider without developer access keeps its tile, with its real state');
   const modal = h.node('cockpit-modal'), content = h.node('cockpit-modal-content');
   h.click({ action: 'mimt-board' });
   assert.equal(modal.open, true);
@@ -838,7 +837,8 @@ test('lot 13: the signed-out front page shows the logo, the promise, the sign-in
   assert.match(html, /<strong>Groupe Équipe et appels<\/strong><span class="front-state key">En activation<\/span>/u, 'telephony is shown as activating, not live');
   assert.match(html, /<section class="front-integrations" id="integrations-accueil"/u);
   // 30 novembre : Google Agenda, Zoom, Outlook et Clio ont leur accès développeur sur le serveur; chaque avocat connecte son compte.
-  for (const name of ['Google Agenda', 'Zoom', 'Outlook · Microsoft 365', 'Clio Manage', 'QuickBooks Online']) assert.match(html, new RegExp(`<strong>${name}</strong><span class="front-state live">En ligne</span>`, 'u'), `${name} is live`);
+  for (const name of ['Outlook · Microsoft 365', 'Clio Manage', 'QuickBooks Online']) assert.match(html, new RegExp(`<strong>${name}</strong><span class="front-state live">En ligne</span>`, 'u'), `${name} is live`);
+  for (const name of ['Google Agenda', 'Zoom']) assert.match(html, new RegExp(`<strong>${name}</strong><span class="front-state key">En activation</span>`, 'u'), `${name} is not public yet`);
   for (const name of ['Stripe', 'Google Agenda', 'Zoom', 'Outlook · Microsoft 365', 'Clio Manage', 'DocuSign', 'QuickBooks Online', 'CanLII', 'Téléphonie MIMT', 'Lexius', 'Notarius']) assert.match(html, new RegExp(`<strong>${name}</strong>`, 'u'), name);
   assert.match(html, /<strong>Stripe<\/strong><span class="front-state live">En ligne<\/span>/u);
   assert.match(html, /<strong>Notarius<\/strong><span class="front-state soon">À venir<\/span>/u);

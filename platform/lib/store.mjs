@@ -223,6 +223,14 @@ export function createStore({ dbPath, blobDir, blobKey = null }) {
       };
     },
     search(user, caseId, query) { return corpus.searchPages(user, caseId, query); },
+    // Messages of the case after a given server time (ISO), or the last ones: polled by the video room's chat (lot 16).
+    listMessages(user, caseId, { after = null, limit = 50 } = {}) {
+      access(user, caseId);
+      const rows = after
+        ? sql('SELECT * FROM messages WHERE tenantId=? AND caseId=? AND createdAt>? ORDER BY createdAt,id LIMIT ?').all(user.tenantId, caseId, after, limit)
+        : sql('SELECT * FROM messages WHERE tenantId=? AND caseId=? ORDER BY createdAt DESC,id DESC LIMIT ?').all(user.tenantId, caseId, limit).reverse();
+      return rows.map(publicRow);
+    },
     addMessage(user, caseId, body) {
       access(user, caseId);
       return transaction(() => {

@@ -1194,3 +1194,32 @@ test('lot 45: a client with no dossier sees three first steps, not the lawyer co
   assert.ok(app.includes("desktop() && !firstSteps());"), 'the desktop three-pane layout is off for the first steps');
   assert.match(styles, /\.first-step-n \{/u);
 });
+
+test('lot 46: a lawyer sees the dossiers ready to accept on the dashboard, from the lawyer space API', async () => {
+  const h = harness();
+  signedIn(h);
+  h.ui.state.capabilities = { lawyerSpace: { account: true } };
+  h.handler = async path => response(path === '/api/lawyer/ready-cases' ? { cases: [{ id: 'r1', title: 'Bail fictif prêt', domainLabel: 'Civil et contrats', documents: 2 }, { id: 'r2', title: 'Deux', documents: 1 }, { id: 'r3', title: 'Trois', documents: 0 }, { id: 'r4', title: 'Quatre', documents: 0 }], total: 4 } : null);
+  h.ui.navigate('home');
+  await new Promise(resolve => setImmediate(resolve)); await new Promise(resolve => setImmediate(resolve));
+  assert.ok(h.requests.some(r => r.path === '/api/lawyer/ready-cases'));
+  const html = h.main();
+  assert.match(html, /<h2 id="ready-cases-title">Dossiers prêts à accepter<\/h2><p>Préparés par les personnes, dans vos domaines · 1 autre\.<\/p><\/div><span class="badge outline mono">4<\/span>/u);
+  assert.match(html, /<strong>Bail fictif prêt<\/strong><small>Civil et contrats · 2 pièces<\/small>/u);
+  assert.equal((html.match(/id="ready-cases"[^]*?<\/section>/u)[0].match(/class="queue-item"/gu) || []).length, 3, 'three at most');
+  assert.match(html, /<a class="button small" href="\/avocat">Voir et accepter/u);
+  const client = harness(); signedIn(client, { role: 'client' }); client.ui.state.capabilities = { lawyerSpace: { account: false } };
+  client.ui.navigate('home'); await new Promise(resolve => setImmediate(resolve));
+  assert.ok(!client.requests.some(r => r.path === '/api/lawyer/ready-cases'), 'a client never asks');
+  assert.doesNotMatch(client.main(), /ready-cases/u);
+  const trial = harness(); signedIn(trial); trial.ui.state.capabilities = { lawyerSpace: { account: true } };
+  trial.handler = async () => ({ status: 402, ok: false, json: async () => ({ error: { code: 'TRIAL_ENDED', message: 'Essai terminé' } }) });
+  trial.ui.navigate('home'); await new Promise(resolve => setImmediate(resolve)); await new Promise(resolve => setImmediate(resolve));
+  assert.match(trial.main(), /Votre période d’essai est terminée/u);
+});
+
+test('lot 46: with no dossier at all, section pages offer to create one, and the workspace hides the empty progress ring', () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.ok(app.includes('Vous n’avez pas encore de dossier. Créez-le en une minute'));
+  assert.ok(app.includes("if (!state.demo && !state.cases.length) return ''; // Lot 46"));
+});

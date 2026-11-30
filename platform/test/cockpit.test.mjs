@@ -838,7 +838,7 @@ test('lot 13: the signed-out front page shows the logo, the promise, the sign-in
   assert.match(html, /<strong>Groupe Équipe et appels<\/strong><span class="front-state key">En activation<\/span>/u, 'telephony is shown as activating, not live');
   assert.match(html, /<section class="front-integrations" id="integrations-accueil"/u);
   // 30 novembre : Google Agenda, Zoom, Outlook et Clio ont leur accès développeur sur le serveur; chaque avocat connecte son compte.
-  for (const name of ['Google Agenda', 'Zoom', 'Outlook · Microsoft 365', 'Clio Manage']) assert.match(html, new RegExp(`<strong>${name}</strong><span class="front-state live">En ligne</span>`, 'u'), `${name} is live`);
+  for (const name of ['Google Agenda', 'Zoom', 'Outlook · Microsoft 365', 'Clio Manage', 'QuickBooks Online']) assert.match(html, new RegExp(`<strong>${name}</strong><span class="front-state live">En ligne</span>`, 'u'), `${name} is live`);
   for (const name of ['Stripe', 'Google Agenda', 'Zoom', 'Outlook · Microsoft 365', 'Clio Manage', 'DocuSign', 'QuickBooks Online', 'CanLII', 'Téléphonie MIMT', 'Lexius', 'Notarius']) assert.match(html, new RegExp(`<strong>${name}</strong>`, 'u'), name);
   assert.match(html, /<strong>Stripe<\/strong><span class="front-state live">En ligne<\/span>/u);
   assert.match(html, /<strong>Notarius<\/strong><span class="front-state soon">À venir<\/span>/u);

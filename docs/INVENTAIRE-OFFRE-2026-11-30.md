@@ -24,7 +24,7 @@ Relevé fait par le fil « Revamp portal dashboard to premium level » (lot 13, 
 - `/avocat` : essai de 14 jours, codes d'invitation, « Dossiers prêts à accepter » filtrés par domaine; avant l'acceptation, ni pièces, ni messages, ni identité. EN LIGNE. Preuves : `docs/ESPACE-AVOCAT.md`; D-036.
 - Priorité : dossiers Premium puis Membre en tête, badge « Prioritaire ». EN LIGNE. Preuve : D-047.
 - Prix avocat (D-046, 27 nov., règle la plus récente) : carte demandée à l'inscription, 14 jours gratuits, puis 3 600 $/an ou 450 $/mois. Preuves : `platform/lib/pricing.mjs` (`LAWYER_PLANS`); `forfaits.html`.
-- Groupe Équipe (le numéro public fait sonner les avocats disponibles), appels et textos depuis un dossier, enregistrements : CLÉ, MIMT pas raccordé dans le dépôt.
+- Groupe Équipe (le numéro public fait sonner les avocats disponibles), appels et textos depuis un dossier, enregistrements : CLÉ. Clé et secret MIMT posés dans Coolify le 29 novembre; reste le numéro (855) 3-AVOCAT, en transfert chez Twilio (5 à 15 jours).
 - `/avocats` (annuaire public : nom du cabinet et ville) : EN LIGNE; « Top placement » à venir. Preuve : `docs/ANNUAIRE-AVOCATS.md`.
 - `/demandes` (boîte de réception) : CLÉ (`BESOINAVOCAT_INTAKE_REVIEWERS`).
 - `/demande` (formulaire public FR/EN) : page servie; envoi détaillé derrière `BESOINAVOCAT_INTAKE_REQUEST_ENABLED`.
@@ -48,8 +48,8 @@ Source : `platform/lib/pricing.mjs` et `forfaits.html`, CAD, taxes en sus.
 ## 4. Intégrations et téléphonie
 - MIMT, (855) 3-AVOCAT (855 328-6228) : numéro décidé (D-037). Code livré; il manque `PARTNERS=on` chez MIMT, la clé API, le webhook et l'entente Loi 25. Le propriétaire dit le 30 nov. que son autre assistant a terminé les textos; non confirmé dans le dépôt, donc « En activation » sur l'accueil.
 - Zoom, Google Agenda, Outlook, Clio : identifiants dans Coolify, clé de chiffrement créée automatiquement (D-048). « Prêts à connecter », mais aucun essai documenté avec un vrai compte; app Zoom en révision; Google en mode Test.
-- DocuSign : environnement `demo`. QuickBooks : `sandbox`, connexion seulement. CanLII : code prêt, clé jamais demandée (courriel prêt dans le Drive). Notarius : PRÉVU.
-- Abonnement agenda `.ics` : CLÉ (`BESOINAVOCAT_CALENDAR_FEED_ENABLED`). Resend : EN LIGNE. Twilio : SMS reçus seulement, retiré de la téléphonie. IA : `/api/capabilities` renvoie `ai:false`.
+- DocuSign : environnement `demo`. QuickBooks : `sandbox`, connexion seulement. CanLII : code prêt, clé demandée le 29 novembre 2026 (formulaire CanLII envoyé), en attente de réponse. Notarius : PRÉVU.
+- Abonnement agenda `.ics` : EN LIGNE (`BESOINAVOCAT_CALENDAR_FEED_ENABLED=true` depuis le 27 novembre). Resend : EN LIGNE. Twilio : SMS reçus seulement, retiré de la téléphonie. IA : `/api/capabilities` renvoie `ai:false`.
 
 ## 5. Applications
 - PWA : EN LIGNE; PWABuilder « store ready ».

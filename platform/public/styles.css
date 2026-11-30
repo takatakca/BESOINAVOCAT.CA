@@ -1705,3 +1705,20 @@ body.signed-out .app-shell { min-height: 100vh; }
   .communication-heading > div { flex: 1 1 200px; }
   .communication-heading .badge { margin-left: auto; }
 }
+/* Lot 17b — annuaire des clients. */
+.client-list { display: grid; gap: 14px; margin-top: 14px; }
+.client-card { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); overflow: hidden; }
+.client-head { display: flex; gap: 14px; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); background: #fbfbfd; }
+.client-head .avatar { width: 40px; height: 40px; flex: none; font-size: 13px; }
+.client-identity { flex: 1; min-width: 0; }
+.client-identity h3 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.client-identity p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.client-figures { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.client-figures strong { color: var(--ink); font-size: 15px; }
+.client-card .queue-item .tile-actions { display: flex; gap: 8px; align-items: center; }
+@media (max-width: 640px) {
+  .client-head { flex-wrap: wrap; }
+  .client-figures { flex-direction: row; gap: 12px; width: 100%; justify-content: space-between; align-items: center; }
+  .client-card .queue-item { grid-template-columns: 26px minmax(0, 1fr); }
+  .client-card .queue-item .tile-actions { grid-column: 2; }
+}

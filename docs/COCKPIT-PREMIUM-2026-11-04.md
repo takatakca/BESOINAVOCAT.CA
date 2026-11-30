@@ -162,6 +162,14 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 17 — repasse complète du tableau de bord connecté (30 novembre 2026)
+
+Consigne du propriétaire (07:45) : tout vérifier, finaliser, puis aller plus loin. Les 14 écrans de l'aperçu ont été capturés sur ordinateur et téléphone (`/mnt/project-files/dashboard/lot17/`).
+
+- **17a — finitions.** Le robot du guide et le bouton « Besoin d'aide ? » étaient empilés et se touchaient : le dock d'aide est une ligne (robot 46 px à gauche du bouton, panneau et menu au-dessus). Sur téléphone, le pied de page passait d'un bloc à l'autre sans espace (« besoinavocat.caUn outil… ») : il est en colonne. L'en-tête d'un rendez-vous replie l'étiquette d'état (« Votre chronomètre est arrêté ») sous la date au lieu d'écraser le titre.
+- **17b — annuaire des clients (D-052).** La page Clients disait « bientôt ». Elle liste maintenant les personnes clientes des dossiers où l'on est avocat ou responsable : nom et courriel du compte (rien d'inventé : « Nom non renseigné » sinon), nombre de dossiers, dernière activité (pièce ou message), et pour chaque dossier la référence, le domaine, l'état (en préparation, prêt à accepter, accepté) et un bouton Ouvrir. Trois chiffres en tête (personnes, dossiers suivis, prêts à accepter), un filtre local, et la recherche locale (Ctrl K) propose aussi les clients. Route `GET /api/clients` (session, sans paramètre) : seuls les dossiers suivis comme avocat ou responsable; une personne cliente obtient une liste vide. Aperçu : une personne fictive.
+- Fichiers : `platform/lib/store.mjs` (`listClients`), `platform/lib/case-matching.mjs` (`domainLabel`), `platform/server.mjs`, `platform/public/app.js` (`clientsView`, `loadClients`, recherche locale), `platform/public/styles.css` (blocs « Lot 17 » et « Lot 17b »), tests `api.test.mjs` et `cockpit.test.mjs`.
+
 ## Lot 16 — clavardage dans la salle vidéo (30 novembre 2026)
 
 Demande du propriétaire en test connecté : la salle vidéo (« En direct », Vous, Micro, Caméra, Quitter) n'avait pas de chat.

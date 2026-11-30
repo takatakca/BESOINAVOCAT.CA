@@ -205,3 +205,13 @@ test('D-035: the call to action reads « Préparer mon dossier » in both styles
   const html = '<a class="x" href="https://besoinavocat.ca/demande/">Trouver un avocat</a><span class="elementor-button-text">TROUVER MON AVOCAT</span><p>Besoinavocat vous aide à trouver un avocat rapidement.</p>';
   assert.equal(repositionCta(html), '<a class="x" href="https://besoinavocat.ca/demande/">Préparer mon dossier</a><span class="elementor-button-text">PRÉPARER MON DOSSIER</span><p>Besoinavocat vous aide à trouver un avocat rapidement.</p>');
 });
+
+test('D-056: the request and dashboard links open the portal, in both styles, words unchanged', () => {
+  assert.match(source, /html = toPortal\(html, domains\.get\(pagePath\)\);/);
+  const fn = source.match(/function toPortal\(html, domainId\) \{[\s\S]*?\n\}/)[0];
+  const requestHref = (domainId) => { const url = new URL('https://portail.besoinavocat.ca/demande'); if (domainId) url.searchParams.set('domaine', domainId); return url.href; };
+  const toPortal = new Function('requestHref', 'PORTAL', `${fn}; return toPortal;`)(requestHref, 'https://portail.besoinavocat.ca/');
+  const html = '<a class="b" href="/demande">PRÉPARER MON DOSSIER</a><a href="/demande/">Décrire mon besoin ↗</a><a href="/tableau-de-bord/">Tableau de bord ↗</a><a href="/demande-provision-frais/">Demande provision frais</a>';
+  assert.equal(toPortal(html), '<a class="b" href="https://portail.besoinavocat.ca/demande">PRÉPARER MON DOSSIER</a><a href="https://portail.besoinavocat.ca/demande">Décrire mon besoin ↗</a><a href="https://portail.besoinavocat.ca/?signup=1">Tableau de bord ↗</a><a href="/demande-provision-frais/">Demande provision frais</a>');
+  assert.match(toPortal('<a href="/demande/">x</a>', 'family'), /href="https:\/\/portail\.besoinavocat\.ca\/demande\?domaine=family"/);
+});

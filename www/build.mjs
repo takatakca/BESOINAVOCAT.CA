@@ -126,6 +126,15 @@ function repositionCta(html) {
   });
 }
 
+// Owner's instruction of 30 November 2026 (D-056): the site's request and dashboard links open the portal, where the
+// guided request leads to signup and every answer becomes the person's first file. Only the destination changes; words,
+// layout and colours stay as on WordPress. A page of a domain of law opens the request with that domain already chosen.
+function toPortal(html, domainId) {
+  return html
+    .replace(/(\shref=["'])\/demande\/?(["'])/g, (m, before, after) => before + requestHref(domainId) + after)
+    .replace(/(\shref=["'])\/tableau-de-bord\/?(["'])/g, (m, before, after) => before + new URL('/?signup=1', PORTAL).href + after);
+}
+
 // Approved migration repairs: keep the mirror unchanged and repair only known dead destinations in the build.
 function repairKnownReferences(html, { loginLinks = true } = {}) {
   const images = {
@@ -219,6 +228,7 @@ for (const { file, path } of files) {
   html = localFonts(relativeLinks(html));
   // D-033: even in the exact copy, the two dead jurigo.ca images and the dead /contact/ link work (they are broken on WordPress too).
   html = EXACT ? repairKnownReferences(html, { loginLinks: false }) : repairKnownReferences(withoutWordPressEndpoints(html));
+  html = toPortal(html, domains.get(pagePath));
   html = withPaletteFixes(bridge(recolourHtml(repositionCta(EXACT ? html : wireButtons(html, domains.get(pagePath), pagePath)))));
   html = withLocalConsent(consentLabels(html));
   if (!EXACT && pagePath.endsWith('/') && html.includes('rel="canonical"')) html = withSearchMetadata(html, pagePath);

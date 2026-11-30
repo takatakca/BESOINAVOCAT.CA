@@ -162,6 +162,11 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 30 — la personne cliente dans la liste des dossiers de l'avocat (30 novembre 2026)
+
+`store.listCases()` renvoie `client: { subject, name }` (première personne « client » du dossier, nom de compte si elle en a un) pour l'avocat ou le responsable; `null` pour la personne cliente elle-même. `app.js` : `clientOf(item)`; la ligne sous le titre dans la liste de gauche affiche « RÉF · Jeanne Tremblay » (sinon le libellé d'accès comme avant); la carte de dossier affiche « Jeanne Tremblay · Créé le … »; le filtre local des dossiers cherche aussi le nom.
+- Tests : api « lot 30 », cockpit « lot 30 ». 474/474. Capture : `/mnt/project-files/dashboard/lot30/avocat-liste-zoom.png`.
+
 ## Lot 29 — l'accueil du client nomme son avocat (30 novembre 2026)
 
 `live.js` : `lawyerName()` lit `bridge.people()` (nouvel accès du pont, `state.detail.people`, lot 25) et prend le nom du premier avocat (sinon du responsable) du dossier. Sur l'accueil du client : « Me X attend une pièce », « Écrire à Me X », « Date communiquée par Me X est passée », « Dates communiquées par Me X », « Me X vous écrira ici ». Sans compte nommé : « Votre avocat » comme avant.

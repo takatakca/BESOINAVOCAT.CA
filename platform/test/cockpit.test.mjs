@@ -1105,3 +1105,18 @@ test('lot 26: the dossier head lists its people (you first, then lawyer, then cl
   h.ui.state.demo = true;
   assert.ok(!h.ui.workspaceView().includes('ws-people'), 'nothing in demo');
 });
+
+test('lot 30: dossier rows and cards show the client’s name to the lawyer; the client sees her role as before', () => {
+  const h = harness(); const { cases } = signedIn(h);
+  cases[0].client = { subject: 'client-fictif', name: 'Jeanne Tremblay' };
+  cases[1].client = { subject: 'client-2', name: null };
+  let html = h.ui.workspaceView();
+  assert.ok(html.includes('FICTIF-A · Jeanne Tremblay</small>'), 'row: client name instead of the access label');
+  assert.ok(html.includes('FICTIF-B · Avocat</small>'), 'no account name: role as before');
+  h.ui.state.view = 'cases'; h.ui.render();
+  html = h.main();
+  assert.ok(html.includes('<p>Jeanne Tremblay · Créé le '), 'card: client before the creation date');
+  assert.ok(html.includes('data-case-filter="dossier fictif a fictif-a jeanne tremblay"'), 'the local filter finds the client');
+  cases[0].role = 'client';
+  assert.ok(!h.ui.workspaceView().includes('Jeanne Tremblay'), 'a client never sees this line');
+});

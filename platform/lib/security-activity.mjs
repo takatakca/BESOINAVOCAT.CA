@@ -21,20 +21,22 @@ const MINE = Object.freeze({
   'calendar_feed.revoked': 'Lien d’agenda révoqué',
   'invitation.accepted': 'Invitation à un dossier acceptée',
   'support.ticket.created': 'Demande d’aide envoyée',
+  'security.new_device': 'Connexion depuis un nouvel appareil',
 });
 const ALERTS = ['call.verification.invalid', 'call.verification.blocked'];
 const DAY = 86_400_000;
+const deviceOf = raw => { try { const label = JSON.parse(raw || '{}').label; return typeof label === 'string' ? label.slice(0, 60) : null; } catch { return null; } };
 
-export function createSecurityActivity({ db, names = () => ({}), clock = Date.now }) {
+export function createSecurityActivity({ db, names = () => ({}), devices = () => [], clock = Date.now }) {
   if (!db) throw new Error('Security activity requires db');
   const sql = query => db.prepare(query);
   return {
     read(user) {
       const since = new Date(clock() - 30 * DAY).toISOString();
-      const mine = sql(`SELECT a.action, a.createdAt, a.caseId, c.title FROM audit_events a LEFT JOIN cases c ON c.tenantId=a.tenantId AND c.id=a.caseId
+      const mine = sql(`SELECT a.action, a.createdAt, a.caseId, a.details, c.title FROM audit_events a LEFT JOIN cases c ON c.tenantId=a.tenantId AND c.id=a.caseId
         WHERE a.tenantId=? AND a.subject=? AND a.createdAt>? AND a.action IN (${Object.keys(MINE).map(() => '?').join(',')}) ORDER BY a.createdAt DESC LIMIT 40`)
         .all(user.tenantId, user.subject, since, ...Object.keys(MINE))
-        .map(r => ({ at: r.createdAt, action: r.action, label: MINE[r.action], caseTitle: r.title || null }));
+        .map(r => ({ at: r.createdAt, action: r.action, label: MINE[r.action], caseTitle: r.title || null, detail: r.action === 'security.new_device' ? deviceOf(r.details) : null }));
       const rows = sql(`SELECT a.action, a.createdAt, a.caseId, a.subject, c.title, o.role FROM audit_events a
         JOIN members m ON m.tenantId=a.tenantId AND m.caseId=a.caseId AND m.subject=?
         JOIN cases c ON c.tenantId=a.tenantId AND c.id=a.caseId
@@ -44,7 +46,7 @@ export function createSecurityActivity({ db, names = () => ({}), clock = Date.no
       const named = names(user.tenantId, rows.map(r => r.subject));
       const alerts = rows.map(r => ({ at: r.createdAt, caseId: r.caseId, caseTitle: r.title, blocked: r.action === 'call.verification.blocked',
         who: named[r.subject] || ({ owner: 'Responsable du dossier', lawyer: 'Avocat du dossier', client: 'Personne cliente' })[r.role] || 'Membre du dossier' }));
-      return { since, mine, alerts };
+      return { since, mine, alerts, devices: devices(user) };
     },
   };
 }

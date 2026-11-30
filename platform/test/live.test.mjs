@@ -682,5 +682,5 @@ test('lot 53: the security panel shows alerts first, then my activity; the verif
   assert.match(live, /action === 'support-report'\) \{ support\.compose = true; support\.preset = 'securite'; bridge\.navigate\('settings'\)/u);
   assert.match(live, /security: paintSecurity/u);
   const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
-  assert.match(app, /data-live="security" aria-label="Sécurité de mon compte"/u);
+  assert.match(app, /data-live="security" id="securite" aria-label="Sécurité de mon compte"/u);
 });

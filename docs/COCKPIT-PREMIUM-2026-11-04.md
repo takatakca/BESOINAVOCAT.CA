@@ -5,6 +5,13 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+
+## Lot 57 (2026-11-30) : avis « Nouvelle connexion à votre compte »
+
+- À chaque ouverture du portail, le navigateur est reconnu par une empreinte hachée de son identifiant. L'adresse IP n'est jamais gardée.
+- Le premier appareil d'un compte est noté sans avis. Ensuite, tout appareil jamais vu déclenche un avis à la personne elle-même (courriel confirmé et appareils inscrits) : « Si ce n'était pas vous, changez votre mot de passe ou votre accès Google et écrivez au service à la clientèle (Sécurité) ».
+- Réglages, « Sécurité de mon compte » (#securite) : nouvelle ligne « Connexion depuis un nouvel appareil » (navigateur et système), plus la liste des appareils avec leur première et leur dernière utilisation. Au plus 20 appareils gardés.
+
 ## Lot 56 (2026-11-30) : portail plus rapide
 
 - Les fichiers texte du portail (JS, CSS, HTML, JSON, SVG de plus de 1 Ko) sont envoyés compressés en brotli, ou en gzip pour un vieux navigateur. Les 5 plus gros fichiers passent de 834 Ko à 193 Ko, donc environ 4 fois moins à télécharger sur un téléphone.

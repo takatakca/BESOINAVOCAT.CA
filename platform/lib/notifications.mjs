@@ -27,6 +27,8 @@ export const NOTICE_KINDS = Object.freeze({
   // Lot 55 : service à la clientèle. Ces deux avis visent des personnes précises (pas les membres d'un dossier).
   support_answered: { audience: 'direct', subject: 'Le service à la clientèle vous a répondu', body: 'L’équipe BesoinAvocat a répondu à votre demande d’aide. Lisez la réponse dans le portail : Réglages, « Service à la clientèle ».' },
   support_urgent: { audience: 'direct', subject: 'Demande urgente : sécurité ou appel suspect', body: 'Une personne signale un problème de sécurité ou un appel suspect. La demande est en tête de la file de soutien du portail.' },
+  // Lot 57 : nouvelle connexion; avis à la personne elle-même seulement.
+  new_device: { audience: 'direct', subject: 'Nouvelle connexion à votre compte', body: 'Votre compte BesoinAvocat vient d’être ouvert sur un appareil ou un navigateur qu’il n’avait jamais utilisé. Si c’était vous, rien à faire. Sinon, changez tout de suite votre mot de passe ou votre accès Google, puis écrivez au service à la clientèle (catégorie « Sécurité ») depuis le portail.' },
   message_posted: { audience: 'others', subject: 'Nouveau message dans votre dossier', body: 'Un nouveau message vous attend dans votre dossier BesoinAvocat.' },
 });
 // Personnes à aviser d'un événement de dossier, rôle relu maintenant; jamais l'auteur de l'événement.
@@ -116,9 +118,9 @@ export function createNotifications({ db, audit, config = notificationConfigurat
   }
 
   // Avis à des personnes nommées (service à la clientèle). Jamais l'auteur de l'événement.
-  async function direct(actor, subjects, kind) {
+  async function direct(actor, subjects, kind, { includeActor = false } = {}) {
     if (!config.configured || NOTICE_KINDS[kind]?.audience !== 'direct') return { sent: 0 };
-    const rows = [...new Set(subjects)].filter(subject => subject && subject !== actor.subject)
+    const rows = [...new Set(subjects)].filter(subject => subject && (includeActor || subject !== actor.subject))
       .map(subject => sql("SELECT * FROM notification_contacts WHERE tenantId=? AND subject=? AND status='verified' AND paused=0").get(actor.tenantId, subject)).filter(Boolean);
     return sendTo(rows, null, kind);
   }

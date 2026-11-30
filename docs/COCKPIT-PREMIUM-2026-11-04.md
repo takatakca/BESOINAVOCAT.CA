@@ -162,6 +162,14 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 25 — noms des personnes à la place des identifiants (30 novembre 2026)
+
+Dans Échanges, Temps, Usage, la Chronologie et le fil d'activité, l'auteur était affiché par son identifiant technique (`authorSubject`, par ex. un UUID). Désormais :
+- `store.details()` renvoie `people` : pour chaque membre du dossier, `{ role, name }`, le nom venant de `client_accounts` ou `lawyer_accounts` quand un compte existe (jointure protégée : si une table n'existe pas encore, `name` vaut `null`). Aucun courriel exposé.
+- `app.js` : `personName(subject, { self })` → « vous » / « Vous » pour soi-même, le nom du compte sinon, sinon un libellé de rôle (« Votre avocat », « Personne cliente », « Responsable du dossier »), et en dernier recours l'identifiant. `avatarOf(subject)` donne les initiales du nom dans les bulles d'échange (VO pour soi, ÉC sans nom). `initials()` ignore désormais « Me » / « Maître ».
+- Tests : api « lot 25 » (`people` dans `GET /api/cases/{id}`), cockpit « lot 25 » et « lot 25b ». 468/468.
+- Captures (session réelle, comptes fictifs) : `/mnt/project-files/dashboard/lot25b/`.
+
 ## Lot 24 — les dates partagées par l'avocat sur l'accueil du client (30 novembre 2026)
 
 - **Quoi** : sur l'accueil du client (« Votre prochaine étape »), une échéance que l'avocat a cochée « visible par le client » et qui tombe dans les 7 prochains jours devient la prochaine étape, juste après une pièce demandée et avant le prochain rendez-vous (« Date à retenir : dans 3 j », ou « Une date communiquée par votre avocat est passée », liseré bordeaux). Sous les quatre actions, un bloc « Dates communiquées par votre avocat · 7 prochains jours » liste ces dates. Les dates internes de l'avocat ne sont jamais envoyées au client (filtre serveur de `/api/deadlines/upcoming`, inchangé).

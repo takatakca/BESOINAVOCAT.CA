@@ -80,6 +80,14 @@ export function createStore({ dbPath, blobDir, blobKey = null }) {
   function audit(user, caseId, action, targetId = null, details = {}) {
     sql('INSERT INTO audit_events VALUES (?,?,?,?,?,?,?,?)').run(randomUUID(), user.tenantId, user.subject, caseId, action, targetId, now(), JSON.stringify(details));
   }
+  const accountTables = () => sql("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('client_accounts','lawyer_accounts')").all().map(r => r.name);
+  function people(tenantId, caseId) {
+    const have = accountTables();
+    const nameOf = have.length ? `COALESCE(${have.includes('lawyer_accounts') ? 'l.name,' : ''}${have.includes('client_accounts') ? 'c.name,' : ''}NULL) AS name` : 'NULL AS name';
+    const joins = `${have.includes('client_accounts') ? ' LEFT JOIN client_accounts c ON c.subject=m.subject AND c.tenantId=m.tenantId' : ''}${have.includes('lawyer_accounts') ? ' LEFT JOIN lawyer_accounts l ON l.subject=m.subject AND l.tenantId=m.tenantId' : ''}`;
+    const rows = sql(`SELECT m.subject, m.role, ${nameOf} FROM members m${joins} WHERE m.tenantId=? AND m.caseId=? ORDER BY m.role, m.subject`).all(tenantId, caseId);
+    return Object.fromEntries(rows.map(r => [r.subject, { role: r.role, name: r.name || null }]));
+  }
   function access(user, caseId, allowed = ROLES) {
     identifier(caseId);
     const row = sql(`SELECT c.*,m.role FROM cases c JOIN members m ON c.tenantId=m.tenantId AND c.id=m.caseId
@@ -156,6 +164,10 @@ export function createStore({ dbPath, blobDir, blobKey = null }) {
     // Lot 21 : « nouveautés » par dossier = pièces et messages d'autres personnes arrivés depuis la dernière fois que
     // cette personne a ouvert le dossier (dernier événement `case.read` du journal). Rien n'est stocké en plus : le journal
     // existant suffit, et ouvrir le dossier remet le compte à zéro de lui-même.
+    // Lot 25 : qui est qui dans le dossier. Les noms viennent des comptes (client_accounts, lawyer_accounts, même base),
+    // le rôle de la table members; un membre sans compte garde son identifiant. Les tables de comptes sont créées par
+    // leurs modules : sans elles (magasin seul, tests unitaires), la liste se limite aux rôles.
+    people,
     listCases(user) {
       const lastRead = `(SELECT MAX(a.createdAt) FROM audit_events a WHERE a.tenantId=c.tenantId AND a.caseId=c.id AND a.subject=m.subject AND a.action='case.read')`;
       return sql(`SELECT c.*,m.role,
@@ -203,7 +215,7 @@ export function createStore({ dbPath, blobDir, blobKey = null }) {
       const messages = sql('SELECT * FROM messages WHERE tenantId=? AND caseId=? ORDER BY createdAt,id').all(...args).map(publicRow);
       const timeEntries = sql('SELECT * FROM time_entries WHERE tenantId=? AND caseId=? ORDER BY createdAt,id').all(...args).map(publicRow);
       audit(user, caseId, 'case.read', caseId);
-      return { case: publicCase(item), documents, messages, timeEntries };
+      return { case: publicCase(item), documents, messages, timeEntries, people: people(user.tenantId, caseId) };
     },
     addDocument(user, caseId, value) {
       access(user, caseId);

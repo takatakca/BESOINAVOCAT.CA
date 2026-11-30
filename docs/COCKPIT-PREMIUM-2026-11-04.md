@@ -162,6 +162,11 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 42 — la file de travail et la prochaine étape du client mènent aussi à la ligne même (30 novembre 2026)
+
+- Même mécanisme que le lot 41, étendu : tout bouton de navigation peut porter la référence d'une ligne (`data-ref-kind`, `data-ref-id`). Dans la file de travail de l'avocat : « Valider » un temps ou un usage, « Voir » un rendez-vous, « Ouvrir » un chronomètre en cours, « Vérifier » une pièce fournie, « Voir » une échéance (y compris celle d'un autre dossier : la référence survit au chargement du dossier, `open-case-view`). Dans la prochaine étape du client (`live.js`) : « Voir les échéances » et « Voir le rendez-vous ». Les lignes d'usage portent désormais `data-ref="usage:…"`.
+- Vérifié en navigateur réel : avocat (temps à valider, échéance), cliente (date à retenir) : la ligne est soulignée, au focus et à l'écran; aucune erreur de console. Balayage QA complet sans constat. Captures : `/mnt/project-files/dashboard/lot42/`. Test `cockpit.test.mjs` lot 42 (lot 23 ajusté). 484/484 tests.
+
 ## Lot 41 — « Ouvrir » depuis la chronologie mène à la ligne même (30 novembre 2026)
 
 - Jusqu'ici, le bouton « Ouvrir … » d'un événement de la chronologie changeait seulement d'onglet; la personne devait ensuite retrouver la pièce, l'échange ou le rendez-vous elle-même. Le bouton porte maintenant la référence de l'événement (`data-ref-kind`, `data-ref-id`, déjà fournies par `lib/case-timeline.mjs`), et chaque ligne des vues cibles la porte aussi (`data-ref="document:…"`, `message:…`, `time:…`, `session:…`; les panneaux vivants exposent `id="request-…"` et `id="deadline-…"`). Après le rendu, `revealPending()` (`public/app.js`) fait défiler jusqu'à la ligne, lui donne le focus et la souligne trois secondes (`.is-revealed`, trait bordeaux qui s'efface; sans animation si la personne préfère moins de mouvement). Les panneaux vivants arrivant après le rendu, l'outil réessaie un moment, puis abandonne sans bruit; un nouveau rendu pendant les trois secondes ré-applique le trait sans refaire défiler. Ouvrir une pièce lève aussi les filtres de catégorie du registre, pour qu'elle soit visible.

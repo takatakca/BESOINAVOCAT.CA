@@ -1051,9 +1051,9 @@ test('lot 23: the work queue lists the pieces a client provided (to check) and t
   h.context.window.BALive = { afterRender() {}, workExtras: () => extras };
   h.ui.render();
   const rows = (h.main().match(/<ol class="queue-list">.*?<\/ol>/su) || [''])[0].replace(/<svg.*?<\/svg>/gu, '');
-  assert.ok(rows.includes('<strong>Pièce fournie à vérifier : Relevé bancaire</strong><small>Pièce jointe : releve-fictif.pdf</small></span><button type="button" class="button secondary small" data-view="documents">Vérifier</button>'), rows);
+  assert.ok(rows.includes('<strong>Pièce fournie à vérifier : Relevé bancaire</strong><small>Pièce jointe : releve-fictif.pdf</small></span><button type="button" class="button secondary small" data-view="documents" data-ref-kind="request" data-ref-id="r1">Vérifier</button>'), rows);
   assert.ok(!rows.includes('Pièce fournie à vérifier : Bail'), 'a piece still requested is the client’s job, not the lawyer’s');
-  assert.ok(rows.includes('<strong>Échéance : Audience</strong><small>2026-12-03 à 09:30 · Dossier fictif B</small></span><button type="button" class="button secondary small" data-action="open-case-view" data-id="case-b" data-section="communications">Voir</button>'), rows);
+  assert.ok(rows.includes('<strong>Échéance : Audience</strong><small>2026-12-03 à 09:30 · Dossier fictif B</small></span><button type="button" class="button secondary small" data-action="open-case-view" data-id="case-b" data-section="communications" data-ref-kind="deadline" data-ref-id="d1">Voir</button>'), rows);
   assert.ok(rows.includes('<strong>Échéance : Dépôt de la défense</strong><small>2026-11-28 · Dossier fictif A · dépassée</small></span><button type="button" class="button small" data-action="open-case-view" data-id="case-a"'), 'an overdue deadline gets the primary button');
   h.context.window.BALive = { afterRender() {}, workExtras: () => ({ requests: null, deadlines: null }) };
   h.ui.render();
@@ -1143,7 +1143,7 @@ test('lot 41: « Ouvrir » from the timeline carries the event reference and rev
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   const live = readFileSync(new URL('../public/live.js', import.meta.url), 'utf8');
   assert.match(app, /data-action="timeline-open" data-view="\$\{TIMELINE_VIEW\[e\.type\]\}"\$\{e\.ref\?\.kind && e\.ref\?\.id \? ` data-ref-kind=/u);
-  assert.match(app, /state\.revealRef = button\.dataset\.action === 'timeline-open' && refKind && refId \? \{ kind: refKind, id: refId \} : null;/u, 'set before the generic data-view navigation, which returns early');
+  assert.match(app, /state\.revealRef = refKind && refId \? \{ kind: refKind, id: refId \} : null;/u, 'set before the generic data-view navigation, which returns early');
   assert.match(app, /if \(state\.revealRef\?\.kind === 'document'\) \{ state\.documentCategory = ''; state\.onlyUnresolved = false; \}/u, 'a filtered-out document is shown again');
   assert.match(app, /if \(state\.revealRef\) revealPending\(\);/u, 'render triggers the reveal');
   assert.match(app, /document\.querySelector\(`\[data-ref="\$\{ref\.kind\}:\$\{ref\.id\}"\]`\) \|\| document\.getElementById\(`\$\{ref\.kind\}-\$\{ref\.id\}`\)/u);
@@ -1153,4 +1153,12 @@ test('lot 41: « Ouvrir » from the timeline carries the event reference and rev
   assert.match(app, /if \(target\.classList\.contains\('is-revealed'\)\) return;/u, 'a re-render during the three seconds re-applies the mark without scrolling again');
   assert.match(styles, /\.is-revealed \{ outline: 2px solid var\(--wine\)/u);
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\) \{ \.is-revealed \{ animation: none; \} \}/u);
+});
+
+test('lot 42: the work queue and the client next step carry the reference of the row they point to', () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const live = readFileSync(new URL('../public/live.js', import.meta.url), 'utf8');
+  for (const ref of ['data-view="communications" data-ref-kind="session" data-ref-id="${esc(item.id)}">Voir<', 'data-view="communications" data-ref-kind="session" data-ref-id="${esc(item.id)}">Ouvrir<', 'data-view="time" data-ref-kind="time" data-ref-id="${esc(entry.id)}">Valider<', 'data-view="usage" data-ref-kind="usage" data-ref-id="${esc(entry.id)}">Valider<', 'data-view="documents" data-ref-kind="request" data-ref-id="${esc(r.id)}">Vérifier<', 'data-section="communications" data-ref-kind="deadline" data-ref-id="${esc(d.id)}">Voir<', '<tr data-ref="usage:${esc(entry.id)}">']) assert.ok(app.includes(ref), ref);
+  assert.match(app, /if \(action === 'open-case-view'[^\n]*state\.revealRef = button\.dataset\.refKind && button\.dataset\.refId \? \{ kind: button\.dataset\.refKind, id: button\.dataset\.refId \} : null; void loadCase\(/u, 'a deadline of another dossier is revealed after that dossier loads');
+  for (const ref of ['data-view="communications" data-ref-kind="deadline" data-ref-id="${esc(soon.id)}">Voir les échéances<', 'data-view="communications" data-ref-kind="session" data-ref-id="${esc(next.id)}">Voir le rendez-vous<']) assert.ok(live.includes(ref), ref);
 });

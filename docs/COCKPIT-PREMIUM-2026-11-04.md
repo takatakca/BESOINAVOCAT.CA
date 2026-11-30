@@ -162,6 +162,12 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 22 — nouveautés dans la « Vue d'ensemble » de l'accueil (30 novembre 2026)
+
+- **Quoi** : la « Vue d'ensemble » de l'accueil (tous les dossiers d'un coup d'œil) montre, pour chaque dossier, une pastille bordeaux « N nouveautés » en tête de ses chiffres, qui ouvre directement la section concernée (Pièces s'il y a une pièce nouvelle, sinon Échanges). L'en-tête du panneau totalise les nouveautés de tous les dossiers.
+- **Code** : `platform/public/app.js` (`casesOverview`), `platform/public/styles.css` (`.overview-figure.overview-new`). Même source que le lot 21 (`item.unread`), aucun appel de plus.
+- **Tests** : `cockpit.test.mjs` (lot 22). Captures : `/mnt/project-files/dashboard/lot22/`.
+
 ## Lot 21 — « nouveautés » par dossier (30 novembre 2026)
 
 - **Quoi** : dans la liste des dossiers de l'espace de travail, une pastille bordeaux avec le nombre de pièces et d'échanges déposés **par d'autres personnes** depuis la dernière ouverture du dossier par cette personne (infobulle « 3 nouveautés : 2 pièces, 1 échange »). Sur les cartes de la vue Dossiers, la même information en étiquette. Ouvrir le dossier efface la pastille tout de suite (localement) et pour de bon (le serveur enregistre déjà `case.read`).

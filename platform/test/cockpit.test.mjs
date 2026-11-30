@@ -1029,3 +1029,13 @@ test('lot 21: dossier rows and cards show the news count others added; opening t
 test('lot 21b: the Chronologie is reachable from the case tools menu (phones have no dossier tab bar)', () => {
   assert.match(index, /<nav class="primary-nav secondary-nav" aria-label="Outils du dossier">\s*<button type="button" data-view="timeline" title="Chronologie du dossier"><span class="nav-icon" data-icon="list"><\/span><span class="nav-text">Chronologie<\/span><\/button>/u);
 });
+
+test('lot 22: the home overview lists the news of each dossier first, with a jump to the right section', () => {
+  const h = harness(); const { cases } = signedIn(h);
+  cases[1].unread = { documents: 0, messages: 2, total: 2 };
+  h.ui.state.overview = { 'case-b': { summary: { toVerify: 0, messages: 2, submitted: 0, next: null, running: 0, toApprove: 0 }, at: Date.now() } };
+  h.ui.render();
+  assert.match(h.main(), /<button type="button" class="overview-figure overview-new" data-action="open-case-view" data-id="case-b" data-section="messages" title="2 nouveautés : 2 échanges"><strong class="mono">2<\/strong> nouveautés<\/button>/u);
+  assert.doesNotMatch(h.main(), /data-id="case-a" data-section="[a-z]+" title="[^"]*nouveaut/u);
+  assert.match(h.main(), /<h2 id="cases-overview-title">Vue d’ensemble<\/h2>(?:(?!<ul).)*<span class="badge wine" title="[^"]+">2 nouveautés<\/span><span class="badge outline mono">2<\/span>/su, 'the heading totals the news of all dossiers');
+});

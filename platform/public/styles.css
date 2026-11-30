@@ -1837,3 +1837,6 @@ body.signed-out .app-shell { min-height: 100vh; }
 .ws-case-new { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--wine); color: #fff; font-size: 11px; font-weight: 700; margin-right: 4px; }
 .case-new { font-weight: 600; }
 .ws-cases > li { min-width: 0; } /* un titre long ne pousse plus la pastille hors de la colonne (élément de grille : min-width auto) */
+.overview-figure.overview-new { border-color: var(--wine); background: var(--wine); color: #fff; } /* lot 22 : nouveautés aussi dans la vue d'ensemble de l'accueil */
+.overview-figure.overview-new:hover { background: var(--wine-dark); }
+.overview-figure.overview-new strong { color: #fff; }

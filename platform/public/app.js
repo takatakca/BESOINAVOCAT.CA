@@ -529,6 +529,13 @@
   }
   function joinUrlFor(item) { return item?.kind === 'video' ? safeZoomUrl(item.joinUrl) || safeZoomUrl(meetingLink(item)?.url) : null; }
   function isClientSide() { return !['owner', 'lawyer'].includes(currentCase()?.role); }
+  // Lot 49 : l'avocat qui a accepté le dossier, nommé tel quel (« Me » ajouté une seule fois).
+  function caseLawyerName() {
+    const found = Object.values(state.detail?.people || {}).find(p => p?.role === 'lawyer' && p.name);
+    if (!found) return null;
+    const bare = String(found.name).trim().replace(/^(?:Me|Maître)\.?\s+/iu, '');
+    return bare ? `Me ${bare}` : null;
+  }
   // Lot 10 : une personne cliente (aucun dossier où elle est avocate ou propriétaire) ne voit pas les entrées réservées au cabinet.
   const LAWYER_ONLY_VIEWS = ['clients', 'usage', 'time'];
   function clientOnlyAccount() { return ['demo', 'authenticated'].includes(state.mode) && state.cases.length > 0 && state.cases.every(item => !['owner', 'lawyer'].includes(item?.role)); }
@@ -544,7 +551,7 @@
     // être remplacé par l'adresse réelle de l'avocat. Montrées au client et au responsable du dossier,
     // jamais à l'avocat ni dans l'aperçu. Décision du propriétaire, 2026-11-11 08:17 EST : afficher aussi côté responsable.
     const lawyerContact = !state.demo && currentCase()?.role !== 'lawyer' ? `<div class="contact-row"><span><strong>Téléphone de votre avocat</strong><small>Avocat Remplacement — numéro fourni par le propriétaire.</small></span><a class="button secondary small" href="tel:+15149490887">${icon('phone')}(514) 949-0887</a></div><div class="contact-row"><span><strong>Communiquer avec votre avocat</strong><small>Par chat, le message reste dans les échanges du dossier. Par courriel, à l’adresse temporaire ci-dessous.</small></span><span class="tile-actions"><button type="button" class="button secondary small" data-view="messages">${icon('message')}Par chat</button><a class="button secondary small" href="mailto:6280.ca@gmail.com">Par courriel</a></span></div><p class="table-subtext">Courriel temporaire de l’avocat : 6280.ca@gmail.com — adresse à confirmer ou à remplacer par l’adresse réelle de votre avocat.</p>` : '';
-    return `<section class="contact-card" aria-labelledby="contact-title"><h3 id="contact-title">${client ? 'Votre avocat' : 'La personne cliente'}</h3><p>${next ? `Prochain rendez-vous : ${esc(date(next.scheduledAt, true))}` : 'Aucun rendez-vous planifié dans ce dossier.'}</p><div class="contact-call"><span><strong>${client ? 'Appeler mon avocat' : 'Joindre la personne cliente'}</strong><small>${join ? 'Rejoindre la réunion Zoom prévue' : 'Demande de rappel déposée au dossier'}</small></span><button type="button" class="button call" data-action="call-lawyer"${callable}>${icon('phone')}Appeler</button></div>${lawyerContact}<div class="contact-row"><span><strong>Messages vidéo</strong><small>Expliquez en images, 5 minutes au plus.</small></span><button type="button" class="button secondary small" data-action="record-video"${record}>${icon('video')}Enregistrer</button></div>${list}</section>`;
+    return `<section class="contact-card" aria-labelledby="contact-title"><h3 id="contact-title">${client ? 'Votre avocat' : 'La personne cliente'}</h3>${client && !state.demo ? `<p class="contact-who">${caseLawyerName() ? `<strong>${esc(caseLawyerName())}</strong> a accepté votre dossier.` : 'Aucun avocat n’a encore accepté votre dossier.'}</p>` : ''}<p>${next ? `Prochain rendez-vous : ${esc(date(next.scheduledAt, true))}` : 'Aucun rendez-vous planifié dans ce dossier.'}</p><div class="contact-call"><span><strong>${client ? 'Appeler mon avocat' : 'Joindre la personne cliente'}</strong><small>${join ? 'Rejoindre la réunion Zoom prévue' : 'Demande de rappel déposée au dossier'}</small></span><button type="button" class="button call" data-action="call-lawyer"${callable}>${icon('phone')}Appeler</button></div>${lawyerContact}<div class="contact-row"><span><strong>Messages vidéo</strong><small>Expliquez en images, 5 minutes au plus.</small></span><button type="button" class="button secondary small" data-action="record-video"${record}>${icon('video')}Enregistrer</button></div>${list}</section>`;
   }
   function uploadsHtml() {
     const label = { queued: 'En attente', sending: 'Envoi…', done: 'Ajoutée', failed: 'Échec' };
@@ -1790,7 +1797,7 @@
     const summary = profile.summary ? `<p class="ready-summary">${esc(profile.summary)}</p>` : (client ? '<p class="ready-summary muted">Aucun résumé pour l’instant : quelques phrases aident l’avocat à comprendre votre situation.</p>' : '');
     let tone = 'prep', title, text, actions;
     if (profile.status === 'accepte') {
-      tone = 'ok'; title = 'Dossier accepté par un avocat';
+      tone = 'ok'; title = caseLawyerName() ? `Dossier accepté par ${caseLawyerName()}` : 'Dossier accepté par un avocat';
       text = `Accepté le ${esc(date(profile.acceptedAt, true))}. ${client ? 'Les conditions du mandat se conviennent maintenant entre vous, dans les messages du dossier.' : 'Convenez des conditions du mandat avec la personne cliente dans les messages du dossier.'}`;
       actions = `<button type="button" class="button small" data-view="messages">${icon('message')}Ouvrir les messages</button>`;
     } else if (profile.status === 'pret') {

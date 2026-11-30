@@ -580,3 +580,7 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - Fichiers : platform/public/app.js, platform/test/cockpit.test.mjs, platform/test/deadlines.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
 - Tests 493/493.
 - 19:58 UTC FUSION lot 48 : PR #172 fusionnée (squash, 2b11f39). Déploiement demandé au fil « Terminer ce qui reste » (marqueur « readyChip » dans /app.js).
+
+### 2026-11-30 20:10 UTC — DÉBUT, FIN ET PR lot 49 (fil Dashboard) : la personne cliente voit quel avocat a accepté son dossier
+- Fichiers : platform/public/app.js, platform/public/styles.css, platform/test/cockpit.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
+- Tests 494/494. Lot 48 fusionné (2b11f39), mise en ligne quand l'ordinateur du propriétaire revient.

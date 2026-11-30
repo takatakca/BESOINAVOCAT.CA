@@ -68,3 +68,38 @@ test('lot 52: a person opens a help request, the support team answers from its q
     for (const a of ['support.ticket.created', 'support.ticket.answered', 'support.ticket.status', 'support.ticket.message']) assert.ok(actions.includes(a), a);
   } finally { app.close(); await rm(dir, { recursive: true, force: true }); }
 });
+
+test('lot 55: a team answer notifies the person; a « sécurité » request notifies the team; never the author, never by case membership', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { createSupport } = await import('../lib/support.mjs');
+  const { NOTICE_KINDS, caseAudience } = await import('../lib/notifications.mjs');
+  const db = new DatabaseSync(':memory:');
+  const events = [];
+  const support = createSupport({ db, audit: () => {}, isAgent: u => u.subject === 'agent', onEvent: (kind, actor, ticket) => events.push([kind, actor.subject, ticket.subject]) });
+  const person = { tenantId: 't1', subject: 'personne', active: true }, agent = { tenantId: 't1', subject: 'agent', active: true };
+  const normal = support.create(person, { category: 'technique', title: 'Écran', body: 'Bonjour' }).ticket;
+  assert.deepEqual(events, [], 'a normal request does not page the team');
+  support.create(person, { category: 'securite', title: 'Appel suspect', body: 'On m’a appelé' });
+  assert.deepEqual(events, [['support_urgent', 'personne', 'personne']]);
+  support.reply(person, normal.id, { body: 'Encore moi' });
+  assert.equal(events.length, 1, 'the person writing again does not notify themself');
+  support.reply(agent, normal.id, { body: 'Réponse de l’équipe' });
+  assert.deepEqual(events.at(-1), ['support_answered', 'agent', 'personne']);
+  assert.equal(NOTICE_KINDS.support_answered.audience, 'direct');
+  db.exec('CREATE TABLE IF NOT EXISTS members (tenantId TEXT, caseId TEXT, subject TEXT, role TEXT)');
+  db.prepare('INSERT INTO members VALUES (?,?,?,?)').run('t1', 'c1', 'avocate', 'lawyer');
+  assert.deepEqual(caseAudience(db, person, 'c1', 'support_answered'), [], 'direct notices never fan out to a dossier');
+  // Courriel : seulement aux personnes nommées dont l'adresse est confirmée, jamais à l'auteur.
+  const { createNotifications } = await import('../lib/notifications.mjs');
+  const sent = [];
+  const notifications = createNotifications({ db, audit: () => {}, clock: () => Date.UTC(2026, 10, 30, 22),
+    config: { configured: true, provider: 'resend', apiKey: 'k', from: 'BesoinAvocat <avis@example.test>', origin: 'https://portail.example.test', missing: [] },
+    fetch: async (url, init) => { sent.push(JSON.parse(init.body)); return new Response(JSON.stringify({ id: 'x' }), { status: 200 }); } });
+  db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('t1','personne','p@example.test','verified',0,'x','x')").run();
+  db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('t1','agent','a@example.test','verified',0,'x','x')").run();
+  assert.deepEqual(await notifications.direct(agent, ['personne', 'agent'], 'support_answered'), { sent: 1 });
+  assert.deepEqual(sent.map(m => m.to[0]), ['p@example.test']);
+  assert.match(sent[0].subject, /service à la clientèle vous a répondu/u);
+  assert.deepEqual(await notifications.direct(agent, ['personne'], 'support_answered'), { sent: 0 }, 'deduplicated for 10 minutes');
+  assert.deepEqual(await notifications.direct(agent, ['personne'], 'message_posted'), { sent: 0 }, 'only direct kinds go through direct()');
+});

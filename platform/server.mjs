@@ -285,7 +285,9 @@ export function createApp({
   const supportAgents = new Set(reviewerDirectory(env.BESOINAVOCAT_SUPPORT_AGENTS).map(entry => entry.subject));
   const support = createSupport({ db: store.db, audit: store.audit, clock,
     isAgent: user => user?.active === true && (supportAgents.has(user.subject) || intake.isReviewer(user)),
-    memberOf: (user, caseId) => { try { store.access(user, caseId); return true; } catch { return false; } } });
+    memberOf: (user, caseId) => { try { store.access(user, caseId); return true; } catch { return false; } },
+    // Lot 55 : réponse de l'équipe => la personne est avisée; demande « sécurité » => toute l'équipe est avisée.
+    onEvent: (kind, actor, ticket) => supportNotify(kind, actor, ticket) });
   const notifications = createNotifications({ db: store.db, audit: store.audit, config: notificationConfiguration(env), fetch: notificationFetch, clock, log: message => console.warn(message) });
   // Email notices never delay or fail the action that caused them.
   const push = createWebPush({ db: store.db, audit: store.audit, origin: notificationConfiguration(env).origin, fetch: pushFetch, clock, env, log: message => console.warn(message) });
@@ -299,6 +301,14 @@ export function createApp({
       if (subjects.length) void push.notify(actor.tenantId, subjects, { kind, caseId, title: notice.subject, body: notice.body, url: `/#case/${encodeURIComponent(caseId)}` }).catch(error => console.warn(`push ${kind}: ${error.message}`));
     }
   };
+  const supportTeam = [...new Set([...supportAgents, ...reviewerDirectory(env.BESOINAVOCAT_INTAKE_REVIEWERS).map(entry => entry.subject)])];
+  function supportNotify(kind, actor, ticket) {
+    const subjects = (kind === 'support_answered' ? [ticket.subject] : supportTeam).filter(subject => subject && subject !== actor.subject);
+    if (!subjects.length) return;
+    void notifications.direct(actor, subjects, kind).catch(error => console.warn(`notification ${kind}: ${error.message}`));
+    const notice = NOTICE_KINDS[kind];
+    if (notice && push.ready()) void push.notify(actor.tenantId, subjects, { kind, title: notice.subject, body: notice.body, url: '/#support' }).catch(error => console.warn(`push ${kind}: ${error.message}`));
+  }
   // Lot 51/54 : code de vérification des appels; 5 codes faux = alerte aux autres membres (courriel + appareils).
   const callVerification = createCallVerification({ db: store.db, access: store.access, audit: store.audit, clock, origin: env.APP_ORIGIN,
     onBlocked: (user, caseId) => notify(user, caseId, 'verification_blocked') });

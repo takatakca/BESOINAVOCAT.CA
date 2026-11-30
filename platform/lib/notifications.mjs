@@ -24,12 +24,15 @@ export const NOTICE_KINDS = Object.freeze({
   case_accepted: { audience: 'clients', subject: 'Un avocat a accepté votre dossier', body: 'Un avocat a accepté votre dossier BesoinAvocat. Convenez maintenant ensemble des conditions du mandat, dans le dossier.' },
   // Lot 54 : 5 codes d'appel faux d'affilée dans un dossier. Les autres membres sont avisés tout de suite.
   verification_blocked: { audience: 'others', subject: 'Alerte : code d’appel refusé dans votre dossier', body: 'Quelqu’un a saisi 5 codes de vérification d’appel faux dans votre dossier BesoinAvocat. Si on vous appelle en se présentant comme membre du dossier, exigez le code affiché dans le portail; sinon raccrochez. Détails : Réglages, Sécurité de mon compte.' },
+  // Lot 55 : service à la clientèle. Ces deux avis visent des personnes précises (pas les membres d'un dossier).
+  support_answered: { audience: 'direct', subject: 'Le service à la clientèle vous a répondu', body: 'L’équipe BesoinAvocat a répondu à votre demande d’aide. Lisez la réponse dans le portail : Réglages, « Service à la clientèle ».' },
+  support_urgent: { audience: 'direct', subject: 'Demande urgente : sécurité ou appel suspect', body: 'Une personne signale un problème de sécurité ou un appel suspect. La demande est en tête de la file de soutien du portail.' },
   message_posted: { audience: 'others', subject: 'Nouveau message dans votre dossier', body: 'Un nouveau message vous attend dans votre dossier BesoinAvocat.' },
 });
 // Personnes à aviser d'un événement de dossier, rôle relu maintenant; jamais l'auteur de l'événement.
 export function caseAudience(db, actor, caseId, kind, sender) {
   const audience = NOTICE_KINDS[kind]?.audience;
-  if (!audience) return [];
+  if (!audience || audience === 'direct') return [];
   if (audience === 'sender') return db.prepare('SELECT subject FROM members WHERE tenantId=? AND caseId=? AND subject=?').all(actor.tenantId, caseId, sender ?? '').map(m => m.subject);
   return db.prepare('SELECT subject, role FROM members WHERE tenantId=? AND caseId=?').all(actor.tenantId, caseId)
     .filter(m => m.subject !== actor.subject && (audience === 'others' || (audience === 'clients' ? !MANAGERS.includes(m.role) : MANAGERS.includes(m.role))))
@@ -91,13 +94,12 @@ export function createNotifications({ db, audit, config = notificationConfigurat
     return caseAudience(db, actor, caseId, kind, sender).map(subject => sql("SELECT * FROM notification_contacts WHERE tenantId=? AND subject=? AND status='verified' AND paused=0").get(actor.tenantId, subject)).filter(Boolean);
   }
 
-  async function caseEvent(actor, caseId, kind, { sender } = {}) {
-    if (!config.configured || !Object.hasOwn(NOTICE_KINDS, kind)) return { sent: 0 };
+  async function sendTo(rows, caseId, kind) {
     const notice = NOTICE_KINDS[kind];
     let sent = 0;
-    for (const row of recipients(actor, caseId, kind, sender)) {
+    for (const row of rows) {
       const time = clock();
-      const recent = sql('SELECT COUNT(*) AS n FROM notification_log WHERE tenantId=? AND subject=? AND caseId=? AND kind=? AND status=? AND at>?').get(row.tenantId, row.subject, caseId, kind, 'sent', time - DEDUPE_MS).n;
+      const recent = sql('SELECT COUNT(*) AS n FROM notification_log WHERE tenantId=? AND subject=? AND caseId IS ? AND kind=? AND status=? AND at>?').get(row.tenantId, row.subject, caseId, kind, 'sent', time - DEDUPE_MS).n;
       const today = sql("SELECT COUNT(*) AS n FROM notification_log WHERE tenantId=? AND subject=? AND status='sent' AND at>?").get(row.tenantId, row.subject, time - 86400000).n;
       if (recent || today >= MAX_PER_DAY) { record(row, caseId, kind, 'skipped', recent ? 'déjà avisé' : 'limite quotidienne'); continue; }
       const result = await deliver(row.email, `BesoinAvocat · ${notice.subject}`, [notice.body]);
@@ -108,8 +110,22 @@ export function createNotifications({ db, audit, config = notificationConfigurat
     return { sent };
   }
 
+  async function caseEvent(actor, caseId, kind, { sender } = {}) {
+    if (!config.configured || !Object.hasOwn(NOTICE_KINDS, kind) || NOTICE_KINDS[kind].audience === 'direct') return { sent: 0 };
+    return sendTo(recipients(actor, caseId, kind, sender), caseId, kind);
+  }
+
+  // Avis à des personnes nommées (service à la clientèle). Jamais l'auteur de l'événement.
+  async function direct(actor, subjects, kind) {
+    if (!config.configured || NOTICE_KINDS[kind]?.audience !== 'direct') return { sent: 0 };
+    const rows = [...new Set(subjects)].filter(subject => subject && subject !== actor.subject)
+      .map(subject => sql("SELECT * FROM notification_contacts WHERE tenantId=? AND subject=? AND status='verified' AND paused=0").get(actor.tenantId, subject)).filter(Boolean);
+    return sendTo(rows, null, kind);
+  }
+
   return {
     configured: () => config.configured,
+    direct,
     status(user) {
       const row = config.configured ? contact(user) : null;
       const recent = row ? sql('SELECT kind, status, createdAt FROM notification_log WHERE tenantId=? AND subject=? ORDER BY at DESC, rowid DESC LIMIT 10').all(user.tenantId, user.subject) : [];

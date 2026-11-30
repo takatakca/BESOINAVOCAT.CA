@@ -3,6 +3,13 @@
 Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal dashboard to premium level »), branche `claude/project-thread-jc2sy5`.
 
 
+
+## Lot 55 (2026-11-30) : le service à la clientèle prévient les gens
+
+- Quand l'équipe répond à une demande d'aide, la personne reçoit l'avis « Le service à la clientèle vous a répondu » (courriel confirmé + appareils inscrits). L'avis ouvre Réglages, section Service à la clientèle (#support).
+- Une demande « Sécurité ou appel suspect » avise tout de suite toute l'équipe de soutien (BESOINAVOCAT_SUPPORT_AGENTS et réviseurs des demandes).
+- Avis « direct » : jamais envoyés aux membres d'un dossier, jamais à l'auteur, dédoublonnés 10 minutes, plafond quotidien commun.
+
 ## Lot 54 (2026-11-30) : alerte immédiate quand quelqu'un se fait passer pour un membre
 
 - Au 5e code de vérification d'appel faux dans un dossier, la vérification se bloque (déjà au lot 51) et, nouveau, les autres membres du dossier reçoivent tout de suite l'avis « Alerte : code d'appel refusé dans votre dossier » par courriel confirmé et sur leurs appareils inscrits. Jamais la personne qui a tapé les codes. Une seule alerte par 15 minutes par personne et dossier.

@@ -114,3 +114,7 @@ Les tests utilisent seulement des personnes, dossiers et pièces synthétiques d
 Ces tests ne constituent pas une validation de l’authentification TAKATAK réelle, du raccordement à MochaHost, du domaine, de sauvegardes restaurables, d’une protection antivirus, d’un audit de sécurité ou d’une revue juridique. Le stockage local n’est pas chiffré par l’application. Les règles de conservation, sauvegarde, exploitation et provisionnement doivent être arrêtées avant l’ouverture à des dossiers réels.
 
 Références techniques consultées : [tests Node.js 24](https://nodejs.org/docs/latest-v24.x/api/test.html), [cryptographie](https://nodejs.org/docs/latest-v24.x/api/crypto.html), [fichiers](https://nodejs.org/docs/latest-v24.x/api/fs.html). La vitrine publique reste indépendante de ce pilote.
+
+## Balayage QA en session réelle (lot 38)
+
+`node platform/tools/qa-sweep.mjs [identifiers|phone|a11y|keyboard] [--out dossier]` démarre le serveur sur une base temporaire avec deux personnes nommées et un dossier garni, parcourt les 15 écrans dans Chromium (Playwright, comme `.github/workflows/browser-qa.yml`) et signale : identifiants techniques affichés au lieu des noms, défilement horizontal au format téléphone, défauts d'accessibilité (noms, étiquettes, alt, identifiants en double, sauts de titre) et tabulation au clavier (focus invisible, hors écran, sans anneau). Code de sortie 1 dès qu'un constat est fait; `--out` enregistre une capture par écran. Aucun réseau sortant, aucune donnée réelle.

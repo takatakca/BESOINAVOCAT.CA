@@ -162,6 +162,12 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 38 — balayage au clavier, et l'outil de balayage QA entre au dépôt (30 novembre 2026)
+
+- Clavier (bureau 1440 px et téléphone 390 px, avocat et client, 7 écrans, 120 tabulations) : aucun focus sur un élément invisible, hors écran ou masqué; anneau de focus visible partout (les champs de recherche le portent sur leur cadre `.searchbox` / `.ws-filter`); Échap ferme le tiroir, les tiroirs du cockpit et les boîtes de dialogue. Le rail des puces défile en douceur (`scroll-behavior: smooth`), la puce visée arrive à l'écran en moins de 350 ms.
+- `platform/tools/qa-sweep.mjs` : les quatre balayages des lots 31, 35, 36, 37 et 38 (identifiants, téléphone, accessibilité, clavier) réunis en un outil du dépôt, documenté dans `platform/README.md`. Sa fixture est plus complète (appel du dossier, membre du groupe Équipe), ce qui a révélé deux restes : l'historique des appels du dossier affichait encore « lawyer → alice » (`live.js`, maintenant par noms, identifiants au survol) et les cartes « Groupe dans MIMT » / « Crédits MIMT » de la console Équipe sautaient de h2 à h4 (maintenant h3). Test `live.test.mjs` lot 38.
+- Sortie de l'outil après correction : « Aucun constat (identifiers, phone, a11y, keyboard) ».
+
 ## Lot 37 — balayage d'accessibilité des 15 écrans (30 novembre 2026)
 
 - Session réelle, avocat et client (`real37.mjs`) : boutons et liens sans nom accessible, champs sans étiquette, images sans texte de remplacement, identifiants en double, sauts de niveau de titre. Résultat : aucun bouton, champ ou image fautif (le champ fichier caché du dépôt est volontairement `aria-hidden`, déclenché par le bouton « choisissez-les »); trois sauts h2 → h4 : les fiches « Pièces demandées » (accueil, pièces) et les cartes de forfait de l'abonnement (réglages).

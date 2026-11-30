@@ -1091,3 +1091,17 @@ test('lot 25b: message avatars use the person’s initials when an account name 
   assert.ok(html.includes('<span class="avatar" aria-hidden="true">ÉC</span>'), 'no account name: generic avatar');
   assert.ok(html.includes('<span class="avatar" aria-hidden="true">VO</span>'), 'own message');
 });
+
+test('lot 26: the dossier head lists its people (you first, then lawyer, then client) with initials and role; nothing in demo', () => {
+  const h = harness(); const { detail } = signedIn(h);
+  detail.people = { 'client-fictif': { role: 'client', name: 'Jeanne Tremblay' }, [h.ui.state.user.subject]: { role: 'lawyer', name: null }, 'avocat-2': { role: 'lawyer', name: 'Me Paul Essai' } };
+  const html = h.ui.workspaceView();
+  const list = html.match(/<ul class="ws-people"[^]*?<\/ul>/u)?.[0];
+  assert.ok(list, 'the chips exist');
+  const names = [...list.matchAll(/<strong>([^<]+)<\/strong><small>([^<]+)<\/small>/gu)].map(m => `${m[1]} (${m[2]})`);
+  assert.equal(JSON.stringify(names), JSON.stringify(['Vous (avocat)', 'Me Paul Essai (avocat)', 'Jeanne Tremblay (personne cliente)']));
+  assert.ok(list.includes('>PE</span>') && list.includes('>JT</span>') && list.includes('>VO</span>'));
+  assert.ok(!html.includes('style="'));
+  h.ui.state.demo = true;
+  assert.ok(!h.ui.workspaceView().includes('ws-people'), 'nothing in demo');
+});

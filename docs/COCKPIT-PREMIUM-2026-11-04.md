@@ -162,6 +162,12 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 26 — les personnes du dossier sous son titre (30 novembre 2026)
+
+Dans l'espace de travail, sous la référence du dossier, une rangée de puces « Personnes du dossier » : initiales (`avatarOf`), nom du compte (ou libellé de rôle) et rôle (avocat, personne cliente, responsable). Vous en premier, puis l'avocat, puis la personne cliente. Rien en aperçu ni sans données `people` (lot 25).
+- `app.js` : `casePeople()` appelée dans `wsStage()` ; CSS bloc « Lot 26 » (`.ws-people`, `.ws-person`, `.ws-person-mark`).
+- Tests : cockpit « lot 26 ». 469/469. Captures (session réelle) : `/mnt/project-files/dashboard/lot26/`.
+
 ## Lot 25 — noms des personnes à la place des identifiants (30 novembre 2026)
 
 Dans Échanges, Temps, Usage, la Chronologie et le fil d'activité, l'auteur était affiché par son identifiant technique (`authorSubject`, par ex. un UUID). Désormais :

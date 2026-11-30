@@ -506,9 +506,12 @@ export function createTelephony({ db, access, audit, store, config = telephonyCo
         linked: Boolean(row?.linked), mobile: pub?.mobile ?? null, availability: pub?.availability?.effectiveStatus ?? (row ? 'available' : null) };
     });
     const calls = sql("SELECT * FROM telephony_calls WHERE kind IN ('team_inbound','team_callback') ORDER BY createdAt DESC LIMIT 50").all();
+    // Lot 33 : noms des avocats du groupe et de ceux qui ont répondu, lus dans les comptes (jamais inventés).
+    const names = store?.names ? store.names(user.tenantId, [...members.map(m => m.subject), ...calls.flatMap(c => [c.answeredBy, c.callerSubject])]) : {};
+    for (const m of members) m.name = names[m.subject] || null;
     return { configured: config.ready, huntGroup: config.huntGroup, publicNumber: config.publicNumber ? formatPhone(config.publicNumber) : null,
       group: json(state('huntGroup')), credits: json(state('credits')), lastSync: state('callsSince'),
-      members, availableNow: members.filter(m => m.active && m.availability === 'available').length,
+      members, names, availableNow: members.filter(m => m.active && m.availability === 'available').length,
       calls: calls.map(row => publicCall(row, user)) };
   }
   async function teamCallback(user, callId) {

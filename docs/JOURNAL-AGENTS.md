@@ -454,3 +454,7 @@ Fichier ajouté : `docs/INDEX-CLASSEMENT-PC-2026-11-26.md` (structure et totaux 
 
 ### 2026-11-30 13:35 UTC — Dashboard — FUSION lot 32
 - PR 155 fusionnée (squash) dans main : 3e637b8. Lot 32 : auteur nommé dans la file de travail et l'usage; personnes du dossier aussi dans l'aperçu (démo). Lots 31-32 à mettre en ligne ensemble (fil « Terminer ce qui reste »).
+
+### 2026-11-30 13:52 UTC — Dashboard — DÉBUT + FIN ET PR lot 33
+- Fichiers : lib/store.mjs (names), lib/telephony.mjs (teamConsole), public/live.js (paintTeam), test/live.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
+- Lot 33 : la console Équipe nomme les avocats du groupe et ceux qui ont répondu (comptes lawyer_accounts/client_accounts; identifiant au survol). 476/476 tests. Capture lot33/avocat-equipe-zoom.png.

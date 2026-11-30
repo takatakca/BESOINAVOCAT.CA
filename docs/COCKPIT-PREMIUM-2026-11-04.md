@@ -162,6 +162,13 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 33 — les avocats du groupe Équipe par leur nom (30 novembre 2026)
+
+- Console Équipe (`/api/telephony/team`) : chaque membre du groupe porte maintenant `name` (lu dans `lawyer_accounts` ou `client_accounts`, jamais inventé; `null` sans compte), et la réponse ajoute `names` (identifiant → nom) pour les membres et les avocats qui ont répondu ou rappelé. Nouvelle fonction `store.names(tenantId, subjects)`, même source que `people()` du lot 25.
+- `live.js` (`paintTeam`) : la liste « Avocats du groupe » et la colonne « Avocat » des appels récents affichent le nom; l'identifiant technique reste au survol (`title`).
+- Test : `live.test.mjs` (groupe Équipe) vérifie le nom d'un avocat avec compte et l'absence de nom inventé sans compte.
+- Capture : `/mnt/project-files/dashboard/lot33/avocat-equipe-zoom.png`.
+
 ## Lot 32 — l'auteur dans la file de travail; les personnes aussi dans l'aperçu (30 novembre 2026)
 
 - `workItems()` : « Temps à valider : … » et « Usage à valider en interne » indiquent « · par Jeanne Tremblay » (`personName`).

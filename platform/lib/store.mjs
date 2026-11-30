@@ -88,6 +88,17 @@ export function createStore({ dbPath, blobDir, blobKey = null }) {
     const rows = sql(`SELECT m.subject, m.role, ${nameOf} FROM members m${joins} WHERE m.tenantId=? AND m.caseId=? ORDER BY m.role, m.subject`).all(tenantId, caseId);
     return Object.fromEntries(rows.map(r => [r.subject, { role: r.role, name: r.name || null }]));
   }
+  // Lot 33 : noms d'un ensemble de personnes hors dossier (console Équipe), même source que people().
+  function names(tenantId, subjects) {
+    const wanted = [...new Set((subjects || []).filter(Boolean))];
+    const have = accountTables();
+    if (!wanted.length || !have.length) return {};
+    const out = {};
+    for (const table of have) {
+      for (const row of sql(`SELECT subject, name FROM ${table} WHERE tenantId=? AND subject IN (${wanted.map(() => '?').join(',')})`).all(tenantId, ...wanted)) if (row.name && !out[row.subject]) out[row.subject] = row.name;
+    }
+    return out;
+  }
   function access(user, caseId, allowed = ROLES) {
     identifier(caseId);
     const row = sql(`SELECT c.*,m.role FROM cases c JOIN members m ON c.tenantId=m.tenantId AND c.id=m.caseId
@@ -167,7 +178,7 @@ export function createStore({ dbPath, blobDir, blobKey = null }) {
     // Lot 25 : qui est qui dans le dossier. Les noms viennent des comptes (client_accounts, lawyer_accounts, même base),
     // le rôle de la table members; un membre sans compte garde son identifiant. Les tables de comptes sont créées par
     // leurs modules : sans elles (magasin seul, tests unitaires), la liste se limite aux rôles.
-    people,
+    people, names,
     listCases(user) {
       const lastRead = `(SELECT MAX(a.createdAt) FROM audit_events a WHERE a.tenantId=c.tenantId AND a.caseId=c.id AND a.subject=m.subject AND a.action='case.read')`;
       return sql(`SELECT c.*,m.role,

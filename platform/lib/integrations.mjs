@@ -505,7 +505,9 @@ export function createIntegrations({ db, access, audit, config = integrationConf
   function appointment(user, caseId, sessionId, id) {
     identifier(caseId); identifier(sessionId);
     if (typeof id !== 'string' || !Object.hasOwn(ACTIONS, id)) throw unknown();
-    access(user, caseId, MANAGERS);
+    // A Zoom meeting is shared by the whole case, so a manager creates it. A calendar entry goes in the person's own
+    // calendar only, so every member of the case, the client included, may add the appointment to theirs.
+    if (ACTIONS[id].kind === 'meeting') access(user, caseId, MANAGERS); else access(user, caseId);
     const session = sql('SELECT * FROM communication_sessions WHERE tenantId=? AND caseId=? AND id=?').get(user.tenantId, caseId, sessionId);
     if (!session) throw new HttpError(404, 'NOT_FOUND', 'Rendez-vous introuvable ou non accessible.');
     return session;

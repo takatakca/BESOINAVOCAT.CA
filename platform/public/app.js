@@ -81,7 +81,7 @@
     dictationLanguage: 'fr-CA', dictationAutoSearch: true, dictationStatus: 'idle', dictationMessage: '',
     docLayout: 'grid', uploads: [],
     // Summary of every accessible dossier (not only the selected one), loaded after the list: id → { summary, at }.
-    overview: {}, overviewLoading: false,
+    overview: {}, overviewLoading: false, ready: null, readyAt: 0, readyLoading: false,
   };
   const main = document.getElementById('main-content');
   const dialog = document.getElementById('workspace-dialog');
@@ -127,7 +127,7 @@
     state.caseLoading = false;
     state.mode = 'signedout'; state.user = null; state.cases = []; state.detail = null;
     state.selectedId = null; state.capabilities = null; state.integrations = null; state.clients = null; state.clientsLoading = false; state.timeline = null; state.timelineCase = null; state.timelineFilter = ''; state.searchResults = null; state.searchQuery = ''; state.searchMeta = null; state.overview = {}; state.overviewLoading = false;
-    state.uploads = [];
+    state.uploads = []; state.ready = null; state.readyAt = 0; state.readyLoading = false;
     if (dialog.open) dialog.close();
     window.BAWorkspace?.reset();
     window.BALive?.reset();
@@ -478,7 +478,7 @@
     return `<div class="front" lang="${lang}">${nav}${hero}${screens}${guide}${features}${integrations}${apps}${steps}${plans}${firms}${faq}${footer}</div>`;
   }
   function noCase() {
-    return `${intro('VOTRE ESPACE DE TRAVAIL', VIEW_LABELS[state.view], 'Chaque pièce et chaque échange sont rattachés à un dossier.')}<section class="panel empty-state">${icon('folder')}<h2>Commencez par un dossier.</h2><p>Ouvrez un dossier existant ou créez-en un depuis la page Dossiers.</p><button class="button" data-action="go-cases">Voir mes dossiers ${icon('arrow')}</button></section>`;
+    return `${intro('VOTRE ESPACE DE TRAVAIL', VIEW_LABELS[state.view], 'Chaque pièce et chaque échange sont rattachés à un dossier.')}<section class="panel empty-state">${icon('folder')}<h2>Commencez par un dossier.</h2>${state.cases.length ? `<p>Ouvrez un dossier existant ou créez-en un depuis la page Dossiers.</p><button class="button" data-action="go-cases">Voir mes dossiers ${icon('arrow')}</button>` : `<p>Vous n’avez pas encore de dossier. Créez-le en une minute : un titre, le domaine, quelques phrases.</p><button class="button" data-action="new-case"${canMutate() ? '' : ' disabled'}>${icon('plus')}Créer mon dossier</button>`}</section>`;
   }
   function context() {
     const item = currentCase();
@@ -825,6 +825,34 @@
     return summary.toVerify + summary.running + (summary.next && new Date(summary.next.scheduledAt).getTime() <= Date.now() + 7 * DAY ? 1 : 0) + (approver ? summary.toApprove : 0);
   }
   // Loads the other dossiers once (then every minute at most), one request each, never in the preview. Silent on failure.
+  // Lot 46 : les dossiers préparés par les personnes et prêts dans les domaines de l'avocat, sur son tableau de bord.
+  // Même source que l'espace avocat (/api/lawyer/ready-cases) : titre, domaine, nombre de pièces; jamais les pièces.
+  async function loadReadyCases(force = false) {
+    if (state.demo || state.mode !== 'authenticated' || !state.capabilities?.lawyerSpace?.account || state.readyLoading) return;
+    if (!force && state.readyAt > Date.now() - 60000) return;
+    const sessionVersion = state.sessionVersion;
+    state.readyLoading = true;
+    try {
+      const list = await api('/api/lawyer/ready-cases');
+      if (sessionVersion !== state.sessionVersion) return;
+      state.ready = { cases: Array.isArray(list?.cases) ? list.cases : [], total: Number(list?.cases?.length) || 0 };
+    } catch (error) {
+      if (sessionVersion !== state.sessionVersion) return;
+      state.ready = { cases: [], total: 0, error: error.status === 402 ? 'trial' : 'error' };
+    } finally {
+      if (sessionVersion === state.sessionVersion) { state.readyLoading = false; state.readyAt = Date.now(); if (state.view === 'home' && state.mode === 'authenticated') render(); }
+    }
+  }
+  function readyCasesPanel() {
+    if (state.demo || !state.capabilities?.lawyerSpace?.account || !state.ready) return '';
+    const r = state.ready, shown = r.cases.slice(0, 3);
+    const rows = shown.map(c => `<li class="queue-item"><span class="queue-icon">${icon('folder')}</span><span class="queue-text"><strong>${esc(c.title || 'Dossier sans titre')}</strong><small>${esc(c.domainLabel || 'Domaine à préciser')} · ${Number(c.documents) || 0} pièce${Number(c.documents) > 1 ? 's' : ''}</small></span></li>`).join('');
+    const body = r.error === 'trial' ? '<p class="table-empty">Votre période d’essai est terminée. Rouvrez votre accès dans l’espace avocat pour voir les dossiers prêts.</p>'
+      : r.error ? '<p class="table-empty">Liste indisponible pour l’instant. Réessayez dans un moment.</p>'
+      : rows ? `<ol class="queue-list">${rows}</ol>` : '<p class="table-empty">Aucun dossier prêt dans vos domaines pour l’instant. Les nouveaux arrivent ici dès qu’une personne déclare le sien prêt.</p>';
+    const more = r.total > shown.length ? ` · ${r.total - shown.length} autre${r.total - shown.length > 1 ? 's' : ''}` : '';
+    return `<section class="panel cockpit-panel" id="ready-cases" aria-labelledby="ready-cases-title"><div class="panel-heading"><div><h2 id="ready-cases-title">Dossiers prêts à accepter</h2><p>Préparés par les personnes, dans vos domaines${esc(more)}.</p></div><span class="badge outline mono">${r.error ? '—' : r.total}</span></div><div class="panel-body">${body}<div class="tile-actions"><a class="button small" href="/avocat">${r.total && !r.error ? 'Voir et accepter' : 'Ouvrir l’espace avocat'} ${icon('arrow')}</a></div></div></section>`;
+  }
   async function loadOverview() {
     if (state.demo || state.mode !== 'authenticated' || state.overviewLoading) return;
     const now = Date.now(), sessionVersion = state.sessionVersion;
@@ -1055,6 +1083,7 @@
     return `<section class="ws-pane ws-list" aria-labelledby="ws-list-title"><div class="ws-pane-head"><h2 id="ws-list-title">Dossiers <span class="ws-count mono">${state.cases.length}</span></h2><button type="button" class="icon-button" data-action="new-case" aria-label="Nouveau dossier" title="Nouveau dossier"${canMutate() ? '' : ' disabled'}>${icon('plus')}</button></div><div class="ws-filter"><label class="sr-only" for="ws-filter">Filtrer les dossiers</label>${icon('search')}<input id="ws-filter" type="search" maxlength="80" autocomplete="off" placeholder="Filtrer les dossiers" value="${esc(wsMemory.query)}"></div><div id="ws-case-rows">${wsCaseRows()}</div><p class="ws-list-foot">${state.demo ? 'Aperçu : dossiers fictifs.' : 'Selon vos habilitations, dossier par dossier.'}</p></section>`;
   }
   function wsProgress() {
+    if (!state.demo && !state.cases.length) return ''; // Lot 46 : sans dossier, rien à préparer ni à choisir
     const docs = state.detail?.documents || [];
     const checked = docs.filter(doc => doc.reviewStatus === 'controle_visuel').length;
     const pct = docs.length ? Math.round(checked * 100 / docs.length) : 0;
@@ -1074,7 +1103,7 @@
     const requestsPanel = item && state.detail && !state.demo ? '<section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-signatures" aria-label="Signature électronique" hidden></section><section class="panel cockpit-panel live-panel" data-live="case-clio" aria-label="Clio Manage" hidden></section>' : '';
     // Lot 9 : la liste de gauche choisit déjà le dossier (plus de pastilles ici); la prochaine étape vient d'abord,
     // les instruments ensuite, puis la file de travail; la vue d'ensemble et les intégrations ferment la page.
-    return `<section class="ws-pane ws-stage" aria-label="Dossier sélectionné">${head}${tabbar}${banner}${wsProgress()}${caseReadiness()}${caseFiche()}${cockpitRail()}${requestsPanel}<div class="cockpit-grid">${workQueue()}${activityFeed()}</div>${casesOverview()}${cockpitIntegrations()}${readOnlyNote()}</section>`;
+    return `<section class="ws-pane ws-stage" aria-label="Dossier sélectionné">${head}${tabbar}${banner}${wsProgress()}${caseReadiness()}${caseFiche()}${cockpitRail()}${requestsPanel}${readyCasesPanel()}<div class="cockpit-grid">${workQueue()}${activityFeed()}</div>${casesOverview()}${cockpitIntegrations()}${readOnlyNote()}</section>`;
   }
   function wsContext() {
     const next = upcoming(30).sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt)).slice(0, 3);
@@ -1099,7 +1128,7 @@
     const requestsPanel = state.detail && !state.demo ? '<section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-signatures" aria-label="Signature électronique" hidden></section><section class="panel cockpit-panel live-panel" data-live="case-clio" aria-label="Clio Manage" hidden></section>' : '';
     // Lot 9 : accueil, choix du dossier, instruments, puis ce qui demande une action; les tuiles de texte ont disparu
     // (appels, rappel et Équipe restent dans le menu d'aide et les sections Appels et vidéo / Équipe).
-    return `<div class="cockpit"><div class="intro cockpit-intro"><div><span class="eyebrow">TABLEAU DE BORD</span><h1>Bonjour.</h1><p>${esc(greeting)}</p></div><div class="intro-actions">${tutorialMemory.status === 'unseen' ? '' : `<button class="button subtle small" data-action="tutorial-start">${icon('compass')}Revoir la visite</button>`}<button class="button small" data-action="new-case"${canMutate() ? '' : ' disabled'}>${icon('plus')}Nouveau dossier</button></div></div>${banner}${caseSwitcher()}${caseReadiness()}${caseFiche()}${cockpitRail()}${casesOverview()}${requestsPanel}<div class="cockpit-grid">${workQueue()}${activityFeed()}</div>${cockpitIntegrations()}${quickSearch()}${readOnlyNote()}</div>`;
+    return `<div class="cockpit"><div class="intro cockpit-intro"><div><span class="eyebrow">TABLEAU DE BORD</span><h1>Bonjour.</h1><p>${esc(greeting)}</p></div><div class="intro-actions">${tutorialMemory.status === 'unseen' ? '' : `<button class="button subtle small" data-action="tutorial-start">${icon('compass')}Revoir la visite</button>`}<button class="button small" data-action="new-case"${canMutate() ? '' : ' disabled'}>${icon('plus')}Nouveau dossier</button></div></div>${banner}${caseSwitcher()}${caseReadiness()}${caseFiche()}${cockpitRail()}${casesOverview()}${requestsPanel}${readyCasesPanel()}<div class="cockpit-grid">${workQueue()}${activityFeed()}</div>${cockpitIntegrations()}${quickSearch()}${readOnlyNote()}</div>`;
   }
   // Annuaire des clients (lot 17b) : les personnes clientes des dossiers où l'on est avocat ou responsable. Aucune fiche
   // n'est inventée : le nom et le courriel viennent du compte de la personne, le reste de ses dossiers.
@@ -2027,6 +2056,7 @@
     if (dialog.open) dialog.close(); state.pageRequest += 1;
     closeLocalSearch(); closeCockpitModal(); closeHelpMenu(false); hideGuide(false); state.cockpitPanel = null;
     state.view = view; render(true);
+    if (view === 'home') void loadReadyCases();
   }
   function openSearch(scope = 'all') {
     cancelSearchWork(); state.requestVersion += 1; state.caseLoading = false;
@@ -2593,6 +2623,7 @@
     state.cases = (await api('/api/cases')).cases || [];
     state.mode = 'authenticated';
     if (state.cases.length) { state.selectedId = state.cases[0].id; await refreshDetail(); void loadOverview(); }
+    void loadReadyCases(true);
   }
   async function requestEmailCode(form) {
     if (state.demo || state.health?.emailCodeConfigured !== true || state.busy) return;

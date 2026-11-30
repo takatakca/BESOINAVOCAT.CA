@@ -162,6 +162,13 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 46 — dossiers prêts à accepter sur le tableau de bord de l'avocat (2026-11-30)
+
+- L'avocat (compte avocat actif) voit sur son accueil, téléphone et ordinateur, le panneau « Dossiers prêts à accepter » : jusqu'à trois dossiers préparés par les personnes dans ses domaines (titre, domaine, nombre de pièces), le total, et « Voir et accepter » vers l'espace avocat (/avocat), qui garde l'acceptation. Même source que l'espace avocat (`GET /api/lawyer/ready-cases`, jamais les pièces). Rechargé à l'ouverture de session et au retour sur l'accueil (au plus une fois par minute). Essai terminé (402) : le panneau le dit.
+- Une personne cliente ne fait jamais cet appel.
+- Sans aucun dossier : les pages de section proposent « Créer mon dossier » au lieu de renvoyer vers Dossiers, et l'anneau « Préparation du dossier » vide est masqué dans l'espace de travail.
+- Captures : /mnt/project-files/dashboard/lot46/.
+
 ## Lot 45 — premier pas d'une personne cliente (2026-11-30)
 
 Balayage au téléphone d'un client sans dossier et d'un client avec un dossier vide.

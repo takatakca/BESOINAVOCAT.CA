@@ -125,7 +125,7 @@
   }
 
   // ---------- Dossier : vidéo ----------
-  const room = { id: null, caseId: null, self: null, after: 0, peers: new Map(), stream: null, ice: [], polling: false, ended: false };
+  const room = { id: null, caseId: null, self: null, after: 0, peers: new Map(), stream: null, ice: [], polling: false, ended: false, chat: [], chatAfter: null, ticks: 0 };
   async function paintVideo(node) {
     if (bridge.isDemo() || !bridge.caseId()) { node.innerHTML = demo('Salle vidéo'); return; }
     if (room.id && room.caseId === bridge.caseId()) { renderRoom(node); return; }
@@ -140,12 +140,44 @@
   }
   function renderRoom(node) {
     node.innerHTML = `<div class="panel-heading"><div><h2>Salle vidéo ${pill('live', 'En direct')}</h2><p>Vous êtes connecté. Les autres membres du dossier peuvent vous rejoindre.</p></div></div>
-      <div class="panel-body"><div class="live-stage" id="live-stage"><figure class="live-tile is-self"><video id="live-self" autoplay playsinline muted></video><figcaption>Vous</figcaption></figure></div>
+      <div class="panel-body"><div class="live-room"><div><div class="live-stage" id="live-stage"><figure class="live-tile is-self"><video id="live-self" autoplay playsinline muted></video><figcaption>Vous</figcaption></figure></div>
       <div class="tile-actions live-controls"><button type="button" class="button secondary small" data-live-action="video-mic" aria-pressed="true">${icon('mic')}Micro</button><button type="button" class="button secondary small" data-live-action="video-cam" aria-pressed="true">${icon('video')}Caméra</button>
-      <button type="button" class="button small" data-live-action="video-leave">Quitter</button>${bridge.role() === 'client' ? '' : '<button type="button" class="button subtle small" data-live-action="video-end">Fermer la salle pour tous</button>'}</div></div>`;
+      <button type="button" class="button small" data-live-action="video-leave">Quitter</button>${bridge.role() === 'client' ? '' : '<button type="button" class="button subtle small" data-live-action="video-end">Fermer la salle pour tous</button>'}</div></div>
+      <section class="live-chat" aria-label="Clavardage de la salle"><h3 class="live-chat-title">${icon('message')}Clavardage</h3><div class="live-chat-list" id="live-chat-list" aria-live="polite"></div>
+      <form data-live-form="video-chat" class="live-chat-form"><label for="live-chat-body" class="sr-only">Votre message</label><textarea id="live-chat-body" name="body" rows="2" maxlength="20000" required placeholder="Écrire aux membres du dossier…" autocomplete="off"></textarea><button class="button small" type="submit" aria-label="Envoyer">${icon('send')}</button></form>
+      <p class="live-chat-note">Les messages restent dans les échanges du dossier.</p></section></div></div>`;
     const self = document.getElementById('live-self');
     if (self && room.stream) self.srcObject = room.stream;
     for (const [subject, peer] of room.peers) attachRemote(subject, peer.stream);
+    renderChat();
+  }
+  // The chat of the room is the case's own « échanges »: every message is a case message, kept after the call.
+  function renderChat() {
+    const list = document.getElementById('live-chat-list');
+    if (!list) return;
+    list.innerHTML = room.chat.length ? room.chat.map(m => `<article class="message${m.authorSubject === room.self ? ' message-own' : ''}"><div class="message-body"><div class="message-meta"><strong>${esc(m.authorSubject === room.self ? 'Vous' : m.authorSubject || 'Auteur non précisé')}</strong><time datetime="${esc(m.createdAt)}">${esc(new Intl.DateTimeFormat('fr-CA', { timeStyle: 'short', timeZone: 'America/Toronto' }).format(new Date(m.createdAt)))}</time></div><p class="message-text">${esc(m.body)}</p></div></article>`).join('')
+      : empty('Aucun message. Écrivez pendant l’appel : tout reste dans le dossier.');
+    list.scrollTop = list.scrollHeight;
+  }
+  function addChat(messages) {
+    const known = new Set(room.chat.map(m => m.id));
+    const fresh = messages.filter(m => !known.has(m.id));
+    if (!fresh.length) return;
+    room.chat = [...room.chat, ...fresh].slice(-100);
+    room.chatAfter = room.chat.at(-1).createdAt;
+    renderChat();
+  }
+  async function loadChat() {
+    if (!room.id) return;
+    const { messages } = await api(`${caseBase()}/messages${room.chatAfter ? `?after=${encodeURIComponent(room.chatAfter)}` : ''}`);
+    addChat(messages);
+  }
+  async function sendChat(form) {
+    const field = form.querySelector('textarea'), body = String(field?.value || '').trim();
+    if (!body || !room.id) return;
+    const { message } = await post(`${caseBase()}/messages`, { body });
+    if (field) field.value = '';
+    addChat([message]);
   }
   function attachRemote(subject, stream) {
     const stage = document.getElementById('live-stage');
@@ -189,8 +221,9 @@
     try {
       const opened = await post(`${caseBase()}/video`);
       const joined = await post(`${caseBase()}/video/${opened.room.id}/join`);
-      Object.assign(room, { id: opened.room.id, caseId: bridge.caseId(), self: joined.self, after: joined.after, stream, ice: joined.iceServers || [], ended: false });
+      Object.assign(room, { id: opened.room.id, caseId: bridge.caseId(), self: joined.self, after: joined.after, stream, ice: joined.iceServers || [], ended: false, chat: [], chatAfter: null, ticks: 0 });
       bridge.refresh();
+      loadChat().catch(() => {});
       // The newcomer calls everyone already present; the others answer.
       for (const p of joined.room.participants.filter(p => !p.self)) {
         const peer = peerFor(p.subject);
@@ -231,6 +264,7 @@
         for (const s of result.signals) await handleSignal(s).catch(() => {});
         const present = new Set(result.participants.map(p => p.subject));
         for (const subject of [...room.peers.keys()]) if (!present.has(subject)) dropRemote(subject);
+        if (room.ticks++ % 3 === 0) await loadChat();
       } catch { /* transient network error: try again */ }
       await new Promise(resolve => setTimeout(resolve, 1000));
     }
@@ -239,8 +273,9 @@
   function videoCleanup() {
     for (const subject of [...room.peers.keys()]) dropRemote(subject);
     room.stream?.getTracks().forEach(t => t.stop());
-    Object.assign(room, { id: null, caseId: null, stream: null, after: 0 });
-    bridge.refresh();
+    Object.assign(room, { id: null, caseId: null, stream: null, after: 0, chat: [], chatAfter: null, ticks: 0 });
+    // The messages written during the call belong to the case: app.js reloads them for the « Échanges » tab.
+    bridge.reloadCase().catch(() => bridge.refresh());
   }
   async function videoLeave(endForAll) {
     const id = room.id;
@@ -779,6 +814,7 @@
     if (errorNode) errorNode.hidden = true;
     if (button) button.disabled = true;
     try {
+      if (kind === 'video-chat') { await sendChat(form); return; }
       if (kind === 'phone') cache.overview = await post('/api/telephony/phone', { phone: String(data.get('phone') || ''), consent: data.get('consent') === 'on' });
       if (kind === 'member') cache.overview = await post('/api/telephony/member', { displayName: String(data.get('displayName') || '').trim(), ...(String(data.get('mobile') || '').trim() ? { mobile: String(data.get('mobile')).trim() } : {}) });
       if (kind === 'line') cache.overview = await post('/api/telephony/member/line', { e164: String(data.get('e164') || '') });
@@ -803,6 +839,14 @@
     if (!bridge.canMutate() && !['player-close', 'video-mic', 'video-cam', 'request-focus', 'deadline-ics'].includes(button.dataset.liveAction)) { bridge.notify('Connectez-vous pour utiliser cette action.', true); return; }
     button.disabled = true;
     act(button.dataset.liveAction, button).catch(error => { bridge.notify(error.message, true); }).finally(() => { if (button.isConnected) button.disabled = false; });
+  });
+  // Enter sends a chat message; Shift+Enter starts a new line (on a phone, Enter stays a new line, the button sends).
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing || !window.matchMedia('(pointer: fine)').matches) return;
+    const field = event.target;
+    if (!(field instanceof HTMLTextAreaElement) || field.id !== 'live-chat-body') return;
+    event.preventDefault();
+    field.form?.requestSubmit();
   });
   document.addEventListener('submit', event => {
     const form = event.target.closest?.('form[data-live-form]');

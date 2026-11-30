@@ -30,6 +30,7 @@ import { createLawyerAccounts, lawyerAccountsConfiguration } from './lib/lawyer-
 import { createFirmsDirectory, firmsDirectoryConfiguration } from './lib/firms-directory.mjs';
 import { createClientAccounts } from './lib/client-accounts.mjs';
 import { createCaseMatching } from './lib/case-matching.mjs';
+import { createCaseIntake, sanitizeFiche } from './lib/case-intake.mjs';
 import { createAuditSeal } from './lib/audit-seal.mjs';
 import { createDocumentGenerator } from './lib/document-generator.mjs';
 import { bordereau, exhibitName, readme, safeFileName, writeZip } from './lib/court-package.mjs';
@@ -239,6 +240,8 @@ export function createApp({
   // Trois sources d'habilitation, relues à chaque requête : le fichier privé de grants, les comptes avocats, les comptes clients (D-036).
   const clients = createClientAccounts({ db: store.db, audit: store.audit, tenantId: accounts.config.tenantId, clock });
   const matching = createCaseMatching({ db: store.db, access: store.access, audit: store.audit, clock });
+  // Fiche de demande (30 novembre 2026) : les réponses de /demande suivent la personne jusqu'à son premier dossier.
+  const fiches = createCaseIntake({ db: store.db, access: store.access, audit: store.audit, clock });
   browserSessions ??= createBrowserSessions({ config: browserSessionConfiguration(env), fetchImpl: identityFetch, now: clock, extraGrants: subject => accounts.grantFor(subject) ?? clients.grantFor(subject) });
   if (!browserSessions || ['login', 'resolve', 'logout', 'assertMutation', 'clear'].some(name => typeof browserSessions[name] !== 'function')) throw new TypeError('Invalid browser session adapter');
   const loginConfigured = browserSessions.configured === true;
@@ -358,6 +361,9 @@ export function createApp({
           onVerified: (subject, email, profile) => {
             const signup = profile?.intent?.signup;
             if (signup && email && !accounts.grantFor(subject)) clients.completeOAuthSignup(subject, email, signup.name || profile.name || '');
+            // La demande guidée apportée au départ vers Google attend ensuite dans le compte client (fiche de demande).
+            const demande = profile?.intent?.demande, grant = demande ? clients.grantFor(subject) : null;
+            if (grant) { try { fiches.savePending({ tenantId: grant.tenantId, subject }, demande); } catch { /* demande ignorée, connexion maintenue */ } }
           } });
         if (!validIdentity(session.identity) || !Number.isFinite(session.expiresAt)) return back('/?google=erreur', [clearFlow]);
         browserSessions.logout(cookieHeader);
@@ -512,7 +518,7 @@ export function createApp({
       // « Continuer avec Google » : inscription (nom facultatif + consentement obligatoire) ou connexion d'un compte existant.
       if (path === '/api/auth/google/start') {
         if (!googleConfigured) throw new HttpError(503, 'GOOGLE_UNAVAILABLE', 'La connexion avec Google n’est pas activée.');
-        const body = fields(await readJson(req, 1024, { allowEmpty: true }), ['mode', 'name', 'consent']);
+        const body = fields(await readJson(req, 16384, { allowEmpty: true }), ['mode', 'name', 'consent', 'demande']);
         const mode = body.mode === undefined ? 'login' : body.mode;
         if (!['login', 'signup'].includes(mode)) throw invalid('Mode invalide.');
         let intent = null;
@@ -520,6 +526,7 @@ export function createApp({
           if (body.consent !== true) throw invalid('Le consentement aux conditions d’utilisation est requis.');
           intent = { signup: { name: body.name === undefined || body.name === '' ? '' : text(body.name, 'Nom', 160).trim() } };
         }
+        if (body.demande !== undefined) intent = { ...(intent || {}), demande: sanitizeFiche(body.demande, clock()) };
         const started = browserSessions.googleStart({ intent });
         res.setHeader('Set-Cookie', started.setCookie);
         return json(res, 200, { location: started.location });
@@ -680,7 +687,7 @@ export function createApp({
         return json(res, 200, { account, tenantId: user.tenantId, membership: account ? { ...await membership.overview(user), accessFree: lawyerAccessFree, accessEnforced: lawyerAccessEnforced } : null, cases: matching.decorate(user.tenantId, store.listCases(user)), trialDays: accounts.config.trialDays, payments: membershipConfiguration(env).configured, domains: matching.domains });
       }
       // Dossiers prêts du domaine de l'avocat (D-036) : titre, domaine, résumé, nombre de pièces; jamais les pièces.
-      if (path === '/api/lawyer/ready-cases' && method === 'GET') { requireLawyerAccess(user); return json(res, 200, matching.readyCases(user, accounts.domainsOf(user), { priorityOf: payer => billing.priorityRank(payer) })); }
+      if (path === '/api/lawyer/ready-cases' && method === 'GET') { requireLawyerAccess(user); return json(res, 200, (list => ({ ...list, cases: list.cases.map(item => ({ ...item, brief: fiches.briefFor(user.tenantId, item.id) })) }))(matching.readyCases(user, accounts.domainsOf(user), { priorityOf: payer => billing.priorityRank(payer) }))); }
       if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Méthode non autorisée.');
       if (path === '/api/lawyer/activate') {
         const account = accounts.activate(user, await readJson(req, 2048));
@@ -740,6 +747,36 @@ export function createApp({
     }
     if ([...url.searchParams.keys()].some(k => !((path.endsWith('/search') && k === 'q') || (path.endsWith('/pages') && ['offset','limit'].includes(k)) || (path.endsWith('/messages') && k === 'after'))) || [...url.searchParams.keys()].some(k => url.searchParams.getAll(k).length > 1)) throw invalid('Paramètre URL non autorisé.');
     if (path === '/api/me' && method === 'GET') return json(res, 200, { user });
+    // Demande guidée en attente (fiche) : déposée après la preuve du courriel, transformée en premier dossier ensuite.
+    if (path === '/api/client/demande' || path === '/api/client/demande/dossier' || path === '/api/client/demande/effacer') {
+      if (!clients.has(user)) throw new HttpError(404, 'NOT_A_CLIENT', 'Aucun compte client pour cette session.');
+      if (path === '/api/client/demande' && method === 'GET') return json(res, 200, { pending: fiches.pending(user) });
+      if (path === '/api/client/demande' && method === 'POST') return json(res, 200, { pending: fiches.savePending(user, await readJson(req, 16384)) });
+      if (path === '/api/client/demande/effacer' && method === 'POST') { fields(await readJson(req, 128, { allowEmpty: true }), []); return json(res, 200, fiches.discardPending(user)); }
+      if (path === '/api/client/demande/dossier' && method === 'POST') {
+        const body = fields(await readJson(req, 8192), ['title', 'reference', 'domain', 'summary'], ['title']);
+        const pending = fiches.pending(user);
+        if (!pending) throw new HttpError(404, 'NO_PENDING_REQUEST', 'Aucune demande en attente pour ce compte.');
+        const { domain, summary, ...rest } = body;
+        const input = caseInput(rest);
+        billing.checkCaseCreate(user);
+        const created = store.createCase(user, input);
+        const chosenDomain = domain !== undefined ? domain : pending.fiche.domain;
+        const chosenSummary = summary !== undefined ? summary : pending.fiche.summary;
+        const profile = matching.setProfile(user, created.id, { domain: chosenDomain ?? null, summary: chosenSummary ?? '' });
+        const fiche = fiches.attachPending(user, created.id, { domain: profile.domain, summary: profile.summary });
+        // L'échéance connue de la demande s'inscrit à l'agenda du dossier, visible de la personne.
+        let deadline = null;
+        if (fiche.deadline) {
+          try { deadline = deadlines.create(user, created.id, { title: 'Échéance indiquée dans ma demande', kind: 'autre', dueDate: fiche.deadline, note: 'Date reprise de la demande guidée. À confirmer avec votre avocat.' }, { fromRequest: true }).deadline; }
+          catch { deadline = null; }
+        }
+        // Le téléphone de la demande devient celui du profil s'il n'y en a pas encore.
+        if (fiche.phone && !telephony.overview(user)?.phone) { try { telephony.savePhone(user, { phone: fiche.phone, consent: true }); } catch { /* numéro gardé dans la fiche seulement */ } }
+        return json(res, 201, { case: { ...created, profile }, fiche: fiches.fiche(user, created.id, profile.domain), deadline });
+      }
+      throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Méthode non autorisée.');
+    }
     if (path === '/api/addons' && method === 'GET') return json(res, 200, publicAddonCatalog());
     // Connectors belong to the person, not to a case: each lawyer connects their own Zoom, Outlook or Google account.
     if (path === '/api/integrations' && method === 'GET') return json(res, 200, integrations.list(user));
@@ -775,10 +812,13 @@ export function createApp({
     if (!match) throw new HttpError(404, 'NOT_FOUND', 'Ressource introuvable.');
     const caseId = identifier(match[1]), suffix = match[2];
     store.access(user, caseId);
-    if (!suffix && method === 'GET') { const details = store.details(user, caseId); return json(res, 200, { ...details, case: { ...details.case, profile: matching.profile(user, caseId) }, communications: communications.list(user, caseId), usage: communications.listUsage(user, caseId), integrationLinks: integrations.linksFor(user, caseId) }); }
+    if (!suffix && method === 'GET') { const details = store.details(user, caseId); return json(res, 200, { ...details, case: { ...details.case, profile: matching.profile(user, caseId) }, fiche: fiches.fiche(user, caseId, matching.profile(user, caseId).domain), communications: communications.list(user, caseId), usage: communications.listUsage(user, caseId), integrationLinks: integrations.linksFor(user, caseId) }); }
     // Préparation du dossier pour un avocat (D-036) : domaine, résumé, « prêt », retour en préparation.
     if (suffix === '/profile' && method === 'GET') return json(res, 200, { profile: matching.profile(user, caseId) });
-    if (suffix === '/profile' && method === 'POST') return json(res, 200, { profile: matching.setProfile(user, caseId, await readJson(req, 4096)) });
+    if (suffix === '/profile' && method === 'POST') { const profile = matching.setProfile(user, caseId, await readJson(req, 4096)); fiches.domainChanged(user.tenantId, caseId, profile.domain); return json(res, 200, { profile }); }
+    // Fiche du dossier : réponses de la demande guidée, ou questions du domaine répondues depuis le tableau de bord.
+    if (suffix === '/fiche' && method === 'GET') return json(res, 200, fiches.fiche(user, caseId, matching.profile(user, caseId).domain));
+    if (suffix === '/fiche' && method === 'POST') return json(res, 200, fiches.answer(user, caseId, matching.profile(user, caseId).domain, await readJson(req, 4096)));
     if (suffix === '/ready' && method === 'POST') {
       fields(await readJson(req, 128, { allowEmpty: true }), []);
       const before = matching.profile(user, caseId).status;

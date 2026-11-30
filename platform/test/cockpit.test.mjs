@@ -714,7 +714,9 @@ test('the first dossier is prefilled with the domain (?domaine=) and summary (#r
   await h.ui.start();
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(h.replaced, ['/?signup=1&domaine=civil'], 'the summary never stays in the address bar');
-  assert.deepEqual(JSON.parse(JSON.stringify(h.ui.state.handoff)), { domain: 'civil', summary: 'Résumé fictif laissé par la demande guidée.' });
+  const kept = JSON.parse(JSON.stringify(h.ui.state.handoff));
+  assert.deepEqual({ domain: kept.domain, summary: kept.summary }, { domain: 'civil', summary: 'Résumé fictif laissé par la demande guidée.' });
+  assert.deepEqual(kept.fiche, { domain: 'civil', summary: 'Résumé fictif laissé par la demande guidée.' }, 'the old link still becomes a request to keep');
   // Once signed in with an empty account, « Nouveau dossier » comes prefilled.
   signedIn(h, { role: 'client' });
   Object.assign(h.ui.state, { cases: [], detail: null, selectedId: null, capabilities: { caseMatching: { domains: [{ id: 'civil', label: 'Civil et contrats' }, { id: 'family', label: 'Famille et jeunesse' }] } } });
@@ -732,6 +734,33 @@ test('the first dossier is prefilled with the domain (?domaine=) and summary (#r
   const plain = harness(false, { search: '?signup=1' });
   plain.handler = h.handler; await plain.ui.start(); await new Promise(resolve => setImmediate(resolve));
   assert.equal(plain.ui.state.handoff, null); assert.deepEqual(plain.replaced, []);
+});
+
+// Fiche de demande (30 novembre 2026) : toutes les réponses arrivent par #demande=, le nom et le courriel préremplissent
+// l'inscription, et rien ne reste dans l'adresse.
+test('the full guided request (#demande=) prefills the signup with the name and email, keeps every answer and is wiped from the address', async () => {
+  const demande = { domain: 'family', summary: 'Résumé fictif de la demande guidée complète.', name: 'Camille Fictive', email: 'camille@example.test', phone: '514 555-0100', answers: { topic: 'support' }, urgency: 'week', deadline: '2027-01-15', availability: { asap: true } };
+  const h = harness(false, { search: '?signup=1&domaine=family', hash: `#demande=${encodeURIComponent(JSON.stringify(demande))}` });
+  h.handler = async path => {
+    if (path === '/api/health') return response({ status: 'ok', loginConfigured: true, emailCodeConfigured: true, clientSignup: true, lawyerSpace: { url: './avocat', trialDays: 14 } });
+    if (path === '/api/me') return { status: 401, ok: false, json: async () => ({ code: 'UNAUTHENTICATED', message: 'Session requise.' }) };
+    throw new Error(`unexpected ${path}`);
+  };
+  await h.ui.start();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(h.replaced, ['/?signup=1&domaine=family'], 'nothing personal stays in the address bar');
+  const kept = JSON.parse(JSON.stringify(h.ui.state.handoff));
+  assert.equal(kept.name, 'Camille Fictive');
+  assert.equal(kept.fiche.urgency, 'week');
+  assert.equal(kept.fiche.answers.topic, 'support');
+  assert.equal('email' in kept.fiche || 'name' in kept.fiche, false, 'name and email serve the signup, not the case fiche');
+  assert.match(h.main(), /value="Camille Fictive"/u, 'the signup form is prefilled with the name');
+  assert.match(h.main(), /value="camille@example\.test"/u, 'and with the email');
+  // A broken fragment is ignored without breaking the page.
+  const broken = harness(false, { search: '?signup=1', hash: '#demande=%E0%A4%A' });
+  broken.handler = h.handler; await broken.ui.start(); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(broken.ui.state.handoff, null);
+  assert.deepEqual(broken.replaced, ['/?signup=1']);
 });
 
 // « Continuer avec Google » (18 nov 2026) : bouton annoncé par le serveur, consentement exigé avant de partir,

@@ -979,7 +979,7 @@ test('lot 19: the dossier has a Chronologie tab; the view reads /api/cases/{id}/
   assert.match(h.ui.workspaceView(), /class="ws-tab" data-view="timeline"/u, 'the tab sits in the dossier');
   const timeline = { total: 3, counts: { dossier: 1, piece: 1, echeance: 1 }, role: 'lawyer', events: [
     { type: 'echeance', typeLabel: 'Échéance', at: '2027-02-03T09:30:00', title: 'Audience : Audience', detail: 'à venir', by: 'lawyer', tone: 'warning' },
-    { type: 'piece', typeLabel: 'Pièce', at: '2026-10-29T10:00:00Z', title: 'Pièce versée : bail-fictif.pdf', detail: 'À vérifier', by: 'alice', tone: 'warning' },
+    { type: 'piece', typeLabel: 'Pièce', at: '2026-10-29T10:00:00Z', title: 'Pièce versée : bail-fictif.pdf', detail: 'À vérifier', by: 'alice', tone: 'warning', ref: { kind: 'document', id: 'doc-bail' } },
     { type: 'dossier', typeLabel: 'Dossier', at: '2026-10-28T10:00:00Z', title: 'Dossier ouvert', detail: 'FICTIF-A', by: 'alice', tone: 'neutral' }] };
   h.handler = async path => { assert.equal(path, '/api/cases/case-a/timeline'); return response(timeline); };
   h.ui.navigate('timeline');
@@ -990,7 +990,7 @@ test('lot 19: the dossier has a Chronologie tab; the view reads /api/cases/{id}/
   assert.match(html, /3 événements/u);
   assert.match(html, /class="timeline-day"><h3>3 févr\. 2027<\/h3>/u);
   assert.match(html, /data-action="timeline-filter" data-type="echeance" aria-pressed="false">Échéances<span class="mono">1<\/span>/u);
-  assert.match(html, /data-action="timeline-open" data-view="documents">Ouvrir Pièces et sources</u);
+  assert.match(html, /data-action="timeline-open" data-view="documents" data-ref-kind="document" data-ref-id="[^"]+">Ouvrir Pièces et sources</u, "lot 41: the link carries the event reference");
   assert.doesNotMatch(html, /data-action="timeline-open" data-view="home"/u, 'the dossier line has no link to itself');
   assert.match(html, /data-live-action="generate" data-kind="timeline"/u, 'lot 20: a lawyer can file the chronology as a PDF');
   assert.doesNotMatch(html, /style="/u);
@@ -1137,4 +1137,20 @@ test('lot 36: at phone width the contact card rows wrap and callouts never excee
   assert.match(styles, /\.contact-row > span\.tile-actions \{ display: flex; \}/u);
   assert.match(styles, /\.callout \{ min-width: 0; max-width: 100%; \}/u);
   assert.match(styles, /\.callout p, \.callout strong \{ min-width: 0; overflow-wrap: anywhere; \}/u);
+});
+
+test('lot 41: « Ouvrir » from the timeline carries the event reference and reveals the exact row in the target view', async () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const live = readFileSync(new URL('../public/live.js', import.meta.url), 'utf8');
+  assert.match(app, /data-action="timeline-open" data-view="\$\{TIMELINE_VIEW\[e\.type\]\}"\$\{e\.ref\?\.kind && e\.ref\?\.id \? ` data-ref-kind=/u);
+  assert.match(app, /state\.revealRef = button\.dataset\.action === 'timeline-open' && refKind && refId \? \{ kind: refKind, id: refId \} : null;/u, 'set before the generic data-view navigation, which returns early');
+  assert.match(app, /if \(state\.revealRef\?\.kind === 'document'\) \{ state\.documentCategory = ''; state\.onlyUnresolved = false; \}/u, 'a filtered-out document is shown again');
+  assert.match(app, /if \(state\.revealRef\) revealPending\(\);/u, 'render triggers the reveal');
+  assert.match(app, /document\.querySelector\(`\[data-ref="\$\{ref\.kind\}:\$\{ref\.id\}"\]`\) \|\| document\.getElementById\(`\$\{ref\.kind\}-\$\{ref\.id\}`\)/u);
+  assert.match(app, /if \(attempt < 12\) setTimeout\(\(\) => revealPending\(attempt \+ 1\), 250\)/u, 'waits for live panels');
+  for (const ref of ['data-ref="document:${id}"', 'data-ref="document:${esc(doc.id)}"', 'data-ref="message:${esc(message.id)}"', 'data-ref="time:${esc(entry.id)}"', 'data-ref="session:${esc(item.id)}"']) assert.ok(app.includes(ref), ref);
+  assert.ok(live.includes('id="request-${esc(r.id)}"') && live.includes('class="live-card live-deadline" id="deadline-${esc(d.id)}"'), 'live panels expose request and deadline ids');
+  assert.match(app, /if \(target\.classList\.contains\('is-revealed'\)\) return;/u, 'a re-render during the three seconds re-applies the mark without scrolling again');
+  assert.match(styles, /\.is-revealed \{ outline: 2px solid var\(--wine\)/u);
+  assert.match(styles, /@media \(prefers-reduced-motion: reduce\) \{ \.is-revealed \{ animation: none; \} \}/u);
 });

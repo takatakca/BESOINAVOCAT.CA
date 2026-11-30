@@ -487,7 +487,7 @@
     const actions = !edit ? '' : d.status === 'open'
       ? `<div class="tile-actions"><button type="button" class="button small" data-live-action="deadline-done" data-id="${esc(d.id)}">${icon('check')}Marquer faite</button><button type="button" class="button subtle small" data-live-action="deadline-cancel" data-id="${esc(d.id)}">Annuler</button></div>`
       : `<div class="tile-actions"><button type="button" class="button subtle small" data-live-action="deadline-reopen" data-id="${esc(d.id)}">Rouvrir</button></div>`;
-    return `<article class="live-card live-deadline" data-tone="${d.overdue ? 'late' : tone}"><div class="live-card-head"><strong>${esc(d.title)}</strong>${pill(d.overdue ? 'warn' : tone, d.overdue ? 'Dépassée' : label)}</div>
+    return `<article class="live-card live-deadline" id="deadline-${esc(d.id)}" data-tone="${d.overdue ? 'late' : tone}"><div class="live-card-head"><strong>${esc(d.title)}</strong>${pill(d.overdue ? 'warn' : tone, d.overdue ? 'Dépassée' : label)}</div>
       <p><span class="mono">${esc(d.dueDate)}</span>${time} · ${esc(d.kindLabel)}${d.status === 'open' ? ` · <span class="${d.overdue ? 'live-late' : 'table-subtext'}">${esc(daysText(d))}</span>` : ''}${list.canEdit ? ` · <span class="table-subtext">${d.visibleToClient ? 'visible par le client' : 'interne'}</span>` : ''}</p>
       ${d.note ? `<p class="live-quote">${esc(d.note)}</p>` : ''}${actions}</article>`;
   }

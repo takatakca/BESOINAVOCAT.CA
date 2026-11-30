@@ -162,6 +162,12 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 41 — « Ouvrir » depuis la chronologie mène à la ligne même (30 novembre 2026)
+
+- Jusqu'ici, le bouton « Ouvrir … » d'un événement de la chronologie changeait seulement d'onglet; la personne devait ensuite retrouver la pièce, l'échange ou le rendez-vous elle-même. Le bouton porte maintenant la référence de l'événement (`data-ref-kind`, `data-ref-id`, déjà fournies par `lib/case-timeline.mjs`), et chaque ligne des vues cibles la porte aussi (`data-ref="document:…"`, `message:…`, `time:…`, `session:…`; les panneaux vivants exposent `id="request-…"` et `id="deadline-…"`). Après le rendu, `revealPending()` (`public/app.js`) fait défiler jusqu'à la ligne, lui donne le focus et la souligne trois secondes (`.is-revealed`, trait bordeaux qui s'efface; sans animation si la personne préfère moins de mouvement). Les panneaux vivants arrivant après le rendu, l'outil réessaie un moment, puis abandonne sans bruit; un nouveau rendu pendant les trois secondes ré-applique le trait sans refaire défiler. Ouvrir une pièce lève aussi les filtres de catégorie du registre, pour qu'elle soit visible.
+- Détail qui comptait : le gestionnaire de clic traite d'abord tout bouton `data-view` (navigation générale) et s'arrête là; la référence est donc posée dans cette branche, avant la navigation.
+- Vérifié en navigateur réel (avocat, 1440 px) : échange, temps, pièce demandée et échéance sont chacun soulignés, au focus et à l'écran après le clic; le trait disparaît après trois secondes; aucune erreur de console. Balayage QA complet : « Aucun constat (identifiers, phone, a11y, keyboard, contrast) ». Captures : `/mnt/project-files/dashboard/lot41/`. Test `cockpit.test.mjs` lot 41 (le test du lot 19 vérifie désormais la référence sur le bouton). 483/483 tests.
+
 ## Lot 40 — balayage du contraste des textes (30 novembre 2026)
 
 - `platform/tools/qa-sweep.mjs` gagne un cinquième mode, `contrast` : chaque texte visible des 15 écrans (avocat, cliente, aperçu public, bureau 1440 px) est comparé à son fond réel (calculé en remontant jusqu'au premier ancêtre opaque, fonds translucides fondus) et signalé sous WCAG AA (4,5:1, ou 3:1 pour le grand texte). Les éléments désactivés ou masqués sont ignorés. `QA_CONTRAST_MIN=7` permet de voir ce qui s'approche du seuil AAA.

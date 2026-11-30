@@ -1862,3 +1862,9 @@ body.signed-out .app-shell { min-height: 100vh; }
 .contact-row > span.tile-actions { display: flex; }
 .callout { min-width: 0; max-width: 100%; }
 .callout p, .callout strong { min-width: 0; overflow-wrap: anywhere; }
+
+/* Lot 41 — « Ouvrir » depuis la chronologie : l'élément visé est souligné trois secondes, puis le trait s'efface. */
+.is-revealed { outline: 2px solid var(--wine); outline-offset: 4px; border-radius: 6px; animation: reveal-fade 3.2s ease forwards; }
+tr.is-revealed { outline-offset: -2px; }
+@keyframes reveal-fade { 0%, 55% { outline-color: var(--wine); } 100% { outline-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .is-revealed { animation: none; } }

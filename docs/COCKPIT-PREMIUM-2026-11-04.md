@@ -162,6 +162,12 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 20 — PDF « Chronologie du dossier » (30 novembre 2026)
+
+- **Quoi** : dans Actes et documents, un nouveau type de PDF « Chronologie du dossier », et un bouton « PDF de la chronologie » en tête de l'onglet Chronologie (avocat et responsable). Le PDF reprend la chronologie du lot 19 (même source, mêmes droits que la personne qui génère), du plus récent au plus ancien, et est versé aux pièces avec l'état « À vérifier », texte conservé pour la recherche.
+- **Code** : `platform/lib/document-generator.mjs` (`DOCUMENT_KINDS.timeline`, dépendance `timeline`), `platform/server.mjs` (câblage), `platform/public/app.js` (bouton `data-live-action="generate" data-kind="timeline"`, traité par live.js comme les autres actes).
+- **Tests** : `live.test.mjs` (lot 20 + le type ajouté à la boucle des actes), `cockpit.test.mjs` (bouton présent pour l'avocat, absent en aperçu).
+
 ## Lot 19 — chronologie du dossier (30 novembre 2026)
 
 - **Quoi** : un onglet « Chronologie » dans chaque dossier, pour le client comme pour l'avocat. Un seul fil, du plus récent au plus ancien, groupé par jour, qui réunit ce que les modules enregistrent déjà : ouverture du dossier, pièces (et versions), échanges, temps, échéances, pièces demandées, rendez-vous, appels MIMT, salles vidéo et envois à signer. Filtre par type (puces avec compte), lien « Ouvrir … » vers la section concernée.

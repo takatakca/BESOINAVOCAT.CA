@@ -401,7 +401,7 @@ test('generated documents are real PDFs saved in the case, factual, searchable a
   await f.request(`/api/cases/${caseId}/documents`, { method: 'POST', body: { name: 'Bail.pdf', mimeType: 'application/pdf', contentBase64: Buffer.from('%PDF-synthetic').toString('base64'), sourceType: 'original', reviewStatus: 'a_verifier' } });
   assert.equal((await f.request(`/api/cases/${caseId}/generate`, { method: 'POST', body: { kind: 'exhibit_list' } })).status, 403);
   assert.equal((await f.request(`/api/cases/${caseId}/generate`)).json.canGenerate, false);
-  for (const kind of ['exhibit_list', 'case_summary', 'audit_journal', 'time_statement']) {
+  for (const kind of ['exhibit_list', 'case_summary', 'audit_journal', 'time_statement', 'timeline']) {
     const made = await f.request(`/api/cases/${caseId}/generate`, { token: 'lawyer', method: 'POST', body: { kind } });
     assert.equal(made.status, 201, `${kind}: ${made.text}`);
     assert.equal(made.json.document.mimeType, 'application/pdf');
@@ -466,4 +466,21 @@ test('lot 18: the preview explains each connected section with steps and clearly
   assert.ok(!/\$\d|\d+ \$|\d+,\d+ \$/u.test(live.slice(live.indexOf('const PREVIEWS'), live.indexOf('function demo('))), 'no prices in the preview (D-013)');
   assert.match(css, /\.demo-sample \{/u);
   assert.match(css, /\.demo-preview \.demo-lead \{/u);
+});
+
+test('lot 20: the chronology PDF lists the case timeline, newest first, with its text kept for search, and reads with the generating lawyer’s rights', async t => {
+  const f = await fixture(t);
+  const caseId = await f.caseWithLawyer();
+  await f.request(`/api/cases/${caseId}/messages`, { method: 'POST', body: { body: 'Première question au dossier.' } });
+  await f.request(`/api/cases/${caseId}/deadlines`, { token: 'lawyer', method: 'POST', body: { title: 'Audience', kind: 'audience', dueDate: '2027-03-04', dueTime: '10:00', visibleToClient: true } });
+  const catalog = await f.request(`/api/cases/${caseId}/generate`, { token: 'lawyer' });
+  assert.ok(catalog.json.kinds.some(k => k.id === 'timeline' && k.label === 'Chronologie du dossier'));
+  const made = await f.request(`/api/cases/${caseId}/generate`, { token: 'lawyer', method: 'POST', body: { kind: 'timeline' } });
+  assert.equal(made.status, 201, made.text);
+  assert.match(made.json.document.name, /^Chronologie - /u);
+  const text = f.app.store.db.prepare('SELECT extractedText FROM documents WHERE id=?').get(made.json.document.id).extractedText;
+  assert.match(text, /^2027-03-04T10:00:00 Échéance Audience : Audience à venir lawyer/mu);
+  assert.ok(text.indexOf('Échéance Audience') < text.indexOf('Échange Première question'), 'newest first');
+  assert.match(text, /Dossier Dossier ouvert/u);
+  assert.equal((await f.request(`/api/cases/${caseId}/generate`, { method: 'POST', body: { kind: 'timeline' } })).status, 403, 'clients do not generate');
 });

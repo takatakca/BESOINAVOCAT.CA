@@ -11,6 +11,7 @@ export const DOCUMENT_KINDS = Object.freeze({
   case_summary: { label: 'Résumé du dossier', description: 'Personnes et rôles, pièces, rendez-vous, appels, vidéo et temps : l’état du dossier à cette date.' },
   call_record: { label: 'Procès-verbal d’appel', description: 'Un appel téléphonique : participants, heures de sonnerie, de réponse et de fin, durée attestée par MIMT, crédits, enregistrement.' },
   audit_journal: { label: 'Journal horodaté scellé', description: 'Toutes les actions sur le dossier, dans l’ordre, chaînées par SHA-256 avec l’empreinte de tête qui les scelle.' },
+  timeline: { label: 'Chronologie du dossier', description: 'Tout ce qui s’est passé dans le dossier, du plus récent au plus ancien : pièces, échanges, temps, échéances, pièces demandées, rendez-vous, appels, salles vidéo et envois à signer.' },
   time_statement: { label: 'Relevé de temps', description: 'Les déclarations de temps du dossier, leur auteur, leur état et la personne qui les a validées.' },
   template: { label: 'Document à partir de votre gabarit', description: 'Votre propre texte, avec les champs {{dossier.titre}}, {{dossier.reference}}, {{date}}, {{auteur}} et {{pieces}} remplis par le portail.' },
 });
@@ -24,7 +25,7 @@ function long(iso) {
 const seconds = s => (Number.isFinite(s) ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s` : '—');
 const short = hash => (typeof hash === 'string' ? `${hash.slice(0, 16)}…${hash.slice(-8)}` : '—');
 
-export function createDocumentGenerator({ db, access, store, communications, telephony, video, auditSeal, clock = Date.now }) {
+export function createDocumentGenerator({ db, access, store, communications, telephony, video, auditSeal, timeline, clock = Date.now }) {
   if (!db || typeof access !== 'function' || !store) throw new Error('Document generator requires db, access and store');
   const sql = query => db.prepare(query);
   const membersOf = (user, caseId) => sql('SELECT subject, role FROM members WHERE tenantId=? AND caseId=? ORDER BY role, subject').all(user.tenantId, caseId);
@@ -99,6 +100,15 @@ export function createDocumentGenerator({ db, access, store, communications, tel
       doc.note(`Vérification : départ ${sealed.genesis}; chaque empreinte = SHA-256(empreinte précédente + saut de ligne + JSON [id, personne, action, cible, horodatage, détails]). Le portail conserve ce sceau et le compare à chaque vérification.`);
       lines.push(`Journal scellé ${sealed.seal.eventCount} événements ${sealed.seal.headDigest}`);
       name = `Journal horodate - ${c.reference || c.title}`;
+    } else if (kind === 'timeline') {
+      if (!timeline) throw invalid('Chronologie indisponible.');
+      const chrono = timeline.list(user, caseId);
+      doc = pdf('Chronologie du dossier', 'Chaque ligne vient d’une action enregistrée par le portail, avec les droits de la personne qui génère le document. Rien n’est saisi à la main.', [['Événements', String(chrono.total)]]);
+      doc.table([{ label: 'Date', width: 0.22 }, { label: 'Type', width: 0.14 }, { label: 'Événement', width: 0.4 }, { label: 'État', width: 0.14 }, { label: 'Par', width: 0.1 }],
+        chrono.events.map(e => [long(e.at.length === 19 ? `${e.at}-05:00` : e.at), e.typeLabel, e.title, e.detail || '—', e.by || '—']));
+      doc.note('Les échéances sont indiquées à l’heure de Montréal. Le journal horodaté scellé reste la preuve des actions; cette chronologie en est la lecture courante.');
+      chrono.events.forEach(e => lines.push(`${e.at} ${e.typeLabel} ${e.title} ${e.detail || ''} ${e.by || ''}`));
+      name = `Chronologie - ${c.reference || c.title}`;
     } else if (kind === 'time_statement') {
       const time = detail.timeEntries;
       doc = pdf('Relevé de temps', 'Déclarations de temps du dossier. Une déclaration validée l’a été par une autre personne habilitée que son auteur.', [['Total déclaré', `${time.reduce((s, t) => s + t.minutes, 0)} min`]]);

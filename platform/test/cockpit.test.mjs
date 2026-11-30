@@ -972,3 +972,38 @@ test('lot 13: the EN switch translates the page around the French form; the guid
   assert.match(styles, /\.front-copy h1 \{ font-family: Inter/u);
   assert.equal(h.requests.length, 0);
 });
+
+test('lot 19: the dossier has a Chronologie tab; the view reads /api/cases/{id}/timeline once, groups by day, filters by type and links to the right section', async () => {
+  const h = harness(); signedIn(h);
+  assert.match(h.ui.workspaceView(), /class="ws-tab" data-view="timeline"/u, 'the tab sits in the dossier');
+  const timeline = { total: 3, counts: { dossier: 1, piece: 1, echeance: 1 }, role: 'lawyer', events: [
+    { type: 'echeance', typeLabel: 'Échéance', at: '2027-02-03T09:30:00', title: 'Audience : Audience', detail: 'à venir', by: 'lawyer', tone: 'warning' },
+    { type: 'piece', typeLabel: 'Pièce', at: '2026-10-29T10:00:00Z', title: 'Pièce versée : bail-fictif.pdf', detail: 'À vérifier', by: 'alice', tone: 'warning' },
+    { type: 'dossier', typeLabel: 'Dossier', at: '2026-10-28T10:00:00Z', title: 'Dossier ouvert', detail: 'FICTIF-A', by: 'alice', tone: 'neutral' }] };
+  h.handler = async path => { assert.equal(path, '/api/cases/case-a/timeline'); return response(timeline); };
+  h.ui.navigate('timeline');
+  assert.match(h.main(), /Lecture de la chronologie/u);
+  await new Promise(resolve => setImmediate(resolve)); await new Promise(resolve => setImmediate(resolve));
+  const html = h.main();
+  assert.equal(h.requests.filter(r => r.path.endsWith('/timeline')).length, 1);
+  assert.match(html, /3 événements/u);
+  assert.match(html, /class="timeline-day"><h3>3 févr\. 2027<\/h3>/u);
+  assert.match(html, /data-action="timeline-filter" data-type="echeance" aria-pressed="false">Échéances<span class="mono">1<\/span>/u);
+  assert.match(html, /data-action="timeline-open" data-view="documents">Ouvrir Pièces et sources</u);
+  assert.doesNotMatch(html, /data-action="timeline-open" data-view="home"/u, 'the dossier line has no link to itself');
+  assert.doesNotMatch(html, /style="/u);
+  h.click({ action: 'timeline-filter', type: 'piece' });
+  const filtered = h.main();
+  assert.match(filtered, /filtre : Pièces/u); assert.match(filtered, /bail-fictif\.pdf/u); assert.doesNotMatch(filtered, /Dossier ouvert/u);
+  h.click({ action: 'timeline-filter', type: 'piece' });
+  assert.match(h.main(), /Dossier ouvert/u, 'clicking the chip again removes the filter');
+  assert.equal(h.requests.filter(r => r.path.endsWith('/timeline')).length, 1, 'rendering again does not reload');
+  h.click({ action: 'timeline-open', view: 'documents' });
+  assert.equal(h.ui.state.view, 'documents');
+
+  const demo = harness(true); await demo.ui.start();
+  demo.handler = async () => { throw new Error('the preview calls no service'); };
+  demo.ui.navigate('timeline');
+  const preview = demo.main();
+  assert.match(preview, /Dossier ouvert/u); assert.match(preview, /Pièce versée/u); assert.match(preview, /data-type="message"/u);
+});

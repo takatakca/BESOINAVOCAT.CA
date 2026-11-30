@@ -486,3 +486,48 @@ test('audit access is role-restricted, append-only, and does not copy message or
   assert.throws(() => f.app.store.db.prepare('UPDATE audit_events SET action=? WHERE id=?').run('forged', event.id), /append_only/);
   assert.throws(() => f.app.store.db.prepare('DELETE FROM audit_events WHERE id=?').run(event.id), /append_only/);
 });
+
+test('lot 19: the case timeline gathers what the modules already record, newest first, with each member’s own rights', async t => {
+  const f = await fixture(t);
+  const created = await f.createCase('alice', 'Dossier chronologie');
+  f.member(created.id, 'lawyer', 'lawyer');
+  const base = `/api/cases/${created.id}`;
+  assert.equal((await f.upload(created.id, 'premiere piece')).status, 201);
+  assert.equal((await f.request(`${base}/messages`, { method: 'POST', body: { body: 'Bonjour, voici ma première pièce.' } })).status, 201);
+  assert.equal((await f.request(`${base}/time`, { token: 'lawyer', method: 'POST', body: { description: 'Lecture du dossier', minutes: 45 } })).status, 201);
+  assert.equal((await f.request(`${base}/deadlines`, { token: 'lawyer', method: 'POST', body: { title: 'Note interne', kind: 'autre', dueDate: '2027-01-20' } })).status, 201);
+  assert.equal((await f.request(`${base}/deadlines`, { token: 'lawyer', method: 'POST', body: { title: 'Audience', kind: 'audience', dueDate: '2027-02-03', dueTime: '09:30', visibleToClient: true } })).status, 201);
+  assert.equal((await f.request(`${base}/requests`, { token: 'lawyer', method: 'POST', body: { title: 'Relevé bancaire' } })).status, 201);
+
+  const lawyer = await f.request(`${base}/timeline`, { token: 'lawyer' });
+  assert.equal(lawyer.status, 200, lawyer.text);
+  const types = lawyer.json.events.map(e => e.type);
+  assert.deepEqual([...new Set(types)].sort(), ['demande', 'dossier', 'echeance', 'message', 'piece', 'temps']);
+  assert.equal(lawyer.json.total, 7);
+  assert.deepEqual(lawyer.json.counts, { dossier: 1, piece: 1, message: 1, temps: 1, echeance: 2, demande: 1 });
+  const ats = lawyer.json.events.map(e => e.at);
+  assert.deepEqual(ats, [...ats].sort().reverse(), 'newest first');
+  assert.equal(lawyer.json.events[0].title, 'Audience : Audience');
+  assert.equal(lawyer.json.events[0].at, '2027-02-03T09:30:00');
+  const piece = lawyer.json.events.find(e => e.type === 'piece');
+  assert.equal(piece.title, 'Pièce versée : piece.txt'); assert.equal(piece.by, 'alice'); assert.equal(piece.tone, 'warning'); assert.deepEqual(piece.ref, { kind: 'document', id: piece.ref.id });
+  assert.equal(lawyer.json.events.find(e => e.type === 'temps').title, '45 min · Lecture du dossier');
+  assert.equal(lawyer.json.events.find(e => e.type === 'message').title, 'Bonjour, voici ma première pièce.');
+  assert.equal(lawyer.json.role, 'lawyer');
+
+  const client = await f.request(`${base}/timeline`);
+  assert.equal(client.status, 200);
+  assert.equal(client.json.role, 'client');
+  assert.deepEqual(client.json.events.filter(e => e.type === 'echeance').map(e => e.title), ['Audience : Audience'], 'a client sees only the deadlines shared with them');
+  assert.equal(client.json.total, 6);
+  assert.equal(client.json.events.some(e => e.type === 'signature'), false);
+  f.member(created.id, 'owner', 'owner');
+  const owner = await f.request(`${base}/timeline`, { token: 'owner' });
+  assert.equal(owner.json.role, 'owner');
+  assert.deepEqual(owner.json.events.filter(e => e.type === 'echeance').map(e => e.title), ['Audience : Audience', 'Autre : Note interne'], 'the owner is a manager and sees both');
+
+  assert.equal((await f.request(`${base}/timeline`, { token: 'stranger' })).status, 404);
+  assert.equal((await f.request(`${base}/timeline`, { token: 'otherTenant' })).status, 404);
+  assert.equal((await f.request(`${base}/timeline`, { method: 'POST', body: {} })).status, 405);
+  assert.equal((await f.request(`${base}/timeline?x=1`)).status, 400);
+});

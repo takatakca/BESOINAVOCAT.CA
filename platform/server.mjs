@@ -33,6 +33,7 @@ import { createCaseMatching } from './lib/case-matching.mjs';
 import { createCaseIntake, sanitizeFiche } from './lib/case-intake.mjs';
 import { createAuditSeal } from './lib/audit-seal.mjs';
 import { createDocumentGenerator } from './lib/document-generator.mjs';
+import { createCaseTimeline } from './lib/case-timeline.mjs';
 import { bordereau, exhibitName, readme, safeFileName, writeZip } from './lib/court-package.mjs';
 import { HttpError, fields, text, invalid, identifier, caseInput, documentInput, documentHeaderInput, readJson, readRawBody, MAX_DOCUMENT_JSON_BYTES, MAX_DOCUMENT_BYTES, CASE_STORAGE_QUOTA_BYTES } from './lib/validation.mjs';
 
@@ -304,6 +305,7 @@ export function createApp({
   const signatures = createSignatures({ db: store.db, access: store.access, audit: store.audit, store, docusign: integrations.docusign, clock });
   const calendarFeed = createCalendarFeed({ db: store.db, audit: store.audit, config: calendarFeedConfiguration(env), clock });
   const auditSeal = createAuditSeal({ db: store.db, access: store.access, audit: store.audit, clock });
+  const timeline = createCaseTimeline({ store, deadlines, documentRequests, communications, telephony, video, signatures });
   const generator = createDocumentGenerator({ db: store.db, access: store.access, store, communications, telephony, video, auditSeal, clock });
   const intake = createIntake({ config: intakeConfiguration(env), excludedDirs: [blobDir],
     excludedPaths: [dbPath, env.BESOINAVOCAT_SESSION_DB_PATH, env.BESOINAVOCAT_SESSION_KEY_FILE, env.BESOINAVOCAT_GRANTS_FILE] });
@@ -1033,6 +1035,7 @@ export function createApp({
       return json(res, 200, provided);
     }
     if (docRequest && docRequest[2] === 'decide' && method === 'POST') return json(res, 200, documentRequests.decide(user, caseId, docRequest[1], await readJson(req, 8192)));
+    if (suffix === '/timeline') { if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Méthode non autorisée.'); return json(res, 200, timeline.list(user, caseId)); }
     if (suffix === '/journal' && method === 'GET') return json(res, 200, auditSeal.timeline(user, caseId));
     if (suffix === '/journal/verify' && method === 'GET') return json(res, 200, auditSeal.verify(user, caseId));
     if (suffix === '/journal/seal' && method === 'POST') { fields(await readJson(req, 128, { allowEmpty: true }), []); return json(res, 201, auditSeal.seal(user, caseId)); }

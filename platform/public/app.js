@@ -225,7 +225,7 @@
     });
     document.getElementById('case-count').textContent = state.cases.length || '';
     document.getElementById('demo-banner').hidden = !state.demo;
-    document.getElementById('environment-badge').innerHTML = `<span class="status-dot" aria-hidden="true"></span>${state.demo ? 'Aperçu fictif' : state.mode === 'authenticated' ? 'Session active' : 'Version pilote'}`;
+    document.getElementById('environment-badge').innerHTML = `<span class="status-dot" aria-hidden="true"></span>${state.demo ? 'Aperçu fictif' : state.mode === 'authenticated' ? 'Session active' : 'Portail sécurisé'}`;
     document.getElementById('profile-name').textContent = state.demo ? 'Compte de démonstration' : state.mode === 'authenticated' ? 'Session vérifiée' : 'Espace personnel';
     document.getElementById('profile-state').textContent = state.demo ? 'Lecture seule · données fictives' : state.mode === 'authenticated' ? 'Droits par dossier' : state.health?.loginConfigured ? 'Connexion disponible' : 'Connexion non activée';
     document.getElementById('workspace-subtitle').textContent = state.demo ? 'Aperçu en lecture seule' : 'Préparer. Comprendre. Avancer.';
@@ -248,7 +248,7 @@
     // These flows deliberately have no actionable controls until complete integrations exist.
     const addons = state.capabilities?.addons?.items;
     if (Array.isArray(addons)) {
-      const status = { available_pilot: 'Pilote interne', connector_pilot: 'Dans Intégrations', external_link_only: 'Lien externe', planned: 'À connecter' };
+      const status = { available_pilot: 'Intégré au portail', connector_pilot: 'Dans Intégrations', external_link_only: 'Lien externe', planned: 'À connecter' };
       const symbol = { internal_chat: 'message', zoom: 'video', phone: 'phone' };
       return `<div class="connection-panel"><h3>Services complémentaires</h3>${addons.map(item => `<div class="integration-row"><span>${icon(symbol[item.id] || 'layers')}${esc(item.label)}</span><span class="badge">${esc(status[item.availability] || 'À vérifier')}</span></div><p class="addon-description">${esc(item.description)}</p>`).join('')}<p class="addon-description">Tarifs des options payantes à définir. Aucun achat ni connexion fournisseur depuis cette liste.</p></div>`;
     }
@@ -1146,11 +1146,11 @@
     const head = item ? `<div class="ws-stage-head"><span class="ws-case-mark large" aria-hidden="true">${esc(initials(item.title))}</span><div class="ws-stage-title"><span class="eyebrow">${state.demo ? 'DOSSIER FICTIF' : 'DOSSIER'}</span><h1>${esc(item.title)}</h1><p><span class="mono">${esc(item.reference || 'Référence à préciser')}</span> · ${esc(roleLabel(item.role))}</p>${casePeople()}</div></div>` : `<div class="ws-stage-head"><div class="ws-stage-title"><span class="eyebrow">ESPACE DE TRAVAIL</span><h1>Bonjour.</h1><p>${state.cases.length ? 'Choisissez un dossier à gauche pour l’ouvrir ici.' : 'Créez votre premier dossier pour commencer.'}</p></div></div>`;
     const banner = tutorialMemory.status === 'unseen' ? `<div class="tour-banner" role="region" aria-label="Visite guidée"><span class="tile-icon">${icon('compass')}</span><p><strong>Nouveau : l’espace de travail</strong>Une visite de deux minutes présente chaque zone. Vous pouvez la passer.</p><div class="tile-actions"><button type="button" class="button small" data-action="tutorial-start">Commencer</button><button type="button" class="button subtle small" data-action="tutorial-dismiss">Plus tard</button></div></div>` : '';
     // Client side: one clear next step, four large actions and the pieces the lawyer is waiting for. Nothing else.
-    if (item && state.detail && !state.demo && isClientSide()) return `<section class="ws-pane ws-stage" aria-label="Dossier sélectionné">${head}${tabbar}${caseReadiness()}${caseFiche()}<section class="client-home" data-live="client-home" aria-label="Votre dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section>${readOnlyNote()}</section>`;
+    if (item && state.detail && !state.demo && isClientSide()) return `<section class="ws-pane ws-stage" aria-label="Dossier sélectionné">${head}${tabbar}${caseReadiness()}${caseFiche()}<section class="client-home" data-live="client-home" aria-label="Votre dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section><section class="panel cockpit-panel live-panel" data-live="call-verify" aria-label="Vérifier qui vous appelle"></section>${readOnlyNote()}</section>`;
     const requestsPanel = item && state.detail && !state.demo ? '<section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-signatures" aria-label="Signature électronique" hidden></section><section class="panel cockpit-panel live-panel" data-live="case-clio" aria-label="Clio Manage" hidden></section>' : '';
     // Lot 9 : la liste de gauche choisit déjà le dossier (plus de pastilles ici); la prochaine étape vient d'abord,
     // les instruments ensuite, puis la file de travail; la vue d'ensemble et les intégrations ferment la page.
-    return `<section class="ws-pane ws-stage" aria-label="Dossier sélectionné">${head}${tabbar}${banner}${wsProgress()}${caseReadiness()}${caseFiche()}${cockpitRail()}${requestsPanel}${readyCasesPanel()}<div class="cockpit-grid">${workQueue()}${activityFeed()}</div>${casesOverview()}${cockpitIntegrations()}${readOnlyNote()}</section>`;
+    return `<section class="ws-pane ws-stage" aria-label="Dossier sélectionné">${head}${tabbar}${banner}${wsProgress()}${caseReadiness()}${caseFiche()}${cockpitRail()}${requestsPanel}${state.detail && !state.demo ? '<section class="panel cockpit-panel live-panel" data-live="call-verify" aria-label="Vérifier qui vous appelle"></section>' : ''}${readyCasesPanel()}<div class="cockpit-grid">${workQueue()}${activityFeed()}</div>${casesOverview()}${cockpitIntegrations()}${readOnlyNote()}</section>`;
   }
   function wsContext() {
     const next = upcoming(30).sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt)).slice(0, 3);
@@ -1170,7 +1170,7 @@
     const greeting = state.demo ? 'Aperçu en lecture seule, avec des données fictives.' : 'Vos dossiers, vos pièces et ce qui demande votre attention.';
     if (state.detail && !state.demo && isClientSide()) {
       const item = currentCase();
-      return `<div class="cockpit client-cockpit"><div class="intro cockpit-intro"><div><span class="eyebrow">VOTRE DOSSIER</span><h1>${esc(item?.title || 'Votre dossier')}</h1><p>Tout ce que votre avocat attend de vous, au même endroit.</p></div></div>${caseReadiness()}${caseFiche()}<section class="client-home" data-live="client-home" aria-label="Votre dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section>${readOnlyNote()}</div>`;
+      return `<div class="cockpit client-cockpit"><div class="intro cockpit-intro"><div><span class="eyebrow">VOTRE DOSSIER</span><h1>${esc(item?.title || 'Votre dossier')}</h1><p>Tout ce que votre avocat attend de vous, au même endroit.</p></div></div>${caseReadiness()}${caseFiche()}<section class="client-home" data-live="client-home" aria-label="Votre dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section><section class="panel cockpit-panel live-panel" data-live="call-verify" aria-label="Vérifier qui vous appelle"></section>${readOnlyNote()}</div>`;
     }
     const requestsPanel = state.detail && !state.demo ? '<section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-signatures" aria-label="Signature électronique" hidden></section><section class="panel cockpit-panel live-panel" data-live="case-clio" aria-label="Clio Manage" hidden></section>' : '';
     // Lot 9 : accueil, choix du dossier, instruments, puis ce qui demande une action; les tuiles de texte ont disparu
@@ -1643,6 +1643,22 @@
     if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
     target.focus?.({ preventScroll: true });
     if (!ref.timer) ref.timer = setTimeout(() => { if (state.revealRef === ref) state.revealRef = null; document.querySelectorAll('.is-revealed').forEach(el => el.classList.remove('is-revealed')); }, 3200);
+  }
+  // Lot 51 : résultat d'un code QR scanné. Un code d'un dossier qui n'est pas le vôtre n'est jamais confirmé.
+  async function checkScannedCode(caseId, code) {
+    if (!state.cases.some(item => item.id === caseId)) {
+      render();
+      showDialog('Code non reconnu', 'Ce code ne correspond à aucun de vos dossiers.', `<div class="callout warning">${icon('info')}<p><strong>Ne donnez aucun renseignement</strong>La personne devant vous ne peut pas prouver qu’elle travaille sur votre dossier. En cas de doute, écrivez à votre avocat dans Échanges.</p></div>`);
+      return;
+    }
+    await loadCase(caseId, 'home');
+    try {
+      const result = await api(`/api/cases/${encodeURIComponent(caseId)}/verification/check`, { method: 'POST', body: JSON.stringify({ code }) });
+      const title = currentCase()?.title || 'votre dossier';
+      showDialog(result.valid ? 'Code vérifié' : 'Code invalide', result.valid ? `C’est bien le code du dossier « ${title} ».` : 'Ce code n’est pas, ou n’est plus, celui de ce dossier.', result.valid
+        ? `<div class="callout success">${icon('check')}<p><strong>Vérification réussie</strong>La vérification est inscrite au journal du dossier.</p></div>`
+        : `<div class="callout warning">${icon('info')}<p><strong>Ne donnez aucun renseignement</strong>Un code périmé peut venir d’une ancienne capture d’écran. Demandez à la personne de vous montrer le code actuel, ou écrivez à votre avocat dans Échanges.</p></div>`);
+    } catch (error) { notify(error.message, true); }
   }
   function showDialog(title, subtitle, body) {
     document.getElementById('dialog-content').innerHTML = `<div class="dialog-header"><div><h2 id="dialog-title">${esc(title)}</h2><p>${esc(subtitle)}</p></div><button class="icon-button" type="button" data-action="close-dialog" aria-label="Fermer la fenêtre">${icon('close')}</button></div><div class="dialog-body">${body}</div>`;
@@ -2867,6 +2883,13 @@
         render();
         if (await maybeCardGate()) return;
         if (!state.cases.length) { openNewCase(); return; }
+      }
+      // Lot 51 : code QR de vérification (#verifier=<dossier>.<code>). Le fragment est effacé de l'adresse aussitôt lu.
+      const scanned = /^#verifier=([A-Za-z0-9_.:-]{1,80})\.(\d{6})$/u.exec(window.location.hash || '');
+      if (scanned && state.mode === 'authenticated') {
+        try { window.history?.replaceState?.(null, '', window.location.pathname + window.location.search); } catch { /* adresse laissée telle quelle */ }
+        await checkScannedCode(scanned[1], scanned[2]);
+        return;
       }
       // Deep links: /#case/<id>[/<section>] opens one dossier directly (used by the lawyer space); /#integrations is the connector return page.
       const deep = /^#case\/([A-Za-z0-9_.:-]{1,80})(?:\/([a-z]+))?$/u.exec(window.location.hash || '');

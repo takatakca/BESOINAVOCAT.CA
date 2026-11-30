@@ -1886,3 +1886,12 @@ tr.is-revealed { outline-offset: -2px; }
 .accept-recap dt { color: var(--muted); font-weight: 600; }
 .accept-recap dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 560px) { .accept-recap { grid-template-columns: 1fr; gap: 2px; } .accept-recap dd { margin-bottom: 8px; } }
+
+/* Lot 51 : vérifier qui appelle (code anti-usurpation et code QR). */
+.verify-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.verify-code { font-size: 2.1rem; letter-spacing: 0.12em; font-weight: 700; color: var(--ink); margin: 0; }
+.verify-qr-box { margin: 12px 0; display: grid; justify-items: center; gap: 6px; }
+.verify-qr { width: 220px; height: 220px; background: #fff; border-radius: 10px; border: 1px solid var(--line, #e3ddd3); }
+.verify-qr path, svg.verify-qr path { fill: #000; stroke: none; stroke-width: 0; }
+.verify-qr { shape-rendering: crispEdges; }
+.verify-qr-box figcaption { font-size: 0.85rem; color: var(--muted); text-align: center; max-width: 34ch; }

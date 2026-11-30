@@ -19,6 +19,7 @@ import { createTelephony, telephonyConfiguration, teamMembers } from './lib/tele
 import { createIceServers, createVideoRooms, iceConfiguration } from './lib/video-room.mjs';
 import { createDocumentRequests } from './lib/document-requests.mjs';
 import { createDeadlines } from './lib/deadlines.mjs';
+import { createCallVerification } from './lib/call-verification.mjs';
 import { calendarFeedConfiguration, createCalendarFeed } from './lib/calendar-feed.mjs';
 import { createSignatures } from './lib/signatures.mjs';
 import { NOTICE_KINDS, caseAudience, createNotifications, notificationConfiguration } from './lib/notifications.mjs';
@@ -276,6 +277,7 @@ export function createApp({
   };
   const documentRequests = createDocumentRequests({ db: store.db, access: store.access, audit: store.audit, clock });
   const deadlines = createDeadlines({ db: store.db, access: store.access, audit: store.audit, clock });
+  const callVerification = createCallVerification({ db: store.db, access: store.access, audit: store.audit, clock, origin: env.APP_ORIGIN });
   const notifications = createNotifications({ db: store.db, audit: store.audit, config: notificationConfiguration(env), fetch: notificationFetch, clock, log: message => console.warn(message) });
   // Email notices never delay or fail the action that caused them.
   const push = createWebPush({ db: store.db, audit: store.audit, origin: notificationConfiguration(env).origin, fetch: pushFetch, clock, env, log: message => console.warn(message) });
@@ -330,7 +332,7 @@ export function createApp({
       res.setHeader('Cache-Control', 'public, max-age=3600');
       return json(res, 200, assetLinks);
     }
-    if (path === '/api/health' && method === 'GET') return json(res, 200, { status: 'ok', mode: 'pilot', identityConfigured, loginConfigured, emailCodeConfigured, intakeConfigured: intake.configured, apiKeysConfigured: apiKeys.configured, lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays }, clientSignup: emailCodeConfigured || googleConfigured, googleSignIn: googleConfigured, connectorsReady: integrations.engineReady(), connectors: integrations.configuredProviders() });
+    if (path === '/api/health' && method === 'GET') return json(res, 200, { status: 'ok', mode: 'production', identityConfigured, loginConfigured, emailCodeConfigured, intakeConfigured: intake.configured, apiKeysConfigured: apiKeys.configured, lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays }, clientSignup: emailCodeConfigured || googleConfigured, googleSignIn: googleConfigured, connectorsReady: integrations.engineReady(), connectors: integrations.configuredProviders() });
     // Annuaire public : nom du cabinet, ville et palier seulement — jamais une coordonnée (lib/firms-directory.mjs).
     if (path === '/api/firms' && method === 'GET') return json(res, 200, firmsDirectory.publicDirectory());
     // Public price grid (lib/pricing.mjs): no account state, readable before sign-in.
@@ -830,6 +832,9 @@ export function createApp({
     store.access(user, caseId);
     if (!suffix && method === 'GET') { const details = store.details(user, caseId); return json(res, 200, { ...details, case: { ...details.case, profile: matching.profile(user, caseId) }, fiche: fiches.fiche(user, caseId, matching.profile(user, caseId).domain), communications: communications.list(user, caseId), usage: communications.listUsage(user, caseId), integrationLinks: integrations.linksFor(user, caseId) }); }
     // Préparation du dossier pour un avocat (D-036) : domaine, résumé, « prêt », retour en préparation.
+    // Code de vérification des appels, contre l'usurpation (lib/call-verification.mjs, lot 51).
+    if (suffix === '/verification' && method === 'GET') return json(res, 200, callVerification.current(user, caseId));
+    if (suffix === '/verification/check' && method === 'POST') return json(res, 200, callVerification.check(user, caseId, await readJson(req, 256)));
     if (suffix === '/profile' && method === 'GET') return json(res, 200, { profile: matching.profile(user, caseId) });
     if (suffix === '/profile' && method === 'POST') { const profile = matching.setProfile(user, caseId, await readJson(req, 4096)); fiches.domainChanged(user.tenantId, caseId, profile.domain); return json(res, 200, { profile }); }
     // Fiche du dossier : réponses de la demande guidée, ou questions du domaine répondues depuis le tableau de bord.
@@ -1089,7 +1094,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be an integer between 1 and 65535');
   const app = createApp({ dbPath: process.env.DATABASE_PATH || join(HERE, '.data', 'platform.sqlite'), blobDir: process.env.BLOB_DIR || join(HERE, '.data', 'blobs') });
   app.listen(port, host, () => {
-    console.log(`BESOINAVOCAT pilote : http://${host}:${port}; connexion TAKATAK ${identityConfiguration() ? 'configurée, contrat à valider' : 'indisponible'}`);
+    console.log(`BESOINAVOCAT portail : http://${host}:${port}; connexion TAKATAK ${identityConfiguration() ? 'configurée, contrat à valider' : 'indisponible'}`);
     startupReport();
   });
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => app.close());

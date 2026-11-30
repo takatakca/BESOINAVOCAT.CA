@@ -39,7 +39,7 @@ test('the real server prints the report once it listens and still serves /api/he
     child.once('exit', code => { clearTimeout(timer); reject(new Error(`server exited early (${code}):\n${out}`)); });
   });
   await started;
-  assert.match(out, /BESOINAVOCAT pilote : http:\/\/127\.0\.0\.1:/u);
+  assert.match(out, /BESOINAVOCAT portail : http:\/\/127\.0\.0\.1:/u);
   assert.match(out, /Préparation au déploiement \(lecture seule\) :/u);
   assert.match(out, /FAIL login +TAKATAK_SUPABASE_URL/u, 'without login settings the report names the blocker');
   assert.match(out, /blocking item\(s\)\./u);

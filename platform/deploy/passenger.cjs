@@ -102,7 +102,7 @@ module.exports = { boot, listenOptions, storageOptions };
 
 if (require.main === module || globalThis.PhusionPassenger) {
   boot().then(() => {
-    console.log('BESOINAVOCAT pilote : serveur démarré; connexion TAKATAK requise pour les dossiers.');
+    console.log('BESOINAVOCAT portail : serveur démarré; connexion TAKATAK requise pour les dossiers.');
   }).catch(error => {
     const code = typeof error.code === 'string' && /^[A-Z0-9_]+$/u.test(error.code) ? error.code : 'STARTUP_FAILED';
     // Do not print environment values, service credentials, request tokens,

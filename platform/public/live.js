@@ -57,6 +57,9 @@
     'Journal horodaté': { lead: 'Chaque action du dossier (pièce versée, message, appel, rendez-vous) est inscrite dans un journal chaîné par SHA-256 : on ne peut ni retirer ni modifier une ligne sans que la vérification le signale.',
       steps: ['Les événements s’ajoutent dans l’ordre, chacun lié au précédent par son empreinte', 'L’avocat peut vérifier la chaîne et la sceller à tout moment', 'Le sceau devient une preuve de l’état du dossier à une date donnée'],
       sample: () => `<div class="table-wrap"><table class="data-table"><thead><tr><th>#</th><th>Horodatage (UTC)</th><th>Personne</th><th>Action</th><th>Chaîne</th></tr></thead><tbody>${sampleRow(['<span class="mono">1</span>', '<span class="mono">exemple</span>', 'Personne cliente', 'Pièce versée', '<span class="mono">a1b2…</span>'])}${sampleRow(['<span class="mono">2</span>', '<span class="mono">exemple</span>', 'Avocat', 'Message envoyé', '<span class="mono">c3d4…</span>'])}${sampleRow(['<span class="mono">3</span>', '<span class="mono">exemple</span>', 'Avocat', 'Journal scellé', '<span class="mono">e5f6…</span>'])}</tbody></table></div>` },
+    'Vérifier qui vous appelle': { lead: 'Contre l’usurpation de numéro et d’identité : l’avocat et la personne cliente voient le même code à 6 chiffres, qui change toutes les 5 minutes. Qui appelle doit le connaître; sinon, on raccroche.',
+      steps: ['L’avocat lit le code au début de l’appel', 'La personne le compare à son écran ou le tape dans « Vérifier ce code »', 'En personne, le code QR mène au portail, qui confirme le dossier; chaque vérification est inscrite au journal'],
+      sample: () => `<p class="verify-code mono">${esc('000 000')}</p><p class="table-subtext">${esc('Exemple fictif : le vrai code apparaît une fois connecté.')}</p>` },
     'Échéances du dossier': { lead: 'Les dates importantes du dossier, saisies par l’avocat : audience, délai de dépôt, rendez-vous, rappel. La personne cliente voit celles que l’avocat lui communique; tout le monde les retrouve dans l’agenda et le rappel des 7 prochains jours.',
       steps: ['L’avocat ajoute une date avec son type et une note', 'Chaque personne du dossier la voit dans sa semaine et peut l’exporter (.ics)', 'Les échéances passées ou réglées sont marquées comme telles'],
       sample: () => `<p>${pill('wait', 'Dans 6 jours')} ${esc('Exemple : Dépôt des pièces · Délai')}</p>` },
@@ -481,6 +484,31 @@
   }
 
 
+  // ---------- Vérifier qui appelle (lot 51, lib/call-verification.mjs) ----------
+  // Le même code à 6 chiffres s'affiche chez l'avocat et chez la personne cliente; il change toutes les 5 minutes.
+  // La clé reste sur le serveur. Un code entendu au téléphone se vérifie ici; chaque essai est écrit au journal.
+  let verifyTimer = null, verifyResult = null, verifyQr = false;
+  const spaced = code => `${code.slice(0, 3)} ${code.slice(3)}`;
+  async function paintCallVerify(node) {
+    if (bridge.isDemo()) { node.innerHTML = demo('Vérifier qui vous appelle'); return; }
+    const v = await api(`${caseBase()}/verification`);
+    const lawyerSide = ['owner', 'lawyer'].includes(v.role);
+    const intro = lawyerSide
+      ? 'Avant de parler du dossier au téléphone, lisez ce code à la personne : elle le voit aussi sur son écran. En personne, montrez-lui le code QR.'
+      : 'Quelqu’un vous appelle en disant être votre avocat ou BesoinAvocat ? Demandez-lui ce code. S’il ne le connaît pas, raccrochez : ne donnez aucun renseignement.';
+    const minutes = Math.ceil(v.secondsLeft / 60);
+    const result = verifyResult ? `<div class="callout ${verifyResult.valid ? 'success' : 'warning'}" role="status">${icon(verifyResult.valid ? 'check' : 'info')}<p><strong>${verifyResult.valid ? 'Code valide' : 'Code invalide'}</strong>${verifyResult.valid ? 'C’est bien le code de ce dossier. La vérification est inscrite au journal du dossier.' : `Ce n’est pas le code de ce dossier. Ne donnez aucun renseignement et raccrochez.${verifyResult.triesLeft !== undefined ? ` Essais restants : ${verifyResult.triesLeft}.` : ''}`}</p></div>` : '';
+    const qr = verifyQr ? `<figure class="verify-qr-box"><svg class="verify-qr" viewBox="0 0 ${v.qr.size} ${v.qr.size}" role="img" aria-label="Code QR de vérification de ce dossier"><path d="${esc(v.qr.d)}"/></svg><figcaption>Scannez avec l’appareil photo : le portail confirme que le code est celui du dossier.</figcaption></figure>` : '';
+    node.innerHTML = `<div class="panel-heading"><div><h2>Vérifier qui vous appelle</h2><p>${esc(intro)}</p></div><span class="badge outline">Anti-usurpation</span></div>
+      <div class="panel-body"><div class="verify-row"><div><p class="verify-code mono" aria-label="Code de vérification ${esc(v.code.split('').join(' '))}">${esc(spaced(v.code))}</p><p class="table-subtext">Change dans ${minutes} minute${minutes > 1 ? 's' : ''}. Valable pour ce dossier seulement.</p></div>
+      <button type="button" class="button secondary small" data-live-action="verify-qr" aria-expanded="${verifyQr}">${verifyQr ? 'Masquer le code QR' : 'Montrer le code QR'}</button></div>${qr}
+      <form data-live-form="verify-check" class="live-form"><div class="form-grid"><div class="field"><label for="verify-heard">Code entendu au téléphone</label><input id="verify-heard" name="code" inputmode="numeric" autocomplete="off" maxlength="7" pattern="[0-9 ]{6,7}" placeholder="000 000" required></div></div>
+      <p class="form-error" role="alert" hidden></p><div class="form-actions"><button class="button small" type="submit">${icon('check')}Vérifier ce code</button></div></form>${result}
+      <p class="table-subtext">BesoinAvocat ne vous demandera jamais votre mot de passe, un code reçu par texto ni un paiement par téléphone.</p></div>`;
+    clearTimeout(verifyTimer);
+    verifyTimer = setTimeout(() => { verifyResult = null; repaint('call-verify'); }, Math.min(v.secondsLeft, 300) * 1000 + 500);
+  }
+
   // ---------- Échéances du dossier ----------
   // Every date is typed by the lawyer; the portal never computes a legal delay. Clients see only what is shared.
   const deadlines = { data: null, week: null };
@@ -785,7 +813,7 @@
   }
 
   // ---------- Painting, refresh and events ----------
-  const PAINTERS = { phone: paintPhone, 'case-calls': paintCalls, 'case-video': paintVideo, 'case-journal': paintJournal, 'case-documents': paintDocuments, team: paintTeam, 'case-requests': paintRequests, 'client-home': paintClientHome, membership: paintMembership, 'case-deadlines': paintDeadlines, 'deadline-week': paintWeek, 'intake-counts': paintIntakes, 'calendar-feed': paintCalendarFeed, 'case-signatures': paintSignatures, notices: paintNotices, push: paintPush, canlii: paintCanlii, 'case-clio': paintClio, billing: paintBilling };
+  const PAINTERS = { phone: paintPhone, 'case-calls': paintCalls, 'case-video': paintVideo, 'case-journal': paintJournal, 'case-documents': paintDocuments, team: paintTeam, 'case-requests': paintRequests, 'client-home': paintClientHome, 'call-verify': paintCallVerify, membership: paintMembership, 'case-deadlines': paintDeadlines, 'deadline-week': paintWeek, 'intake-counts': paintIntakes, 'calendar-feed': paintCalendarFeed, 'case-signatures': paintSignatures, notices: paintNotices, push: paintPush, canlii: paintCanlii, 'case-clio': paintClio, billing: paintBilling };
   async function paint(node) {
     const painter = PAINTERS[node.dataset.live];
     if (!painter) return;
@@ -898,6 +926,7 @@
     else if (action === 'video-end') await videoLeave(true);
     else if (action === 'video-mic') toggleTrack('mic', button);
     else if (action === 'video-cam') toggleTrack('cam', button);
+    else if (action === 'verify-qr') { verifyQr = !verifyQr; repaint('call-verify'); }
     else if (action === 'journal-verify') {
       const v = await api(`${caseBase()}/journal/verify`);
       const box = document.getElementById('live-verdict');
@@ -917,6 +946,7 @@
     if (button) button.disabled = true;
     try {
       if (kind === 'video-chat') { await sendChat(form); return; }
+      if (kind === 'verify-check') { verifyResult = await post(`${caseBase()}/verification/check`, { code: String(data.get('code') || '').replace(/\s+/gu, '') }); repaint('call-verify'); return; }
       if (kind === 'phone') cache.overview = await post('/api/telephony/phone', { phone: String(data.get('phone') || ''), consent: data.get('consent') === 'on' });
       if (kind === 'member') cache.overview = await post('/api/telephony/member', { displayName: String(data.get('displayName') || '').trim(), ...(String(data.get('mobile') || '').trim() ? { mobile: String(data.get('mobile')).trim() } : {}) });
       if (kind === 'line') cache.overview = await post('/api/telephony/member/line', { e164: String(data.get('e164') || '') });

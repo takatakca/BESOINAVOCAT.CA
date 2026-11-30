@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, extname, join, resolve, relative, isAbsolute } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -209,6 +210,8 @@ function pathOutside(parent, child) {
  * integrationFetch replaces fetch for provider calls only (tests use local fakes).
  * app.store is a trusted in-process provisioning surface, never browser-exposed.
  */
+const PORTAL_SHELL = /^\/(?:app|live|pwa|sw|office|workspace|dictation)\.js$|^\/styles\.css$/u;
+
 export function createApp({
   dbPath = join(HERE, '.data', 'platform.sqlite'),
   blobDir = join(HERE, '.data', 'blobs'),
@@ -392,9 +395,20 @@ export function createApp({
         const root = realpathSync(PUBLIC), file = realpathSync(join(PUBLIC, asset[0]));
         if (pathOutside(root, file)) throw new Error('Asset escapes root');
         const data = readFileSync(file);
-        res.statusCode = 200;
+        // Lot 28 : les fichiers de l'application (app.js, live.js, styles.css, pwa.js, sw.js, office.js) portent une
+        // empreinte (ETag) et sont revalidés à chaque visite (`no-cache`) : après un déploiement, navigateur et service
+        // worker reçoivent le nouveau JS et le nouveau CSS ensemble; inchangé, la réponse est un 304 sans corps.
+        // (aussi workspace.js, dictation.js). Le reste garde `no-store` (pages, /demande*, polices); /vendor/ reste immuable.
         res.setHeader('Content-Type', asset[1]);
         if (path.startsWith('/vendor/')) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        else if (PORTAL_SHELL.test(path)) {
+          const etag = `"${createHash('sha256').update(data).digest('base64url').slice(0, 27)}"`;
+          res.setHeader('ETag', etag);
+          res.setHeader('Cache-Control', 'no-cache');
+          const given = String(req.headers['if-none-match'] || '').split(',').map(v => v.trim().replace(/^W\//u, ''));
+          if (given.includes(etag)) { res.statusCode = 304; return res.end(); }
+        }
+        res.statusCode = 200;
         res.setHeader('Content-Length', data.length);
         return res.end(method === 'HEAD' ? undefined : data);
       } catch { throw new HttpError(404, 'NOT_FOUND', 'Page introuvable.'); }

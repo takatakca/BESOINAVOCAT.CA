@@ -162,6 +162,13 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 28 — fichiers de l'application toujours à jour après un déploiement (30 novembre 2026)
+
+Signalé par le fil « Terminer ce qui reste » : après un redéploiement, un visiteur qui revenait pouvait recevoir un moment le nouveau `app.js` avec l'ancien `styles.css`.
+- `server.mjs` : les fichiers de l'application (`app.js`, `live.js`, `styles.css`, `pwa.js`, `sw.js`, `office.js`, `workspace.js`, `dictation.js`; liste `PORTAL_SHELL`) portent un `ETag` (SHA-256 du contenu) et `Cache-Control: no-cache` : le navigateur revalide à chaque visite et reçoit un `304` sans corps quand rien n'a changé. Le reste garde `no-store` (pages, `/demande*`, polices, icônes); `/vendor/` reste immuable.
+- `sw.js` : les fichiers sont demandés avec `cache: 'no-cache'` (jamais la copie périmée du cache HTTP); cache shell renommé `besoinavocat-shell-v2` (l'ancien est purgé à l'activation).
+- Tests : pwa « lot 28 » (ETag, 304, forme faible `W/`, no-cache, vendor immuable), office ajusté. 471/471.
+
 ## Lot 27 — les personnes nommées dans les PDF générés (30 novembre 2026)
 
 `document-generator.mjs` : `who(subject)` (nom du compte via `details().people`, sinon l'identifiant) dans « Généré par », la table « Personnes » du résumé (colonne « Personne »), appels et présences vidéo, journal scellé, chronologie (colonne « Par » élargie), relevé de temps (« Oui, par … »), gabarit (`{{auteur}}`). Le texte indexé pour la recherche suit. Sans compte, rien ne change (identifiant conservé).

@@ -558,3 +558,17 @@ test('lot 21: /api/cases counts the pieces and messages others added since this 
   assert.equal((await f.request(`${base}/messages`, { token: 'lawyer', method: 'POST', body: { body: 'Une suite.' } })).status, 201);
   assert.deepEqual(await unreadOf('alice'), { documents: 0, messages: 1, total: 1 });
 });
+
+test('lot 25: the dossier detail names its people (role, and the account name when one exists) so the app never shows a bare identifier', async t => {
+  const f = await fixture(t);
+  const created = await f.createCase('alice', 'Dossier personnes');
+  f.member(created.id, 'lawyer', 'lawyer');
+  const now = new Date().toISOString();
+  f.app.store.db.prepare('INSERT INTO client_accounts (subject, tenantId, email, name, active, createdAt, updatedAt) VALUES (?,?,?,?,1,?,?)').run('alice', 'tenant-a', 'alice@example.test', 'Alice Fictive', now, now);
+  const detail = (await f.request(`/api/cases/${created.id}`)).json;
+  assert.equal(JSON.stringify(detail.people.alice), JSON.stringify({ role: 'client', name: 'Alice Fictive' }));
+  assert.equal(JSON.stringify(detail.people.lawyer), JSON.stringify({ role: 'lawyer', name: null }), 'no lawyer account: role only');
+  assert.equal(Object.keys(detail.people).length, 2);
+  const asLawyer = (await f.request(`/api/cases/${created.id}`, { token: 'lawyer' })).json;
+  assert.equal(asLawyer.people.alice.name, 'Alice Fictive', 'the lawyer sees the client name too');
+});

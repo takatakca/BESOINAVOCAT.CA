@@ -11,7 +11,7 @@ import { CLIENT_PLANS, LAWYER_ACCESS, PLUGIN_ACTIVATION } from '../lib/pricing.m
 const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
-const exported = ['state', 'start', 'render', 'navigate', 'statusLights', 'workItems', 'activityEntries', 'openIntegrationModal', 'startTour', 'endTour', 'showTourStep', 'tutorialMemory', 'localResults', 'TOUR_STEPS', 'ACADEMY_URL', 'MIMT_STEPS', 'mimtMemory', 'instruments', 'guideMemory', 'helpMemory', 'GUIDE_TEXT', 'GUIDE_DISCLAIMER', 'workspaceView', 'wsMemory', 'caseSwitcher', 'casesOverview', 'loadOverview', 'loadCase'];
+const exported = ['state', 'start', 'render', 'navigate', 'statusLights', 'workItems', 'activityEntries', 'openIntegrationModal', 'startTour', 'endTour', 'showTourStep', 'tutorialMemory', 'localResults', 'TOUR_STEPS', 'ACADEMY_URL', 'MIMT_STEPS', 'mimtMemory', 'instruments', 'guideMemory', 'helpMemory', 'GUIDE_TEXT', 'GUIDE_DISCLAIMER', 'workspaceView', 'wsMemory', 'caseSwitcher', 'casesOverview', 'loadOverview', 'loadCase', 'personName'];
 assert.equal(source.split('  void start();').length, 2, 'The harness must replace exactly one bootstrap call.');
 
 function harness(demo = false, { hash = '', search = '' } = {}) {
@@ -1058,4 +1058,36 @@ test('lot 23: the work queue lists the pieces a client provided (to check) and t
   h.context.window.BALive = { afterRender() {}, workExtras: () => ({ requests: null, deadlines: null }) };
   h.ui.render();
   assert.doesNotMatch(h.main(), /Échéance : Audience|Pièce fournie/u, 'nothing is shown before the server answered');
+});
+
+test('lot 25: messages, time, usage and the timeline name people from detail.people (account name, else role), never a bare identifier', async () => {
+  const h = harness(); const { detail } = signedIn(h);
+  detail.people = { 'client-fictif': { role: 'client', name: 'Jeanne Fictive' }, 'avocat-fictif': { role: 'lawyer', name: null } };
+  h.ui.state.view = 'messages'; h.ui.render();
+  let html = h.main();
+  assert.ok(html.includes('Jeanne Fictive'), 'messages show the account name');
+  assert.ok(!html.includes('client-fictif'), 'the identifier never shows');
+  h.ui.state.view = 'time'; h.ui.render();
+  html = h.main();
+  assert.ok(html.includes('Jeanne Fictive'), 'time entries show the account name');
+  assert.ok(!html.includes('client-fictif'));
+  detail.messages.push({ id: 'm2', authorSubject: 'avocat-fictif', body: 'Mot de l’avocat', createdAt: '2026-10-30T10:00:00Z' });
+  h.ui.state.view = 'messages'; h.ui.render();
+  html = h.main();
+  assert.ok(html.includes('Votre avocat'), 'no account name: the role is used');
+  assert.ok(!html.includes('avocat-fictif'));
+  assert.equal(h.ui.personName(h.ui.state.user.subject), 'vous');
+  assert.equal(h.ui.personName('inconnu'), 'inconnu', 'unknown subject falls back to the identifier');
+  assert.equal(h.ui.personName(null), 'auteur non précisé');
+});
+
+test('lot 25b: message avatars use the person’s initials when an account name exists (VO for oneself, ÉC otherwise)', () => {
+  const h = harness(); const { detail } = signedIn(h);
+  detail.people = { 'client-fictif': { role: 'client', name: 'Me Jeanne Tremblay' } };
+  detail.messages.push({ id: 'm2', authorSubject: 'inconnu-fictif', body: 'Sans compte', createdAt: '2026-10-30T10:00:00Z' }, { id: 'm3', authorSubject: h.ui.state.user.subject, body: 'De moi', createdAt: '2026-10-30T11:00:00Z' });
+  h.ui.state.view = 'messages'; h.ui.render();
+  const html = h.main();
+  assert.ok(html.includes('<span class="avatar" aria-hidden="true">JT</span>'), 'initials skip the honorific Me');
+  assert.ok(html.includes('<span class="avatar" aria-hidden="true">ÉC</span>'), 'no account name: generic avatar');
+  assert.ok(html.includes('<span class="avatar" aria-hidden="true">VO</span>'), 'own message');
 });

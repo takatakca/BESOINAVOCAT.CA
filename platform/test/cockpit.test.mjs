@@ -1025,3 +1025,7 @@ test('lot 21: dossier rows and cards show the news count others added; opening t
   assert.equal(JSON.stringify(cases[1].unread), JSON.stringify({ documents: 0, messages: 0, total: 0 }), 'opened: nothing new any more (object made in the app realm, hence the JSON compare)');
   assert.doesNotMatch(h.ui.workspaceView(), /ws-case-new/u);
 });
+
+test('lot 21b: the Chronologie is reachable from the case tools menu (phones have no dossier tab bar)', () => {
+  assert.match(index, /<nav class="primary-nav secondary-nav" aria-label="Outils du dossier">\s*<button type="button" data-view="timeline" title="Chronologie du dossier"><span class="nav-icon" data-icon="list"><\/span><span class="nav-text">Chronologie<\/span><\/button>/u);
+});

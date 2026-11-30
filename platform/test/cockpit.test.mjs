@@ -1009,3 +1009,19 @@ test('lot 19: the dossier has a Chronologie tab; the view reads /api/cases/{id}/
   assert.match(preview, /Dossier ouvert/u); assert.match(preview, /Pièce versée/u); assert.match(preview, /data-type="message"/u);
   assert.doesNotMatch(preview, /data-live-action="generate"/u, 'the preview files nothing');
 });
+
+test('lot 21: dossier rows and cards show the news count others added; opening the dossier clears it locally', async () => {
+  const h = harness(); const { cases } = signedIn(h);
+  cases[1].unread = { documents: 2, messages: 1, total: 3 };
+  let html = h.ui.workspaceView();
+  assert.match(html, /data-id="case-b"[^>]*>(?:(?!<\/button>).)*class="ws-case-new mono" title="3 nouveautés : 2 pièces, 1 échange" aria-label="3 nouveautés : 2 pièces, 1 échange">3<\/span>/su);
+  assert.doesNotMatch(html, /data-id="case-a"[^>]*>(?:(?!<\/button>).)*ws-case-new/su, 'no badge without news');
+  h.ui.state.view = 'cases'; h.ui.render();
+  html = h.main();
+  assert.match(html, /<span class="badge wine case-new" title="3 nouveautés : 2 pièces, 1 échange">3 nouveautés : 2 pièces, 1 échange<\/span>/u);
+  assert.doesNotMatch(html, /style="/u);
+  h.handler = async path => response({ ...h.ui.state.detail, case: cases[1] });
+  await h.ui.loadCase('case-b', 'home');
+  assert.equal(JSON.stringify(cases[1].unread), JSON.stringify({ documents: 0, messages: 0, total: 0 }), 'opened: nothing new any more (object made in the app realm, hence the JSON compare)');
+  assert.doesNotMatch(h.ui.workspaceView(), /ws-case-new/u);
+});

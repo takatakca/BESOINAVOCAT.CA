@@ -153,9 +153,17 @@ export function createStore({ dbPath, blobDir, blobKey = null }) {
         audit({ tenantId, subject: 'system:membership-provision' }, caseId, 'membership.provisioned', subject, { role });
       });
     },
+    // Lot 21 : « nouveautés » par dossier = pièces et messages d'autres personnes arrivés depuis la dernière fois que
+    // cette personne a ouvert le dossier (dernier événement `case.read` du journal). Rien n'est stocké en plus : le journal
+    // existant suffit, et ouvrir le dossier remet le compte à zéro de lui-même.
     listCases(user) {
-      return sql(`SELECT c.*,m.role FROM cases c JOIN members m ON c.tenantId=m.tenantId AND c.id=m.caseId
-        WHERE c.tenantId=? AND m.subject=? ORDER BY c.createdAt,c.id`).all(user.tenantId, user.subject).map(publicCase);
+      const lastRead = `(SELECT MAX(a.createdAt) FROM audit_events a WHERE a.tenantId=c.tenantId AND a.caseId=c.id AND a.subject=m.subject AND a.action='case.read')`;
+      return sql(`SELECT c.*,m.role,
+          (SELECT COUNT(*) FROM documents d WHERE d.tenantId=c.tenantId AND d.caseId=c.id AND d.createdBy<>m.subject AND d.createdAt>COALESCE(${lastRead},'')) AS newDocuments,
+          (SELECT COUNT(*) FROM messages g WHERE g.tenantId=c.tenantId AND g.caseId=c.id AND g.authorSubject<>m.subject AND g.createdAt>COALESCE(${lastRead},'')) AS newMessages
+        FROM cases c JOIN members m ON c.tenantId=m.tenantId AND c.id=m.caseId
+        WHERE c.tenantId=? AND m.subject=? ORDER BY c.createdAt,c.id`).all(user.tenantId, user.subject)
+        .map(row => ({ ...publicCase(row), unread: { documents: row.newDocuments, messages: row.newMessages, total: row.newDocuments + row.newMessages } }));
     },
     // Annuaire des clients (lot 17b) : les personnes « client » des dossiers où l'on est avocat ou responsable, regroupées
     // par compte, avec leurs dossiers et la dernière activité (pièce ou message). Les comptes et profils viennent des

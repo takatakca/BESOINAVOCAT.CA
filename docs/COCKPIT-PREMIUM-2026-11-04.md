@@ -162,6 +162,13 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 21 — « nouveautés » par dossier (30 novembre 2026)
+
+- **Quoi** : dans la liste des dossiers de l'espace de travail, une pastille bordeaux avec le nombre de pièces et d'échanges déposés **par d'autres personnes** depuis la dernière ouverture du dossier par cette personne (infobulle « 3 nouveautés : 2 pièces, 1 échange »). Sur les cartes de la vue Dossiers, la même information en étiquette. Ouvrir le dossier efface la pastille tout de suite (localement) et pour de bon (le serveur enregistre déjà `case.read`).
+- **Rien de stocké en plus** : `store.listCases` calcule le compte depuis les tables `documents`, `messages` et `audit_events` existantes (dernier `case.read` de la personne sur ce dossier). Ce qu'on dépose soi-même ne compte jamais. Un dossier jamais ouvert compte tout ce que les autres y ont mis.
+- **Code** : `platform/lib/store.mjs` (`listCases` → `unread: { documents, messages, total }`), `platform/public/app.js` (`unreadLabel`, `clearUnread`, `wsCaseRows`, `casesView`, `loadCase`), `platform/public/styles.css` (bloc « Lot 21 » : `.ws-case-new`, `.case-new`, et `.ws-cases > li { min-width: 0 }` qui corrige un titre long poussant la pastille hors de la colonne).
+- **Tests** : `api.test.mjs` (lot 21 : comptes par personne, remise à zéro à l'ouverture, ses propres dépôts exclus), `cockpit.test.mjs` (pastille sur la ligne, étiquette sur la carte, effacement local après `loadCase`). Captures : `/mnt/project-files/dashboard/lot21/`.
+
 ## Lot 20 — PDF « Chronologie du dossier » (30 novembre 2026)
 
 - **Quoi** : dans Actes et documents, un nouveau type de PDF « Chronologie du dossier », et un bouton « PDF de la chronologie » en tête de l'onglet Chronologie (avocat et responsable). Le PDF reprend la chronologie du lot 19 (même source, mêmes droits que la personne qui génère), du plus récent au plus ancien, et est versé aux pièces avec l'état « À vérifier », texte conservé pour la recherche.

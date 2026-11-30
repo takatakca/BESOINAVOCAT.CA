@@ -25,6 +25,9 @@ export function createCaseTimeline({ store, deadlines, documentRequests, communi
     const detail = store.details(user, caseId);
     const role = store.access(user, caseId).role;
     const manager = ['owner', 'lawyer'].includes(role);
+    // Lot 34 : les titres nomment les personnes du dossier (comptes, lot 25); l'identifiant reste dans `by`.
+    const people = detail.people || {};
+    const who = subject => (subject ? (people[subject]?.name || subject) : null);
     const events = [];
     const push = (type, at, title, extra = {}) => { if (at) events.push({ type, typeLabel: TIMELINE_TYPES[type], at, title, detail: null, by: null, tone: 'neutral', status: null, ref: null, ...extra }); };
 
@@ -44,10 +47,10 @@ export function createCaseTimeline({ store, deadlines, documentRequests, communi
     for (const s of comm?.sessions || []) push('rendezvous', s.scheduledAt, `${s.kind === 'video' ? 'Visioconférence' : 'Appel planifié'} : ${s.title}`, { by: s.createdBy, detail: s.status === 'cancelled' ? 'Annulé' : 'Planifié', tone: s.status === 'cancelled' ? 'neutral' : 'teal', status: s.status, ref: { kind: 'session', id: s.id } });
 
     const calls = telephony ? safely(() => telephony.listCalls(user, caseId)) : null;
-    for (const c of calls?.calls || []) push('appel', c.createdAt, `Appel MIMT : ${c.callerSubject || 'externe'} → ${c.calleeSubject || c.answeredBy || '—'}`, { by: c.callerSubject, detail: [CALL_STATUS[c.status] || c.status, seconds(c.durationSeconds)].filter(Boolean).join(' · '), tone: c.status === 'completed' ? 'teal' : ['missed', 'failed'].includes(c.status) ? 'warning' : 'neutral', status: c.status, ref: { kind: 'call', id: c.id } });
+    for (const c of calls?.calls || []) push('appel', c.createdAt, `Appel MIMT : ${who(c.callerSubject) || 'externe'} → ${who(c.calleeSubject || c.answeredBy) || '—'}`, { by: c.callerSubject, detail: [CALL_STATUS[c.status] || c.status, seconds(c.durationSeconds)].filter(Boolean).join(' · '), tone: c.status === 'completed' ? 'teal' : ['missed', 'failed'].includes(c.status) ? 'warning' : 'neutral', status: c.status, ref: { kind: 'call', id: c.id } });
 
     const rooms = video ? safely(() => video.history(user, caseId)) : null;
-    for (const r of rooms || []) push('video', r.createdAt, r.endedAt ? 'Salle vidéo tenue' : 'Salle vidéo ouverte', { by: r.createdBy, detail: r.attendance?.length ? `${r.attendance.length} présent${r.attendance.length > 1 ? 's' : ''} : ${r.attendance.map(a => a.subject).join(', ')}` : null, tone: r.endedAt ? 'neutral' : 'teal', status: r.endedAt ? 'ended' : 'open', ref: { kind: 'video', id: r.id } });
+    for (const r of rooms || []) push('video', r.createdAt, r.endedAt ? 'Salle vidéo tenue' : 'Salle vidéo ouverte', { by: r.createdBy, detail: r.attendance?.length ? `${r.attendance.length} présent${r.attendance.length > 1 ? 's' : ''} : ${r.attendance.map(a => who(a.subject)).join(', ')}` : null, tone: r.endedAt ? 'neutral' : 'teal', status: r.endedAt ? 'ended' : 'open', ref: { kind: 'video', id: r.id } });
 
     const sig = manager && signatures ? safely(() => signatures.list(user, caseId)) : null;
     for (const e of sig?.envelopes || []) push('signature', e.createdAt, `À signer : ${e.documentName}`, { by: null, detail: `${e.statusLabel || e.status} · ${e.signerName}`, tone: e.status === 'completed' ? 'teal' : e.open ? 'warning' : 'neutral', status: e.status, ref: { kind: 'signature', id: e.id } });
@@ -55,7 +58,7 @@ export function createCaseTimeline({ store, deadlines, documentRequests, communi
     events.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
     const counts = {};
     for (const e of events) counts[e.type] = (counts[e.type] || 0) + 1;
-    return { events: events.slice(0, MAX_EVENTS), total: events.length, counts, types: TIMELINE_TYPES, role };
+    return { events: events.slice(0, MAX_EVENTS), total: events.length, counts, types: TIMELINE_TYPES, role, people };
   }
 
   return Object.freeze({ list });

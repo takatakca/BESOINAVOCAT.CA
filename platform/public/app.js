@@ -171,6 +171,14 @@
   }
   function currentCase() { return state.detail?.case || state.cases.find((item) => item.id === state.selectedId) || null; }
   function canApprove() { return canMutate() && ['owner', 'lawyer'].includes(currentCase()?.role); }
+  // Lot 45 : avocat ou responsable, ici ou par son compte avocat. Les détails de configuration du serveur ne s'adressent qu'à eux.
+  function isStaff() { return Boolean(state.capabilities?.lawyerSpace?.account) || ['owner', 'lawyer'].includes(currentCase()?.role); }
+  // Lot 45 : une personne cliente sans dossier voit d'abord par où commencer, pas le tableau de bord de l'avocat.
+  function firstSteps() { return state.mode === 'authenticated' && !state.demo && !state.cases.length && !isStaff(); }
+  function firstStepsView() {
+    const step = (n, title, text) => `<li class="first-step"><span class="first-step-n mono" aria-hidden="true">${n}</span><div><strong>${title}</strong><p>${text}</p></div></li>`;
+    return `<div class="cockpit first-steps"><div class="intro cockpit-intro"><div><span class="eyebrow">BIENVENUE</span><h1>Préparons votre dossier.</h1><p>Votre dossier se prépare ici, à votre rythme. Quand il est prêt, un avocat du bon domaine le voit déjà en ordre et peut l’accepter.</p></div></div><section class="panel cockpit-panel first-steps-panel" aria-labelledby="first-steps-title"><div class="panel-heading"><div><h2 id="first-steps-title">Trois étapes</h2><p>Rien n’est transmis à un avocat avant que vous le décidiez.</p></div></div><div class="panel-body"><ol class="first-steps-list">${step(1, 'Créer votre dossier', 'Un titre, le domaine et quelques phrases sur votre situation.')}${step(2, 'Ajouter vos pièces', 'Photos, lettres, contrats, factures : chacune garde sa provenance.')}${step(3, 'Le déclarer prêt', 'Un avocat du domaine voit un dossier déjà préparé et peut l’accepter. Vous convenez ensuite ensemble du mandat.')}</ol><div class="tile-actions"><button type="button" class="button" data-action="new-case"${canMutate() ? '' : ' disabled'}>${icon('plus')}Créer mon dossier</button><button type="button" class="button subtle" data-action="guide-open">${icon('spark')}Besoin d’aide</button></div></div></section>${readOnlyNote()}</div>`;
+  }
   function canMutate() { return state.mode === 'authenticated' && !state.demo && !state.caseLoading && Boolean(state.user?.active); }
   function duplicateIds(doc) { return [...new Set([doc.duplicateOf, ...(doc.sameHashDocumentIds || [])].filter(Boolean))]; }
   function duplicateNote(doc) {
@@ -561,7 +569,7 @@
     const accept = '.pdf,.jpg,.jpeg,.png,.webp,.tif,.tiff,.txt,.csv,.json,.eml,.doc,.docx,.xls,.xlsx,.pptx,.webm,.mp4,.m4a,.mp3';
     const dropzone = canMutate() ? `<div class="dropzone" id="dropzone">${icon('upload')}<span><strong>Déposez vos fichiers ici</strong> ou <button type="button" class="text-button" data-action="pick-files">choisissez-les</button> · ${esc(bytes(state.capabilities?.maxDocumentBytes || MAX_FILE_BYTES))} au plus par fichier, 20 à la fois</span><input id="drop-input" class="dropzone-input" type="file" multiple accept="${accept}" tabindex="-1" aria-hidden="true"></div>` : '';
     const images = allDocuments.some(doc => docKind(doc) === 'image');
-    const body = documents.length ? grid ? `<div class="file-grid">${documents.map(fileTile).join('')}</div>` : `<div class="table-wrap"><table><caption class="sr-only">Documents du dossier et états de contrôle</caption><thead><tr><th scope="col">Document</th><th scope="col">Provenance</th><th scope="col">Contrôle</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="table-empty">Aucune pièce ne correspond à ces filtres.</p>';
+    const body = documents.length ? grid ? `<div class="file-grid">${documents.map(fileTile).join('')}</div>` : `<div class="table-wrap"><table><caption class="sr-only">Documents du dossier et états de contrôle</caption><thead><tr><th scope="col">Document</th><th scope="col">Provenance</th><th scope="col">Contrôle</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div>` : (state.detail?.documents?.length ? '<p class="table-empty">Aucune pièce ne correspond à ces filtres.</p>' : '<p class="table-empty">Aucune pièce pour l’instant. Déposez un premier fichier ci-dessous : une photo, un PDF, une lettre reçue.</p>');
     return `${intro('DOCUMENTS ET TRAÇABILITÉ', 'Les pièces, avec leurs sources.', 'Ouvrez, annotez et complétez vos pièces. Chacune garde sa provenance.', `<button class="button secondary" data-action="new-presentation"${workspaceReady() && images ? '' : ' disabled'}>${icon('slides')}Présentation</button><button class="button" data-action="upload"${canMutate() ? '' : ' disabled'}>${icon('upload')}Ajouter avec provenance</button>`)}${context()}${workbar()}<div class="layout-two"><div class="section-stack main-stack"><section class="panel workspace-files" data-dropzone aria-labelledby="files-title"><div class="panel-heading"><div><h2 id="files-title">Pièces du dossier</h2><p>${documents.length} pièce${documents.length > 1 ? 's' : ''}${state.demo ? ' fictive' + (documents.length > 1 ? 's' : '') : ''} · cliquez pour ouvrir.</p></div>${toggle}</div>${filters}${dropzone}<div class="upload-queue" id="upload-queue" aria-live="polite">${uploadsHtml()}</div>${body}</section>${courtPackagePanel(allDocuments)}${quickSearch('case')}</div><aside class="section-stack" aria-label="Contact et repères">${contactCard()}${principles()}</aside></div>${readOnlyNote()}`;
   }
   // Paquet prêt à déposer : bordereau + pièces cotées P-1, P-2…, que l'avocat dépose lui-même dans Lexius (aucune API du Ministère).
@@ -1515,7 +1523,7 @@
   function render(focus = false) {
     header();
     const shell = document.body?.classList;
-    if (typeof shell?.toggle === 'function') shell.toggle('ws-desktop', state.view === 'home' && ['demo', 'authenticated'].includes(state.mode) && desktop());
+    if (typeof shell?.toggle === 'function') shell.toggle('ws-desktop', state.view === 'home' && ['demo', 'authenticated'].includes(state.mode) && desktop() && !firstSteps());
     if (typeof shell?.toggle === 'function') shell.toggle('signed-out', !['demo', 'authenticated', 'loading'].includes(state.mode));
     if (state.mode === 'loading') return;
     const shown = `${state.mode}:${state.view}:${state.selectedId || ''}`;
@@ -1526,6 +1534,7 @@
       // Lot 13 : sur ordinateur, le guide se présente une fois, deux secondes après l'arrivée; jamais sur téléphone (D-045).
       if (!guideMemory.autoShown && desktop()) { guideMemory.autoShown = true; window.setTimeout(() => { if (state.mode === 'signedout' && !guideMemory.open && !helpMemory.menuOpen) showGuide(false); }, 2000); }
     }
+    else if (state.view === 'home' && firstSteps()) main.innerHTML = firstStepsView();
     else if (state.view === 'home' && desktop()) { const railScroll = document.getElementById('cockpit-dials')?.scrollLeft, listScroll = document.querySelector?.('.ws-list')?.scrollTop; main.innerHTML = workspaceView(); paintWorkspace(main); const rail = document.getElementById('cockpit-dials'); if (rail && Number.isFinite(railScroll)) rail.scrollLeft = railScroll; const list = document.querySelector?.('.ws-list'); if (list && Number.isFinite(listScroll)) list.scrollTop = listScroll; }
     else if (state.view === 'home') { const railScroll = document.getElementById('cockpit-dials')?.scrollLeft; main.innerHTML = cockpitView(); const rail = document.getElementById('cockpit-dials'); if (rail && Number.isFinite(railScroll)) rail.scrollLeft = railScroll; }
     else if (state.view === 'cases') main.innerHTML = casesView();
@@ -2757,7 +2766,7 @@
   async function start() {
     fillIcons();
     window.BAWorkspace?.init(workspaceBridge);
-    window.BALive?.init({ api, esc, icon, notify, navigate, isDemo: () => state.demo, canMutate, caseId: () => state.selectedId, role: () => currentCase()?.role || null, documents: () => state.detail?.documents || [], people: () => state.detail?.people || null, nextMeeting: () => nextMeeting(), intakeReviewer: () => intakeReviewer(), capabilities: () => state.capabilities || null,
+    window.BALive?.init({ api, esc, icon, notify, navigate, isDemo: () => state.demo, canMutate, caseId: () => state.selectedId, role: () => currentCase()?.role || null, staff: () => isStaff(), documents: () => state.detail?.documents || [], people: () => state.detail?.people || null, nextMeeting: () => nextMeeting(), intakeReviewer: () => intakeReviewer(), capabilities: () => state.capabilities || null,
       refresh: () => render(), reloadCase: async () => { if (state.selectedId) { await refreshDetail(state.selectedId).catch(() => false); render(); } } });
     if (state.demo) { examples = demoData(); state.detail = examples[state.selectedId]; state.mode = 'demo'; render(); return; }
     state.handoff = readHandoffFromLocation();

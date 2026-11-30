@@ -162,6 +162,15 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 45 — premier pas d'une personne cliente (2026-11-30)
+
+Balayage au téléphone d'un client sans dossier et d'un client avec un dossier vide.
+
+- **Client sans dossier :** l'accueil montrait le tableau de bord de l'avocat (file de travail, neuf intégrations « accès développeur à configurer »). Il montre maintenant « Préparons votre dossier » en trois étapes (créer le dossier, ajouter les pièces, le déclarer prêt pour un avocat du domaine) et le bouton « Créer mon dossier ». `firstSteps()` / `firstStepsView()` dans app.js ; un avocat (compte avocat ou rôle owner/lawyer, `isStaff()`) garde le tableau de bord ; l'aperçu `?demo=1` est inchangé.
+- **Jargon serveur :** les noms de variables Coolify (MIMT, courriels d'avis, abonnement agenda) ne s'affichent plus qu'à l'avocat ou au responsable (`staff()` dans live.js, branché par `staff: () => isStaff()`). La personne cliente lit une phrase simple.
+- **Pièces vides :** « Aucune pièce pour l'instant. Déposez un premier fichier ci-dessous » au lieu de « aucune pièce ne correspond à ces filtres » quand le dossier n'a encore rien.
+- Captures : /mnt/project-files/dashboard/lot45/.
+
 ## Lot 44 — la ligne exacte, partout (30 novembre 2026)
 
 - Fin de la série 41–44 : les lignes d'appel MIMT du dossier (`data-ref="call:…"`), les salles vidéo tenues (`video:…`) et les envois à signer (`id="signature-…"`, `live.js`) peuvent être mises en évidence depuis la chronologie; le prochain rendez-vous de la vue d'ensemble et de la file des autres dossiers (`app.js`, `go(view, label, ref)`) mène au rendez-vous même après le chargement du dossier. Chaque type d'événement de la chronologie a donc maintenant une cible : pièce, échange, temps, échéance, pièce demandée, rendez-vous, appel, salle vidéo, signature.

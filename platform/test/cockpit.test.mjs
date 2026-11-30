@@ -163,8 +163,8 @@ test('the work queue lists one line per item with a direct action, from the sele
   // A client cannot validate time: no validation line.
   const client = harness(); signedIn(client, { role: 'client' });
   assert.ok(!client.ui.workItems().some(item => item.title.startsWith('Temps à valider')));
-  // Without dossiers the queue proposes the first one, and the feed says it is empty.
-  const empty = harness(); signedIn(empty); Object.assign(empty.ui.state, { cases: [], detail: null, selectedId: null }); empty.ui.render();
+  // Without dossiers the queue proposes the first one to a lawyer, and the feed says it is empty (a new client sees the first steps, lot 45).
+  const empty = harness(); signedIn(empty); Object.assign(empty.ui.state, { cases: [], detail: null, selectedId: null, capabilities: { lawyerSpace: { account: true } } }); empty.ui.render();
   assert.match(empty.main(), /Créer votre premier dossier/u);
   assert.match(empty.main(), /Aucune activité enregistrée dans le dossier sélectionné/u);
 });
@@ -1169,4 +1169,28 @@ test('lot 44: calls, video rooms, signatures and the overview next meeting can b
   for (const ref of ['<tr data-ref="call:${esc(c.id)}">', '<li data-ref="video:${esc(r.id)}">', '<div class="live-card" id="signature-${esc(e.id)}">']) assert.ok(live.includes(ref), ref);
   for (const ref of ['data-section="communications" data-ref-kind="session" data-ref-id="${esc(summary.next.id)}">', "go('communications', 'Voir', { kind: 'session', id: summary.next.id })"]) assert.ok(app.includes(ref), ref);
   assert.match(app, /const go = \(view, label, ref\) =>/u);
+});
+
+test('lot 45: a client with no dossier sees three first steps, not the lawyer cockpit; empty pieces say so plainly', () => {
+  const h = harness();
+  signedIn(h, { role: 'client' });
+  Object.assign(h.ui.state, { cases: [], detail: null, selectedId: null, capabilities: { lawyerSpace: { account: false } } });
+  h.ui.render();
+  let html = h.main();
+  assert.match(html, /class="cockpit first-steps"/u);
+  assert.match(html, /<h1>Préparons votre dossier\.<\/h1>/u);
+  assert.equal((html.match(/class="first-step"/gu) || []).length, 3);
+  assert.match(html, /data-action="new-case">[^]*Créer mon dossier/u);
+  assert.doesNotMatch(html, /File de travail|cockpit-dials|Accès développeur/u, 'no lawyer cockpit for a new client');
+  h.ui.state.capabilities = { lawyerSpace: { account: true } };
+  h.ui.render();
+  html = h.main();
+  assert.doesNotMatch(html, /first-steps/u, 'a lawyer with no dossier keeps the cockpit');
+  assert.match(html, /File de travail/u);
+  const d = harness(true); d.ui.state.demo = true; signedIn(d); d.ui.state.demo = true; d.ui.state.cases = []; d.ui.render();
+  assert.doesNotMatch(d.main(), /first-steps/u, 'the preview is unchanged');
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.ok(app.includes('Aucune pièce pour l’instant. Déposez un premier fichier ci-dessous'));
+  assert.ok(app.includes("desktop() && !firstSteps());"), 'the desktop three-pane layout is off for the first steps');
+  assert.match(styles, /\.first-step-n \{/u);
 });

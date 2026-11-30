@@ -162,6 +162,11 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 43 — le balayage QA tourne à chaque PR (30 novembre 2026)
+
+- `.github/workflows/portal-qa-sweep.yml` : à chaque PR et sur `main`, GitHub Actions installe Playwright 1.63 et Chromium, puis lance `node platform/tools/qa-sweep.mjs --out qa-sweep-artifacts` (Node 24.19, `PLAYWRIGHT_ROOT=/tmp/pw/`). Les cinq balayages des lots 31 à 40 (identifiants, téléphone, accessibilité, clavier, contraste) et les erreurs de console ou réponses 4xx/5xx deviennent donc des régressions bloquantes de fait; les captures des 15 écrans restent 7 jours en artefact. Jeton en lecture seule, aucun secret.
+- Ce contrôle n'est pas dans la liste des contrôles requis de la branche (`validate`, `chromium`, `platform`, `storefront`) : il faut l'y ajouter à la main dans les réglages GitHub une fois son premier passage vert constaté. Test `live.test.mjs` lot 43.
+
 ## Lot 42 — la file de travail et la prochaine étape du client mènent aussi à la ligne même (30 novembre 2026)
 
 - Même mécanisme que le lot 41, étendu : tout bouton de navigation peut porter la référence d'une ligne (`data-ref-kind`, `data-ref-id`). Dans la file de travail de l'avocat : « Valider » un temps ou un usage, « Voir » un rendez-vous, « Ouvrir » un chronomètre en cours, « Vérifier » une pièce fournie, « Voir » une échéance (y compris celle d'un autre dossier : la référence survit au chargement du dossier, `open-case-view`). Dans la prochaine étape du client (`live.js`) : « Voir les échéances » et « Voir le rendez-vous ». Les lignes d'usage portent désormais `data-ref="usage:…"`.

@@ -589,3 +589,14 @@ test('lot 40: qa-sweep has a contrast mode that blends translucent backgrounds a
   assert.match(tool, /layers\.unshift\(c\); if \(c\.a >= 1\) break;/u, 'walks up to the first opaque ancestor');
   assert.match(tool, /QA_CONTRAST_MIN/u);
 });
+
+test('lot 43: the QA sweep runs in GitHub Actions on every pull request and on main', async () => {
+  const workflow = await readFile(new URL('../../.github/workflows/portal-qa-sweep.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /pull_request:/u);
+  assert.match(workflow, /branches: \[main\]/u);
+  assert.match(workflow, /node-version: '24\.19\.0'/u, 'node:sqlite needs Node 24.19+');
+  assert.match(workflow, /playwright@1\.63\.0/u);
+  assert.match(workflow, /PLAYWRIGHT_ROOT: \/tmp\/pw\//u);
+  assert.match(workflow, /run: node platform\/tools\/qa-sweep\.mjs --out qa-sweep-artifacts/u);
+  assert.match(workflow, /permissions:\n  contents: read/u, 'read-only token');
+});

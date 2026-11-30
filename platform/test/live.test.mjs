@@ -633,3 +633,27 @@ test('lot 50: before a lawyer accepts, the client’s next step follows the prep
   const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(app, /profile: \(\) => state\.detail\?\.case\?\.profile \|\| null/u, 'the bridge exposes the readiness profile');
 });
+
+test('lot 51: « Vérifier qui vous appelle » shows the shared code, a QR on demand and a check form, on the client home and the lawyer stage; no « pilote » left in the interface', async () => {
+  const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
+  const panel = live.slice(live.indexOf('async function paintCallVerify'), live.indexOf('// ---------- Échéances du dossier'));
+  assert.match(panel, /await api\(`\$\{caseBase\(\)\}\/verification`\)/u);
+  assert.match(panel, /S’il ne le connaît pas, raccrochez/u, 'the client is told what to do');
+  assert.match(panel, /<svg class="verify-qr" viewBox="0 0 \$\{v\.qr\.size\} \$\{v\.qr\.size\}" role="img"/u, 'the QR is an SVG path, no inline style');
+  assert.match(panel, /data-live-form="verify-check"/u);
+  assert.match(panel, /inputmode="numeric" autocomplete="off"/u);
+  assert.doesNotMatch(panel, /style=/u);
+  assert.match(live, /'call-verify': paintCallVerify/u);
+  assert.match(live, /if \(kind === 'verify-check'\) \{ verifyResult = await post\(`\$\{caseBase\(\)\}\/verification\/check`/u);
+  const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.equal(app.split('data-live="call-verify"').length - 1, 3, 'client stage, client cockpit and lawyer stage');
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(app + html, /Version pilote|Pilote interne/u);
+  const boot = app.slice(app.indexOf('const scanned = /^#verifier='), app.indexOf('// Deep links: /#case/'));
+  assert.ok(boot.indexOf('replaceState') < boot.indexOf('checkScannedCode'), 'the code leaves the address bar before anything else');
+  const scan = app.slice(app.indexOf('async function checkScannedCode'), app.indexOf('function showDialog'));
+  assert.match(scan, /if \(!state\.cases\.some\(item => item\.id === caseId\)\)/u, 'a dossier that is not yours is never confirmed');
+  assert.match(scan, /verification\/check`, \{ method: 'POST'/u);
+  const css = await readFile(new URL('../public/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.verify-qr path, svg\.verify-qr path \{ fill: #000; stroke: none; stroke-width: 0; \}/u);
+});

@@ -138,7 +138,7 @@ L'image Node ne contient ni Python ni `backup-corpus.py`. Le développeur exécu
 
 ## Contrôles après chaque déploiement
 
-D'abord, lire le rapport de préparation. Le serveur l'imprime dans les journaux du conteneur (Coolify → Logs) à chaque démarrage, juste après la ligne « BESOINAVOCAT pilote »; il s'obtient aussi à tout moment dans le terminal du conteneur : `node tools/deploy-readiness.mjs`. Ce rapport en lecture seule lit les mêmes variables et fichiers de `/data` que le serveur. Il n'affiche aucune valeur secrète et n'écrit rien. Il indique ligne par ligne :
+D'abord, lire le rapport de préparation. Le serveur l'imprime dans les journaux du conteneur (Coolify → Logs) à chaque démarrage, juste après la ligne « BESOINAVOCAT portail »; il s'obtient aussi à tout moment dans le terminal du conteneur : `node tools/deploy-readiness.mjs`. Ce rapport en lecture seule lit les mêmes variables et fichiers de `/data` que le serveur. Il n'affiche aucune valeur secrète et n'écrit rien. Il indique ligne par ligne :
 
 - le nombre de dossiers, de documents et d'habilitations;
 - les réglages de connexion manquants;

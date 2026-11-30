@@ -162,6 +162,16 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 51 — vérifier qui appelle : code anti-usurpation et code QR par dossier (2026-11-30)
+
+- Demande du propriétaire (20:20 UTC) : protection sérieuse contre l'usurpation de numéro et d'identité, comme Uber, DoorDash ou Airbnb.
+- Chaque dossier a sa clé secrète (table `case_call_keys`, jamais envoyée au navigateur). L'avocat et la personne cliente voient le même code à 6 chiffres, recalculé toutes les 5 minutes (HMAC-SHA256, troncature RFC 4226). La fenêtre précédente reste acceptée.
+- Panneau « Vérifier qui vous appelle » (accueil client et scène avocat) : le code, son délai, un code QR sur demande et le formulaire « Code entendu au téléphone ». Chaque vérification est écrite au journal du dossier (`call.verification.valid|invalid|blocked`). 5 essais ratés en 15 minutes par personne et par dossier bloquent les essais (429).
+- Code QR : encodeur maison sans dépendance (`lib/qr.mjs`, mode octet, niveau M, versions 1 à 9), rendu en SVG compatible CSP. Il mène à `/#verifier=<dossier>.<code>` : le code voyage dans le fragment, effacé de l'adresse aussitôt lu ; un dossier qui n'est pas le vôtre n'est jamais confirmé. Vérifié : les codes QR des captures se décodent (OpenCV) à l'adresse exacte.
+- Routes : `GET /api/cases/:id/verification`, `POST /api/cases/:id/verification/check {code}`.
+- Retrait de « pilote » de l'interface : badge « Portail sécurisé », module « Intégré au portail », `/api/health` → `mode: 'production'`, ligne de démarrage « BESOINAVOCAT portail ».
+- Tests : call-verification.test.mjs (nouveau), live.test.mjs (lot 51), auth-http et startup-report mis à jour.
+
 ## Lot 50 — la prochaine étape du client suit la préparation du dossier (2026-11-30)
 
 - Avant qu'un avocat accepte le dossier, « Votre prochaine étape » ne dit plus « Votre avocat vous écrira ici ». Elle nomme ce qui manque (domaine, résumé, première pièce) avec le bon bouton, puis propose « Mon dossier est prêt pour un avocat » quand tout y est, puis « En attente d'un avocat du domaine » une fois offert.

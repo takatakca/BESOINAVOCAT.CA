@@ -589,3 +589,9 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 ### 2026-11-30 20:25 UTC — DÉBUT, FIN ET PR lot 50 (fil Dashboard) : la prochaine étape du client suit la préparation du dossier
 - Fichiers : platform/public/live.js, platform/public/app.js, platform/test/live.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
 - Tests 495/495.
+- 20:20 UTC FUSION lot 50 : PR #174 fusionnée (e9a6e97), en ligne à 20:25 UTC (vérifié par le fil « Terminer ce qui reste »).
+
+### 2026-11-30 20:55 UTC — DÉBUT, FIN ET PR lot 51 (fil Dashboard) : vérifier qui appelle (code anti-usurpation et code QR)
+- Demande du propriétaire : anti-fraude sérieux (usurpation de numéro et d'identité), plus rien en « pilote ».
+- Fichiers : platform/lib/call-verification.mjs (nouveau), platform/lib/qr.mjs (nouveau), platform/server.mjs, platform/public/live.js, platform/public/app.js, platform/public/index.html, platform/public/styles.css, platform/test/call-verification.test.mjs (nouveau), platform/test/live.test.mjs, platform/test/auth-http.test.mjs, platform/test/startup-report.test.mjs, docs/COOLIFY.md, docs/COCKPIT-PREMIUM-2026-11-04.md.
+- Tests 499/499, qa-sweep sans constat, code QR décodé depuis les captures.

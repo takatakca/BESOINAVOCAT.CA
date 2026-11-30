@@ -162,6 +162,16 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 52 — service à la clientèle dans le portail (2026-11-30)
+
+- Demande du propriétaire : un vrai système de soutien, comme les grandes plateformes.
+- Toute personne connectée ouvre une demande d'aide (Réglages → « Service à la clientèle », ou « Besoin d'aide ? » → « Écrire au service à la clientèle »). Sujets : sécurité ou appel suspect, connexion, dossier, forfait, technique, autre. Une demande « sécurité » est urgente et passe en tête de file. Le dossier ouvert peut y être joint (seulement s'il est à vous).
+- L'équipe de soutien (réviseurs des demandes + `BESOINAVOCAT_SUPPORT_AGENTS`, même format que `BESOINAVOCAT_INTAKE_REVIEWERS`) voit la « File de soutien » : compteurs, urgentes d'abord, prise en charge, réponse, résolution. La personne voit la réponse, répond, ferme ou rouvre ; un nouveau message rouvre une demande résolue.
+- Messages en ajout seul (déclencheurs SQL), chaque étape au journal (`support.ticket.*`). Limites : 5 demandes ouvertes par personne, 10 par jour, 200 messages par demande. Aucun délai de réponse n'est promis. L'identifiant de l'agent n'est jamais montré au client.
+- Routes : `GET|POST /api/support`, `GET /api/support/:id`, `POST /api/support/:id/messages`, `POST /api/support/:id/status`.
+- À faire par l'équipe : inscrire les personnes de soutien dans `BESOINAVOCAT_SUPPORT_AGENTS` (Coolify) ; les réviseurs des demandes y ont déjà accès.
+- Tests : support.test.mjs (nouveau), live.test.mjs (lot 52).
+
 ## Lot 51 — vérifier qui appelle : code anti-usurpation et code QR par dossier (2026-11-30)
 
 - Demande du propriétaire (20:20 UTC) : protection sérieuse contre l'usurpation de numéro et d'identité, comme Uber, DoorDash ou Airbnb.

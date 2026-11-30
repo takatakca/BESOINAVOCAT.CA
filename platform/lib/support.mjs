@@ -1,0 +1,121 @@
+import { randomUUID, randomInt } from 'node:crypto';
+import { HttpError, fields, identifier, invalid, text } from './validation.mjs';
+
+// Lot 52 : service à la clientèle dans le portail. Toute personne connectée (client ou avocat) ouvre une demande d'aide,
+// suit sa réponse et y répond; l'équipe de soutien (réviseurs des demandes et BESOINAVOCAT_SUPPORT_AGENTS) voit la file
+// du locataire, répond, change l'état. Les messages sont en ajout seul (déclencheurs SQL). Aucun délai de réponse n'est
+// promis. Une demande « sécurité » (appel suspect, accès douteux) est marquée urgente et passe en tête de file.
+export const CATEGORIES = Object.freeze({ securite: 'Sécurité ou appel suspect', acces: 'Connexion et accès', dossier: 'Mon dossier', paiement: 'Forfait et paiement', technique: 'Problème technique', autre: 'Autre question' });
+export const STATUSES = Object.freeze({ ouvert: 'Ouverte', en_cours: 'En cours', resolu: 'Résolue' });
+const MAX_OPEN_PER_PERSON = 5;
+const MAX_PER_DAY = 10;
+const missing = () => new HttpError(404, 'NOT_FOUND', 'Demande d’aide introuvable.');
+
+export function createSupport({ db, audit, isAgent = () => false, memberOf = () => false, clock = Date.now }) {
+  if (!db || typeof audit !== 'function') throw new Error('Support requires db and audit');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS support_tickets (
+      id TEXT PRIMARY KEY, reference TEXT NOT NULL UNIQUE, tenantId TEXT NOT NULL, subject TEXT NOT NULL, caseId TEXT,
+      category TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('ouvert','en_cours','resolu')),
+      priority TEXT NOT NULL CHECK(priority IN ('normale','urgente')), createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS support_tickets_queue ON support_tickets(tenantId,status,priority,updatedAt);
+    CREATE INDEX IF NOT EXISTS support_tickets_person ON support_tickets(tenantId,subject,updatedAt);
+    CREATE TABLE IF NOT EXISTS support_messages (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT, ticketId TEXT NOT NULL, tenantId TEXT NOT NULL, authorSubject TEXT NOT NULL,
+      fromTeam INTEGER NOT NULL CHECK(fromTeam IN (0,1)), body TEXT NOT NULL, at TEXT NOT NULL
+    ) STRICT;
+    CREATE TRIGGER IF NOT EXISTS support_messages_no_update BEFORE UPDATE ON support_messages BEGIN SELECT RAISE(ABORT, 'append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS support_messages_no_delete BEFORE DELETE ON support_messages BEGIN SELECT RAISE(ABORT, 'append-only'); END;
+  `);
+  const sql = query => db.prepare(query);
+  const now = () => new Date(clock()).toISOString();
+  const agent = user => Boolean(isAgent(user));
+  const tx = fn => { db.exec('BEGIN IMMEDIATE'); try { const v = fn(); db.exec('COMMIT'); return v; } catch (error) { db.exec('ROLLBACK'); throw error; } };
+  const reference = () => { for (;;) { const ref = `SUP-${String(randomInt(0, 1_000_000)).padStart(6, '0')}`; if (!sql('SELECT 1 FROM support_tickets WHERE reference=?').get(ref)) return ref; } };
+  const publicTicket = (row, viewer) => {
+    const last = sql('SELECT fromTeam, at FROM support_messages WHERE ticketId=? ORDER BY seq DESC LIMIT 1').get(row.id);
+    return { id: row.id, reference: row.reference, caseId: row.caseId, category: row.category, categoryLabel: CATEGORIES[row.category], title: row.title,
+      status: row.status, statusLabel: STATUSES[row.status], priority: row.priority, createdAt: row.createdAt, updatedAt: row.updatedAt,
+      awaitingTeam: !last || last.fromTeam === 0, mine: row.subject === viewer.subject, ...(agent(viewer) ? { requester: row.subject } : {}) };
+  };
+  const find = (user, id) => {
+    identifier(id);
+    const row = sql('SELECT * FROM support_tickets WHERE id=? AND tenantId=?').get(id, user.tenantId);
+    if (!row || (row.subject !== user.subject && !agent(user))) throw missing();
+    return row;
+  };
+  const body = value => { const out = text(value, 'Message', 4000, { multiline: true }).trim(); if (!out) throw invalid('Écrivez votre message.'); return out; };
+
+  function overview(user) {
+    const mine = sql('SELECT * FROM support_tickets WHERE tenantId=? AND subject=? ORDER BY updatedAt DESC LIMIT 50').all(user.tenantId, user.subject).map(r => publicTicket(r, user));
+    const result = { categories: CATEGORIES, statuses: STATUSES, agent: agent(user), tickets: mine };
+    if (agent(user)) {
+      result.queue = sql(`SELECT * FROM support_tickets WHERE tenantId=? AND status!='resolu' ORDER BY priority='urgente' DESC, updatedAt ASC LIMIT 100`).all(user.tenantId).map(r => publicTicket(r, user));
+      result.counts = { open: result.queue.length, urgent: result.queue.filter(t => t.priority === 'urgente').length, awaiting: result.queue.filter(t => t.awaitingTeam).length };
+    }
+    return result;
+  }
+
+  function create(user, input) {
+    const value = fields(input, ['category', 'title', 'body', 'caseId'], ['category', 'title', 'body']);
+    if (!Object.hasOwn(CATEGORIES, value.category)) throw invalid('Catégorie inconnue.');
+    const title = text(value.title, 'Sujet', 160).trim();
+    if (!title) throw invalid('Indiquez le sujet de votre demande.');
+    const message = body(value.body);
+    let caseId = null;
+    if (value.caseId !== undefined && value.caseId !== null && value.caseId !== '') {
+      caseId = identifier(value.caseId);
+      if (!memberOf(user, caseId)) throw invalid('Ce dossier ne fait pas partie de vos dossiers.');
+    }
+    const open = sql(`SELECT COUNT(*) AS n FROM support_tickets WHERE tenantId=? AND subject=? AND status!='resolu'`).get(user.tenantId, user.subject).n;
+    if (open >= MAX_OPEN_PER_PERSON) throw new HttpError(429, 'SUPPORT_LIMIT', 'Vous avez déjà 5 demandes ouvertes. Ajoutez votre message à l’une d’elles.');
+    const since = new Date(clock() - 86_400_000).toISOString();
+    if (sql('SELECT COUNT(*) AS n FROM support_tickets WHERE tenantId=? AND subject=? AND createdAt>?').get(user.tenantId, user.subject, since).n >= MAX_PER_DAY) throw new HttpError(429, 'SUPPORT_LIMIT', 'Trop de demandes aujourd’hui. Réessayez demain ou ajoutez un message à une demande existante.');
+    const at = now(), id = randomUUID(), priority = value.category === 'securite' ? 'urgente' : 'normale';
+    const row = tx(() => {
+      const ref = reference();
+      sql('INSERT INTO support_tickets (id,reference,tenantId,subject,caseId,category,title,status,priority,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(id, ref, user.tenantId, user.subject, caseId, value.category, title, 'ouvert', priority, at, at);
+      sql('INSERT INTO support_messages (ticketId,tenantId,authorSubject,fromTeam,body,at) VALUES (?,?,?,?,?,?)').run(id, user.tenantId, user.subject, 0, message, at);
+      return sql('SELECT * FROM support_tickets WHERE id=?').get(id);
+    });
+    audit(user, caseId, 'support.ticket.created', id, { category: value.category, priority });
+    return { ticket: publicTicket(row, user) };
+  }
+
+  function get(user, id) {
+    const row = find(user, id);
+    const messages = sql('SELECT seq, authorSubject, fromTeam, body, at FROM support_messages WHERE ticketId=? ORDER BY seq').all(row.id)
+      .map(m => ({ id: m.seq, fromTeam: Boolean(m.fromTeam), mine: m.authorSubject === user.subject, body: m.body, at: m.at, ...(agent(user) ? { author: m.authorSubject } : {}) }));
+    return { ticket: publicTicket(row, user), messages };
+  }
+
+  function reply(user, id, input) {
+    const row = find(user, id);
+    const { body: raw } = fields(input, ['body'], ['body']);
+    const message = body(raw), fromTeam = agent(user) && row.subject !== user.subject;
+    const count = sql('SELECT COUNT(*) AS n FROM support_messages WHERE ticketId=?').get(row.id).n;
+    if (count >= 200) throw new HttpError(429, 'SUPPORT_LIMIT', 'Cette demande a atteint 200 messages. Ouvrez une nouvelle demande.');
+    const at = now();
+    const status = fromTeam ? (row.status === 'ouvert' ? 'en_cours' : row.status) : (row.status === 'resolu' ? 'ouvert' : row.status);
+    tx(() => {
+      sql('INSERT INTO support_messages (ticketId,tenantId,authorSubject,fromTeam,body,at) VALUES (?,?,?,?,?,?)').run(row.id, row.tenantId, user.subject, fromTeam ? 1 : 0, message, at);
+      sql('UPDATE support_tickets SET status=?, updatedAt=? WHERE id=?').run(status, at, row.id);
+    });
+    audit(user, row.caseId, fromTeam ? 'support.ticket.answered' : 'support.ticket.message', row.id);
+    return get(user, id);
+  }
+
+  function setStatus(user, id, input) {
+    const row = find(user, id);
+    const { status } = fields(input, ['status'], ['status']);
+    if (!Object.hasOwn(STATUSES, status)) throw invalid('État inconnu.');
+    // La personne peut fermer ou rouvrir sa propre demande; seule l'équipe la met « en cours ».
+    if (!agent(user) && status === 'en_cours') throw new HttpError(403, 'FORBIDDEN', 'Seule l’équipe de soutien prend une demande en charge.');
+    sql('UPDATE support_tickets SET status=?, updatedAt=? WHERE id=?').run(status, now(), row.id);
+    audit(user, row.caseId, 'support.ticket.status', row.id, { status });
+    return get(user, id);
+  }
+
+  return { overview, create, get, reply, setStatus, isAgent: agent };
+}

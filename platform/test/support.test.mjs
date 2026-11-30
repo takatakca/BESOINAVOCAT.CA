@@ -1,0 +1,70 @@
+// Lot 52 : service à la clientèle dans le portail (lib/support.mjs).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { createApp } from '../server.mjs';
+
+const USERS = {
+  client: { subject: 'client-fictif', tenantId: 't1', product: 'besoinavocat', active: true },
+  autre: { subject: 'autre-fictif', tenantId: 't1', product: 'besoinavocat', active: true },
+  agent: { subject: 'agent-fictif', tenantId: 't1', product: 'besoinavocat', active: true },
+};
+
+test('lot 52: a person opens a help request, the support team answers from its queue, the person replies, closes or reopens; nobody else sees it', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ba-support-'));
+  const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), authenticate: async t => USERS[t] ?? null, env: { BESOINAVOCAT_SUPPORT_AGENTS: JSON.stringify(['agent-fictif']) } });
+  app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  try {
+    const base = `http://127.0.0.1:${app.address().port}`;
+    const req = (route, token, method = 'GET', body) => fetch(base + route, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } : {}) }, body: body ? JSON.stringify(body) : undefined }).then(async r => ({ status: r.status, json: await r.json().catch(() => null) }));
+    const empty = await req('/api/support', 'client');
+    assert.equal(empty.status, 200);
+    assert.equal(empty.json.agent, false);
+    assert.equal(empty.json.queue, undefined, 'a client never sees the queue');
+    assert.deepEqual(empty.json.tickets, []);
+
+    const mine = await req('/api/cases', 'client', 'POST', { title: 'Dossier fictif' });
+    const theirs = await req('/api/cases', 'autre', 'POST', { title: 'Autre dossier' });
+    assert.equal((await req('/api/support', 'client', 'POST', { category: 'dossier', title: 'Question', body: 'Bonjour', caseId: theirs.json.case.id })).status, 400, 'only one of your own dossiers can be attached');
+    assert.equal((await req('/api/support', 'client', 'POST', { category: 'inconnue', title: 'x', body: 'y' })).status, 400);
+    const created = await req('/api/support', 'client', 'POST', { category: 'securite', title: 'Appel suspect', body: 'Quelqu’un a appelé sans connaître le code.', caseId: mine.json.case.id });
+    assert.equal(created.status, 201);
+    const ticket = created.json.ticket;
+    assert.match(ticket.reference, /^SUP-\d{6}$/u);
+    assert.equal(ticket.priority, 'urgente', 'a security request jumps the queue');
+    assert.equal(ticket.status, 'ouvert');
+    assert.equal(ticket.awaitingTeam, true);
+    const normal = await req('/api/support', 'client', 'POST', { category: 'technique', title: 'Écran figé', body: 'La page ne charge pas.' });
+
+    const queue = await req('/api/support', 'agent');
+    assert.equal(queue.json.agent, true);
+    assert.deepEqual(queue.json.queue.map(t => t.id), [ticket.id, normal.json.ticket.id], 'urgent first');
+    assert.deepEqual(queue.json.counts, { open: 2, urgent: 1, awaiting: 2 });
+    assert.equal(queue.json.queue[0].requester, 'client-fictif');
+
+    assert.equal((await req(`/api/support/${ticket.id}`, 'autre')).status, 404, 'another person sees nothing');
+    assert.equal((await req(`/api/support/${ticket.id}/messages`, 'autre', 'POST', { body: 'intrus' })).status, 404);
+
+    const answered = await req(`/api/support/${ticket.id}/messages`, 'agent', 'POST', { body: 'Ne donnez rien. Nous vérifions.' });
+    assert.equal(answered.status, 201);
+    assert.equal(answered.json.ticket.status, 'en_cours', 'the first answer takes the request in charge');
+    assert.equal(answered.json.ticket.awaitingTeam, false);
+    const seen = await req(`/api/support/${ticket.id}`, 'client');
+    assert.deepEqual(seen.json.messages.map(m => [m.fromTeam, m.mine]), [[false, true], [true, false]]);
+    assert.equal(seen.json.messages[1].author, undefined, 'the client never sees the agent’s identifier');
+
+    assert.equal((await req(`/api/support/${ticket.id}/status`, 'client', 'POST', { status: 'en_cours' })).status, 403);
+    assert.equal((await req(`/api/support/${ticket.id}/status`, 'client', 'POST', { status: 'resolu' })).json.ticket.status, 'resolu');
+    assert.equal((await req(`/api/support/${ticket.id}/messages`, 'client', 'POST', { body: 'Ça recommence.' })).json.ticket.status, 'ouvert', 'writing again reopens it');
+
+    for (let i = 0; i < 3; i += 1) assert.equal((await req('/api/support', 'client', 'POST', { category: 'autre', title: `Q${i}`, body: 'x' })).status, 201);
+    assert.equal((await req('/api/support', 'client', 'POST', { category: 'autre', title: 'Trop', body: 'x' })).status, 429, 'five open requests at most');
+
+    assert.throws(() => app.store.db.prepare('DELETE FROM support_messages').run(), /append-only/u);
+    const actions = app.store.db.prepare("SELECT action FROM audit_events WHERE action LIKE 'support.%'").all().map(r => r.action);
+    for (const a of ['support.ticket.created', 'support.ticket.answered', 'support.ticket.status', 'support.ticket.message']) assert.ok(actions.includes(a), a);
+  } finally { app.close(); await rm(dir, { recursive: true, force: true }); }
+});

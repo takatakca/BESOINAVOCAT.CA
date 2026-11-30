@@ -8,7 +8,7 @@ import { loadBlobKey } from './lib/blob-crypto.mjs';
 import { authenticateRequest, createIntrospection, identityConfiguration, validIdentity } from './lib/identity.mjs';
 import { BROWSER_SESSION_COOKIE, createBrowserSessions, browserSessionConfiguration } from './lib/browser-session.mjs';
 import { publicCatalog } from './lib/catalog.mjs';
-import { createIntake, intakeConfiguration } from './lib/intake.mjs';
+import { createIntake, intakeConfiguration, reviewerDirectory } from './lib/intake.mjs';
 import { apiKeyConfiguration, createApiKeys } from './lib/api-keys.mjs';
 import { openApiDocument } from './lib/api-spec.mjs';
 import { readiness, report } from './tools/deploy-readiness.mjs';
@@ -20,6 +20,7 @@ import { createIceServers, createVideoRooms, iceConfiguration } from './lib/vide
 import { createDocumentRequests } from './lib/document-requests.mjs';
 import { createDeadlines } from './lib/deadlines.mjs';
 import { createCallVerification } from './lib/call-verification.mjs';
+import { createSupport } from './lib/support.mjs';
 import { calendarFeedConfiguration, createCalendarFeed } from './lib/calendar-feed.mjs';
 import { createSignatures } from './lib/signatures.mjs';
 import { NOTICE_KINDS, caseAudience, createNotifications, notificationConfiguration } from './lib/notifications.mjs';
@@ -278,6 +279,11 @@ export function createApp({
   const documentRequests = createDocumentRequests({ db: store.db, access: store.access, audit: store.audit, clock });
   const deadlines = createDeadlines({ db: store.db, access: store.access, audit: store.audit, clock });
   const callVerification = createCallVerification({ db: store.db, access: store.access, audit: store.audit, clock, origin: env.APP_ORIGIN });
+  // Service à la clientèle (lib/support.mjs, lot 52) : l'équipe = réviseurs des demandes + BESOINAVOCAT_SUPPORT_AGENTS.
+  const supportAgents = new Set(reviewerDirectory(env.BESOINAVOCAT_SUPPORT_AGENTS).map(entry => entry.subject));
+  const support = createSupport({ db: store.db, audit: store.audit, clock,
+    isAgent: user => user?.active === true && (supportAgents.has(user.subject) || intake.isReviewer(user)),
+    memberOf: (user, caseId) => { try { store.access(user, caseId); return true; } catch { return false; } } });
   const notifications = createNotifications({ db: store.db, audit: store.audit, config: notificationConfiguration(env), fetch: notificationFetch, clock, log: message => console.warn(message) });
   // Email notices never delay or fail the action that caused them.
   const push = createWebPush({ db: store.db, audit: store.audit, origin: notificationConfiguration(env).origin, fetch: pushFetch, clock, env, log: message => console.warn(message) });
@@ -668,6 +674,13 @@ export function createApp({
       return json(res, 200, result);
     }
     // Open deadlines of every case of the user in the next days (lib/deadlines.mjs).
+    // Service à la clientèle (lot 52).
+    if (path === '/api/support' && method === 'GET') return json(res, 200, support.overview(user));
+    if (path === '/api/support' && method === 'POST') return json(res, 201, support.create(user, await readJson(req, 8192)));
+    const supportRoute = /^\/api\/support\/([^/]+)(\/messages|\/status)?$/u.exec(path);
+    if (supportRoute && !supportRoute[2] && method === 'GET') return json(res, 200, support.get(user, supportRoute[1]));
+    if (supportRoute && supportRoute[2] === '/messages' && method === 'POST') return json(res, 201, support.reply(user, supportRoute[1], await readJson(req, 8192)));
+    if (supportRoute && supportRoute[2] === '/status' && method === 'POST') return json(res, 200, support.setStatus(user, supportRoute[1], await readJson(req, 256)));
     if (path === '/api/deadlines/upcoming' && method === 'GET') {
       for (const key of url.searchParams.keys()) if (key !== 'days') throw invalid('Paramètre URL non autorisé.');
       const raw = url.searchParams.get('days') ?? '7';

@@ -30,6 +30,7 @@
     eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     link: '<path d="m9 15 6-6M8 16l-2 2a3 3 0 0 1-4-4l5-5a3 3 0 0 1 4 0m2 6a3 3 0 0 0 4 0l5-5a3 3 0 0 0-4-4l-2 2"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    table: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 4.5v15"/>',
     grid: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
     list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
     full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
@@ -490,19 +491,19 @@
     return `${intro('L’ESSENTIEL, AU MÊME ENDROIT', 'Vos dossiers, en ordre.', 'Un point de départ clair pour préparer la prochaine étape.', `<button class="button" data-action="new-case"${canMutate() ? '' : ' disabled'}>${icon('plus')}Nouveau dossier</button>`)}<div class="metrics">${metric('Dossiers accessibles', state.cases.length, state.demo ? 'Exemples fictifs' : 'Selon vos habilitations', 'folder')}${metric('Pièces du dossier sélectionné', docs.length, `${docs.filter((doc) => doc.reviewStatus !== 'controle_visuel').length} à vérifier`, 'document')}${metric('Temps soumis du dossier', duration(pending), 'Aucune facturation automatique', 'clock')}</div>${state.detail ? workbar() : ''}${quickSearch()}<div class="layout-two"><section class="panel"><div class="panel-heading"><div><h2>Votre bibliothèque de dossiers</h2><p>Ouvrez un dossier pour retrouver ses pièces et son suivi.</p></div><span class="badge outline">${state.cases.length} dossier${state.cases.length > 1 ? 's' : ''}</span></div><div class="panel-body"><label class="searchbox" for="case-filter">${icon('search')}<input id="case-filter" type="search" placeholder="Rechercher un titre ou une référence…" autocomplete="off" aria-label="Rechercher un dossier"></label><div class="case-list">${cards || '<div class="empty-state"><h2>Votre premier dossier commence ici.</h2><p>Créez un dossier pour y classer les pièces et leurs sources.</p></div>'}</div><p id="case-filter-empty" class="table-empty" hidden>Aucun dossier ne correspond à cette recherche.</p>${readOnlyNote()}</div></section><aside class="section-stack" aria-label="Repères de travail">${contactCard()}${principles()}${connections()}</aside></div>`;
   }
   // Workspace (D-029): files as tiles or a list, quick upload, the call card and video messages.
-  const DOC_KINDS = { 'image/jpeg': 'image', 'image/png': 'image', 'image/webp': 'image', 'application/pdf': 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx' };
+  const DOC_KINDS = { 'image/jpeg': 'image', 'image/png': 'image', 'image/webp': 'image', 'application/pdf': 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'sheet', 'application/vnd.ms-excel': 'sheet', 'text/csv': 'sheet' };
   function docKind(doc) {
     const type = doc?.mimeType || '';
     return DOC_KINDS[type] || (type.startsWith('video/') ? 'video' : type.startsWith('audio/') ? 'audio' : ['text/plain', 'text/csv', 'application/json', 'message/rfc822'].includes(type) ? 'text' : 'other');
   }
-  const KIND_ICONS = { image: 'image', video: 'video', audio: 'mic', pdf: 'document', docx: 'edit', pptx: 'slides', text: 'document', other: 'document' };
+  const KIND_ICONS = { image: 'image', video: 'video', audio: 'mic', pdf: 'document', docx: 'edit', pptx: 'slides', sheet: 'table', text: 'document', other: 'document' };
   function extension(doc) { return (/\.([a-z0-9]{1,5})$/iu.exec(doc.name || '')?.[1] || docKind(doc)).toUpperCase(); }
   function workspaceReady() { return Boolean(window.BAWorkspace) && Boolean(state.detail); }
   function workbar() {
     const tools = workspaceReady() ? '' : ' disabled';
     const upload = canMutate() && state.selectedId ? '' : ' disabled';
     const item = (action, glyph, title, text, disabled) => `<button type="button" class="workbar-action" data-action="${action}"${disabled}><span class="workbar-icon">${icon(glyph)}</span><span><strong>${esc(title)}</strong><small>${esc(text)}</small></span></button>`;
-    return `<div class="workbar" role="group" aria-label="Créer ou ajouter une pièce">${item('pick-files', 'upload', 'Téléverser', 'PDF, photos, vidéos, Word', upload)}${item('new-doc', 'edit', 'Document vierge', 'Rédiger, enregistrer en .docx', tools)}${item('new-drawing', 'pen', 'Tableau à dessin', 'Dessiner un plan, situer un lieu', tools)}${item('record-video', 'video', 'Message vidéo', '5 minutes au plus', tools)}</div>`;
+    return `<div class="workbar" role="group" aria-label="Créer ou ajouter une pièce">${item('pick-files', 'upload', 'Téléverser', 'PDF, photos, vidéos, Word', upload)}${item('new-doc', 'edit', 'Document vierge', 'Rédiger, enregistrer en .docx', tools)}${item('new-sheet', 'table', 'Classeur vierge', 'Calculer, enregistrer en .xlsx', tools)}${item('new-drawing', 'pen', 'Tableau à dessin', 'Dessiner un plan, situer un lieu', tools)}${item('record-video', 'video', 'Message vidéo', '5 minutes au plus', tools)}</div>`;
   }
   function nextMeeting() {
     const now = Date.now();
@@ -535,8 +536,8 @@
   function fileTile(doc) {
     const kind = docKind(doc), id = esc(doc.id), name = esc(doc.name);
     const actions = [`<button type="button" class="icon-button" data-action="preview" data-id="${id}" title="Provenance" aria-label="${esc(`Provenance de ${doc.name}`)}">${icon('info')}</button>`];
-    if (kind === 'image') actions.push(`<button type="button" class="icon-button" data-action="annotate" data-id="${id}" title="Annoter" aria-label="${esc(`Annoter ${doc.name}`)}"${workspaceReady() ? '' : ' disabled'}>${icon('pen')}</button>`);
-    if (kind === 'docx' || kind === 'text') actions.push(`<button type="button" class="icon-button" data-action="edit-doc" data-id="${id}" title="Modifier" aria-label="${esc(`Modifier ${doc.name}`)}"${workspaceReady() ? '' : ' disabled'}>${icon('edit')}</button>`);
+    if (kind === 'image' || kind === 'pdf') actions.push(`<button type="button" class="icon-button" data-action="annotate" data-id="${id}" title="Annoter" aria-label="${esc(`Annoter ${doc.name}`)}"${workspaceReady() ? '' : ' disabled'}>${icon('pen')}</button>`);
+    if (kind === 'docx' || kind === 'text' || kind === 'sheet') actions.push(`<button type="button" class="icon-button" data-action="edit-doc" data-id="${id}" title="Modifier" aria-label="${esc(`Modifier ${doc.name}`)}"${workspaceReady() ? '' : ' disabled'}>${icon('edit')}</button>`);
     actions.push(`<button type="button" class="icon-button" data-action="download" data-id="${id}" title="Télécharger" aria-label="${esc(`Télécharger ${doc.name}`)}"${canMutate() ? '' : ' disabled'}>${icon('download')}</button>`);
     return `<article class="file-tile"><button type="button" class="file-open" data-action="open-file" data-id="${id}"><span class="file-thumb" data-thumb="${id}">${icon(KIND_ICONS[kind])}<span class="file-type">${esc(extension(doc))}</span></span><span class="file-meta"><strong>${name}</strong><small>Version ${esc(doc.versionNumber || 1)} · ${state.demo ? 'Document fictif' : esc(bytes(doc.bytes))} · ${esc(date(doc.createdAt))}</small><span class="file-badges">${sourceBadge(doc.sourceType)}${reviewBadge(doc.reviewStatus)}</span></span></button><div class="file-actions">${actions.join('')}</div></article>`;
   }
@@ -652,10 +653,11 @@
     return (state.detail?.integrationLinks || []).find(link => link.sessionId === item.id && link.kind === 'meeting' && link.url) || null;
   }
   function appointmentIntegrations(item) {
-    if (state.demo || item.status === 'cancelled' || !canApprove() || !Array.isArray(state.integrations?.providers)) return '';
+    // 30 nov. : le client ajoute aussi le rendez-vous à son propre agenda (Google, Outlook); la réunion Zoom reste à l'avocat.
+    if (state.demo || item.status === 'cancelled' || !canMutate() || !Array.isArray(state.integrations?.providers)) return '';
     const mine = (state.detail?.integrationLinks || []).filter(link => link.sessionId === item.id && link.mine);
     const ready = canMutate() && !state.busy ? '' : ' disabled';
-    const controls = state.integrations.providers.filter(provider => provider.state === 'connected' && Object.hasOwn(APPOINTMENT_ACTIONS, provider.id) && (provider.id !== 'zoom' || item.kind === 'video')).map(provider => {
+    const controls = state.integrations.providers.filter(provider => provider.state === 'connected' && Object.hasOwn(APPOINTMENT_ACTIONS, provider.id) && (provider.id !== 'zoom' || (item.kind === 'video' && canApprove()))).map(provider => {
       const link = mine.find(entry => entry.provider === provider.id), data = `data-id="${esc(item.id)}" data-provider="${esc(provider.id)}"`;
       if (!link) return `<button type="button" class="button secondary small" data-action="appointment-link" ${data}${ready}>${icon(provider.id === 'zoom' ? 'video' : 'calendar')}${esc(APPOINTMENT_ACTIONS[provider.id])}</button>`;
       const shown = link.kind === 'calendar_event' && link.url
@@ -2250,6 +2252,7 @@
     if (action === 'annotate') workspaceTool('openStudio', button.dataset.id);
     if (action === 'edit-doc') workspaceTool('openEditor', button.dataset.id);
     if (action === 'new-doc') workspaceTool('openEditor');
+    if (action === 'new-sheet') workspaceTool('openSheet');
     if (action === 'new-drawing') workspaceTool('openStudio');
     if (action === 'record-video') workspaceTool('recordVideo');
     if (action === 'new-presentation') workspaceTool('openPresentation');

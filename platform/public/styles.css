@@ -1678,6 +1678,59 @@ body.signed-out .app-shell { min-height: 100vh; }
   .front-faq dl > div { padding: 16px 16px 18px; }
 }
 
+/* Bureautique (office.js) : lecteur et annotation PDF, classeur Excel. Mêmes jetons de couleur que l'éditeur de documents. */
+.pdf-tool, .sheet-tool { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--sunken); }
+.pdf-toolbar { gap: 6px; }
+.pdf-group { display: inline-flex; align-items: center; gap: 2px; }
+.pdf-page { min-width: 64px; text-align: center; font-size: 12.5px; color: var(--ink-2); }
+.pdf-toolbar .icon-button { width: 34px; height: 34px; }
+.pdf-toolbar .flip svg { transform: rotate(180deg); }
+.pdf-swatches { display: inline-flex; align-items: center; gap: 4px; padding: 0 4px; }
+.pdf-find { width: min(240px, 100%); min-height: 34px; padding: 5px 10px; font-size: 13px; }
+.pdf-stage { position: relative; flex: 1; min-height: 0; }
+.pdf-stage > iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+.pdf-scroll { position: absolute; inset: 0; overflow: auto; background: var(--sunken); outline: none; }
+.pdf-scroll .pdfViewer { padding: 14px 0 40px; }
+.pdf-scroll .pdfViewer .page { margin: 0 auto 14px; border: 0; box-shadow: var(--shadow-2); }
+.pdf-statusbar { padding: 6px 14px; border-top: 1px solid var(--line); background: var(--surface); font-size: 12px; color: var(--muted); min-height: 30px; }
+.tool-label span { white-space: nowrap; }
+
+.sheet-toolbar .doc-title { width: min(360px, 100%); }
+.sheet-formulabar { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.sheet-ref { min-width: 72px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--sunken); font-size: 12.5px; text-align: center; color: var(--ink-2); }
+.sheet-fx { font-style: italic; font-family: Georgia, serif; color: var(--muted); }
+.sheet-formula { flex: 1; min-width: 0; min-height: 34px; padding: 5px 10px; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 13px; }
+.sheet-grid { flex: 1; min-height: 0; overflow: auto; background: var(--surface); outline: none; -webkit-overflow-scrolling: touch; }
+.sheet-table { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 13px; color: #111; user-select: none; -webkit-user-select: none; }
+.sheet-table col { width: 100px; }
+.sheet-table col.sheet-rowhead-col { width: 46px; }
+.sheet-table th { position: sticky; z-index: 1; background: #f3f1ea; color: var(--muted); font-weight: 600; font-size: 11.5px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 0 4px; height: 26px; }
+.sheet-table thead th { top: 0; z-index: 2; text-align: center; }
+.sheet-table tbody th { left: 0; text-align: center; }
+.sheet-table th.sheet-corner { left: 0; z-index: 3; }
+.sheet-table th.head-on { background: #e7e2d4; color: var(--ink); }
+.sheet-table td { height: 26px; padding: 0 6px; border-right: 1px solid #ece9df; border-bottom: 1px solid #ece9df; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: cell; background: #fff; }
+.sheet-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.sheet-table td.b { font-weight: 700; }
+.sheet-table td.err { color: var(--red); }
+.sheet-table td.in-range { background: #f6ecee; }
+.sheet-table td.sel { box-shadow: inset 0 0 0 2px var(--wine); background: #fff; }
+.sheet-table td.editing { padding: 0; overflow: visible; box-shadow: inset 0 0 0 2px var(--wine); }
+.sheet-input { width: 100%; height: 26px; min-height: 0; padding: 0 6px; border: 0; border-radius: 0; font-size: 13px; background: #fff; }
+.sheet-input:focus { box-shadow: none; }
+.sheet-tabs { display: flex; gap: 2px; padding: 4px 8px 0; overflow-x: auto; border-top: 1px solid var(--line); background: var(--sunken); }
+.sheet-tab { padding: 6px 14px; border: 1px solid var(--line); border-bottom: 0; border-radius: var(--r-sm) var(--r-sm) 0 0; background: transparent; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.sheet-tab[aria-selected=true] { background: var(--surface); color: var(--ink); font-weight: 650; box-shadow: inset 0 2px 0 var(--wine); }
+.sheet-tab.add { font-weight: 700; }
+.sheet-grid > .viewer-empty { height: 100%; }
+@media (max-width: 860px) {
+  .pdf-find { width: 100%; order: 10; }
+  .pdf-toolbar .sep { display: none; }
+  .tool-label svg + span { display: none; }
+  .sheet-toolbar .doc-title { width: 100%; }
+  .sheet-table col { width: 88px; }
+  .sheet-table td, .sheet-table th, .sheet-input { height: 32px; }
+}
 /* Lot 16 — clavardage dans la salle vidéo : le fil des échanges du dossier, à côté de la scène. */
 .live-room { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); align-items: start; }
 .live-chat { display: flex; flex-direction: column; min-height: 320px; max-height: 480px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); overflow: hidden; }

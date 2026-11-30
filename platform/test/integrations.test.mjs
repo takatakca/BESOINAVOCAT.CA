@@ -273,6 +273,17 @@ test('Outlook and Google entries carry the meeting link, belong to their creator
   assert.equal(f.api.linksFor(users.lawyer, f.caseId).filter(link => link.provider === 'google').length, 1, 'kept while the provider fails');
   const actions = f.store.db.prepare("SELECT action FROM audit_events WHERE action LIKE 'integration.link%'").all().map(row => row.action);
   assert.deepEqual(actions, ['integration.link_created', 'integration.link_created', 'integration.link_created', 'integration.link_created', 'integration.link_removed']);
+  // The client puts the appointment in their own Google Agenda too, and removes it; the Zoom meeting stays the lawyer's.
+  await connected(f, users.client, 'google');
+  await connected(f, users.client, 'zoom');
+  f.fake.on('POST https://www.googleapis.com/calendar/v3/calendars/primary/events', () => ({ status: 200, body: { id: 'client0event', htmlLink: 'https://calendar.google.com/calendar/event?eid=client' } }));
+  f.fake.on('DELETE https://www.googleapis.com/calendar/v3/calendars/primary/events/client0event', () => ({ status: 204 }));
+  const mine = await f.api.linkAppointment(users.client, f.caseId, session.id, 'google');
+  assert.equal(mine.link.url, 'https://calendar.google.com/calendar/event?eid=client');
+  assert.deepEqual(f.api.linksFor(users.client, f.caseId).map(link => [link.provider, link.mine]).sort(), [['google', true], ['zoom', false]]);
+  await rejects(f.api.linkAppointment(users.client, f.caseId, session.id, 'zoom'), 403);
+  assert.deepEqual(await f.api.unlinkAppointment(users.client, f.caseId, session.id, 'google'), { removed: true });
+  await rejects(f.api.linkAppointment(users.stranger, f.caseId, session.id, 'google'), 404);
 });
 
 test('an expiring token is refreshed once for concurrent actions, and a refused refresh asks to reconnect', async t => {

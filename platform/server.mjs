@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
-import { readFileSync, realpathSync } from 'node:fs';
-import { dirname, join, resolve, relative, isAbsolute } from 'node:path';
+import { readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { dirname, extname, join, resolve, relative, isAbsolute } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createStore } from './lib/store.mjs';
 import { loadBlobKey } from './lib/blob-crypto.mjs';
@@ -57,6 +57,7 @@ const assets = new Map([
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/dictation.js', ['dictation.js', 'text/javascript; charset=utf-8']],
   ['/workspace.js', ['workspace.js', 'text/javascript; charset=utf-8']],
+  ['/office.js', ['office.js', 'text/javascript; charset=utf-8']],
   ['/live.js', ['live.js', 'text/javascript; charset=utf-8']],
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
   // Public request page; it posts only to the same-origin /api/intake.
@@ -131,6 +132,19 @@ const assets = new Map([
   ['/fonts/montserrat-latin.woff2', ['fonts/montserrat-latin.woff2', 'font/woff2']],
   ['/fonts/jetbrains-mono-latin.woff2', ['fonts/jetbrains-mono-latin.woff2', 'font/woff2']],
 ]);
+// Bibliothèques libres hébergées avec le portail (public/vendor/, voir public/vendor/LISEZ-MOI.md) : PDF.js de Mozilla
+// (Apache 2.0) pour lire, annoter et remplir les PDF dans le navigateur. Le dossier porte le numéro de version, donc ses
+// fichiers peuvent rester en cache; seules les extensions connues sont servies, rien d'autre du disque.
+const VENDOR_TYPES = { '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.gif': 'image/gif', '.png': 'image/png', '.pfb': 'application/octet-stream', '.ttf': 'font/ttf', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
+(function addVendor(dir) {
+  let names = [];
+  try { names = readdirSync(join(PUBLIC, dir), { withFileTypes: true }); } catch { return; }
+  for (const entry of names) {
+    const rel = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) addVendor(rel);
+    else if (entry.isFile() && VENDOR_TYPES[extname(entry.name).toLowerCase()]) assets.set(`/${rel}`, [rel, VENDOR_TYPES[extname(entry.name).toLowerCase()]]);
+  }
+})('vendor');
 
 function securityHeaders(res, requestUrl = '') {
   res.setHeader('Content-Security-Policy', CSP);
@@ -372,6 +386,7 @@ export function createApp({
         const data = readFileSync(file);
         res.statusCode = 200;
         res.setHeader('Content-Type', asset[1]);
+        if (path.startsWith('/vendor/')) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         res.setHeader('Content-Length', data.length);
         return res.end(method === 'HEAD' ? undefined : data);
       } catch { throw new HttpError(404, 'NOT_FOUND', 'Page introuvable.'); }

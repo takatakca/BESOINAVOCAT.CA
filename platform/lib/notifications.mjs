@@ -22,6 +22,8 @@ export const NOTICE_KINDS = Object.freeze({
   document_provided: { audience: 'managers', subject: 'Une pièce demandée est arrivée', body: 'Une pièce que vous aviez demandée a été déposée dans un dossier BesoinAvocat.' },
   signature_completed: { audience: 'sender', subject: 'Un document a été signé', body: 'Un document que vous avez envoyé pour signature est signé. Versez la version signée au dossier depuis le portail.' },
   case_accepted: { audience: 'clients', subject: 'Un avocat a accepté votre dossier', body: 'Un avocat a accepté votre dossier BesoinAvocat. Convenez maintenant ensemble des conditions du mandat, dans le dossier.' },
+  // Lot 54 : 5 codes d'appel faux d'affilée dans un dossier. Les autres membres sont avisés tout de suite.
+  verification_blocked: { audience: 'others', subject: 'Alerte : code d’appel refusé dans votre dossier', body: 'Quelqu’un a saisi 5 codes de vérification d’appel faux dans votre dossier BesoinAvocat. Si on vous appelle en se présentant comme membre du dossier, exigez le code affiché dans le portail; sinon raccrochez. Détails : Réglages, Sécurité de mon compte.' },
   message_posted: { audience: 'others', subject: 'Nouveau message dans votre dossier', body: 'Un nouveau message vous attend dans votre dossier BesoinAvocat.' },
 });
 // Personnes à aviser d'un événement de dossier, rôle relu maintenant; jamais l'auteur de l'événement.

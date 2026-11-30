@@ -508,7 +508,7 @@
       <button type="button" class="button secondary small" data-live-action="verify-qr" aria-expanded="${verifyQr}">${verifyQr ? 'Masquer le code QR' : 'Montrer le code QR'}</button></div>${qr}
       <form data-live-form="verify-check" class="live-form"><div class="form-grid"><div class="field"><label for="verify-heard">Code entendu au téléphone</label><input id="verify-heard" name="code" inputmode="numeric" autocomplete="off" maxlength="7" pattern="[0-9 ]{6,7}" placeholder="000 000" required></div></div>
       <p class="form-error" role="alert" hidden></p><div class="form-actions"><button class="button small" type="submit">${icon('check')}Vérifier ce code</button></div></form>${result}
-      <p class="table-subtext">Le numéro affiché sur votre téléphone peut être falsifié : fiez-vous au code, jamais au numéro. BesoinAvocat ne vous demandera jamais votre mot de passe, un code reçu par texto ni un paiement par téléphone.</p>
+      <p class="table-subtext">Le numéro affiché sur votre téléphone peut être falsifié : fiez-vous au code, jamais au numéro. BesoinAvocat ne vous demandera jamais votre mot de passe, un code reçu par texto ni un paiement par téléphone. Après 5 codes faux, la vérification se bloque et les autres membres du dossier sont avisés.</p>
       <div class="tile-actions"><button type="button" class="button ${verifyResult && !verifyResult.valid ? '' : 'secondary '}small" data-live-action="support-report">${icon('info')}Signaler un appel suspect</button></div></div>`;
     clearTimeout(verifyTimer);
     verifyTimer = setTimeout(() => { verifyResult = null; repaint('call-verify'); }, Math.min(v.secondsLeft, 300) * 1000 + 500);

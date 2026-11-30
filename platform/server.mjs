@@ -279,7 +279,7 @@ export function createApp({
   };
   const documentRequests = createDocumentRequests({ db: store.db, access: store.access, audit: store.audit, clock });
   const deadlines = createDeadlines({ db: store.db, access: store.access, audit: store.audit, clock });
-  const callVerification = createCallVerification({ db: store.db, access: store.access, audit: store.audit, clock, origin: env.APP_ORIGIN });
+  
   const securityActivity = createSecurityActivity({ db: store.db, names: store.names, clock });
   // Service à la clientèle (lib/support.mjs, lot 52) : l'équipe = réviseurs des demandes + BESOINAVOCAT_SUPPORT_AGENTS.
   const supportAgents = new Set(reviewerDirectory(env.BESOINAVOCAT_SUPPORT_AGENTS).map(entry => entry.subject));
@@ -299,6 +299,9 @@ export function createApp({
       if (subjects.length) void push.notify(actor.tenantId, subjects, { kind, caseId, title: notice.subject, body: notice.body, url: `/#case/${encodeURIComponent(caseId)}` }).catch(error => console.warn(`push ${kind}: ${error.message}`));
     }
   };
+  // Lot 51/54 : code de vérification des appels; 5 codes faux = alerte aux autres membres (courriel + appareils).
+  const callVerification = createCallVerification({ db: store.db, access: store.access, audit: store.audit, clock, origin: env.APP_ORIGIN,
+    onBlocked: (user, caseId) => notify(user, caseId, 'verification_blocked') });
   // Un dossier déclaré prêt : les avocats actifs dont les domaines le couvrent (ou sans domaine déclaré) en sont avisés
   // sur leurs appareils. Le message ne dit que le domaine; le dossier ne s'ouvre qu'après l'acceptation.
   const notifyReady = (actor, caseId, profile) => {

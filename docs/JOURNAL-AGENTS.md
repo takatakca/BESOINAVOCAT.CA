@@ -606,3 +606,6 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 ### 2026-11-30 21:25 UTC — DÉBUT, FIN ET PR lot 53 (fil Dashboard) : sécurité de mon compte et alertes d'usurpation
 - Fichiers : platform/lib/security-activity.mjs (nouveau), platform/server.mjs, platform/public/live.js, platform/public/app.js, platform/public/styles.css, platform/test/call-verification.test.mjs, platform/test/live.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
 - Tests 508/508.
+
+- 2026-11-30 21:33 UTC — Dashboard — FUSION lot 53 : PR #177 fusionnée (8c2b899), en ligne à 21:32 UTC (fil « Terminer ce qui reste », marqueur « paintSecurity », /api/health mode production).
+- 2026-11-30 21:40 UTC — Dashboard — DÉBUT ET PR lot 54 : alerte immédiate d'usurpation. Au 5e code d'appel faux, la vérification se bloque ET les autres membres du dossier sont avisés (courriel confirmé + appareils inscrits, avis « verification_blocked », une fois par 15 minutes). Mémoire des essais ratés purgée. Fichiers : lib/call-verification.mjs, lib/notifications.mjs, server.mjs, public/live.js, test/call-verification.test.mjs.

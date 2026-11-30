@@ -115,3 +115,31 @@ test('lot 53: « Sécurité de mon compte » lists my own security events and al
     assert.deepEqual([stranger.mine, stranger.alerts], [[], []], 'nothing from other people’s dossiers');
   } finally { app.close(); await rm(dir, { recursive: true, force: true }); }
 });
+
+test('lot 54: the 5th wrong code alerts the other members once per window, and the failure memory is pruned', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { createCallVerification } = await import('../lib/call-verification.mjs');
+  const { NOTICE_KINDS, caseAudience } = await import('../lib/notifications.mjs');
+  const db = new DatabaseSync(':memory:');
+  let now = Date.UTC(2026, 10, 30, 22, 0, 0);
+  const audits = [], alerts = [];
+  const user = { tenantId: 't1', subject: 'appelant' };
+  const cv = createCallVerification({ db, clock: () => now, access: (u, id) => ({ id, role: 'client' }),
+    audit: (u, caseId, action) => audits.push(action), onBlocked: (u, caseId) => alerts.push(`${u.subject}/${caseId}`) });
+  const wrong = () => { for (const c of ['000000', '111111', '222222', '333333', '444444']) { try { const r = cv.check(user, 'dossier-1', { code: c }); if (r.valid) continue; } catch { /* bloqué */ } } };
+  wrong();
+  assert.deepEqual(alerts, ['appelant/dossier-1'], 'alert fired on the 5th miss, not later');
+  assert.equal(audits.filter(a => a === 'call.verification.blocked').length, 1);
+  assert.throws(() => cv.check(user, 'dossier-1', { code: '555555' }), /Trop d’essais/u);
+  assert.equal(alerts.length, 1, 'no second alert inside the same 15-minute window');
+  now += 16 * 60 * 1000;
+  cv.check(user, 'dossier-2', { code: '999999' }).valid || null;
+  assert.equal(cv.trackedCount(), 1, 'stale failures of dossier-1 were pruned');
+  wrong();
+  assert.equal(alerts.length, 2, 'a new window can alert again');
+  assert.equal(NOTICE_KINDS.verification_blocked.audience, 'others');
+  db.exec(`CREATE TABLE members (tenantId TEXT, caseId TEXT, subject TEXT, role TEXT)`);
+  db.prepare('INSERT INTO members VALUES (?,?,?,?)').run('t1', 'dossier-1', 'appelant', 'client');
+  db.prepare('INSERT INTO members VALUES (?,?,?,?)').run('t1', 'dossier-1', 'avocate', 'lawyer');
+  assert.deepEqual(caseAudience(db, user, 'dossier-1', 'verification_blocked'), ['avocate'], 'the person who typed the codes is never the one alerted');
+});

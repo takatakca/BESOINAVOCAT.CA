@@ -1407,3 +1407,69 @@ body { background: radial-gradient(1100px 520px at 100% -8%, #f6ebe6 0%, rgb(246
 }
 body.signed-out .tabbar, body.signed-out .help-dock { display: none !important; }
 body.signed-out .secondary-nav, body.signed-out .nav-label-tools { display: none; }
+
+/* ==========================================================================
+   Lot 12 — page d'accueil du portail (30 novembre 2026, fil « Revamp portal dashboard »).
+   Demande du propriétaire : « moins IA, plus professionnel; comme Tesla, Uber, DoorDash; business, cabinets
+   d'avocats, juridique ». Avant connexion : aucun menu d'application, aucune recherche, aucun voyant. Une
+   promesse en grands caractères, le formulaire, trois étapes numérotées, un mot aux cabinets. Rien d'inventé.
+   ========================================================================== */
+body.signed-out .app-shell { grid-template-columns: minmax(0, 1fr); }
+body.signed-out .sidebar, body.signed-out .scrim { display: none !important; }
+body.signed-out .topbar { justify-content: space-between; padding: 0 clamp(16px, 4vw, 48px); }
+body.signed-out .topbar::after { display: none; }
+body.signed-out .menu-button, body.signed-out .cockpit-search, body.signed-out .ia-badge, body.signed-out .status-lights, body.signed-out .user-chip, body.signed-out #help-button { display: none !important; }
+body.signed-out .breadcrumb > span:first-child { display: inline; font-size: 17px; font-weight: 650; letter-spacing: -.02em; color: var(--ink); }
+body.signed-out .breadcrumb > span[aria-hidden], body.signed-out .breadcrumb strong { display: none; }
+body.signed-out .content { max-width: 1180px; padding: clamp(28px, 6vh, 72px) clamp(16px, 4vw, 48px) 48px; }
+body.signed-out .page-footer { max-width: 1180px; width: 100%; margin: 0 auto; border-top: 0; padding: 0 clamp(16px, 4vw, 48px) 28px; }
+body.signed-out .page-footer { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+body.signed-out .page-footer > span:last-child { display: none; }
+.front { display: grid; gap: clamp(48px, 8vh, 88px); }
+.front-hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(320px, 420px); gap: clamp(32px, 6vw, 80px); align-items: center; }
+.front-copy h1 { font-family: Inter, "Segoe UI", system-ui, sans-serif; font-size: clamp(38px, 4.4vw, 60px); line-height: 1.04; letter-spacing: -.035em; font-weight: 650; color: var(--ink); max-width: 12ch; }
+.front-lead { margin-top: 22px; max-width: 46ch; font-size: 17px; line-height: 1.55; color: var(--ink-2); }
+.front-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+.front-actions .button { min-height: 48px; padding: 10px 22px; font-size: 15px; border-radius: 8px; box-shadow: none; }
+.front-actions .button.subtle { color: var(--ink); border: 1px solid var(--line-strong); background: transparent; }
+.front-actions .button.subtle:hover:not(:disabled) { background: var(--surface); border-color: var(--ink); color: var(--ink); }
+.front-actions .button.light { background: var(--ink); border-color: var(--ink); color: #fff; }
+.front-facts { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 26px 0 0; padding: 0; font-size: 13.5px; color: var(--muted); }
+.front-facts li { display: inline-flex; align-items: center; gap: 8px; }
+.front-facts li::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--gold); }
+.front .login-card { padding: 28px; border-radius: 12px; background: var(--surface); backdrop-filter: none; box-shadow: 0 1px 2px rgb(15 27 45 / 4%), 0 24px 48px -32px rgb(15 27 45 / 30%); }
+.front .login-card h2 { font-size: 24px; line-height: 1.2; letter-spacing: -.02em; margin: 0 0 6px; }
+.front .login-card > p { font-size: 14px; color: var(--muted); }
+.front .login-card .auth-form { margin-top: 8px; }
+.front .login-card .button { border-radius: 8px; box-shadow: none; min-height: 44px; }
+.front .login-card .button.subtle { margin-top: 6px; min-height: 36px; }
+.front .login-card small { font-size: 12.5px; }
+.front .login-foot { margin-top: 18px; }
+.front .login-foot p { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.front .login-lawyer { font-size: 13.5px; }
+.front-steps h2, .front-firms h2 { font-size: 26px; line-height: 1.2; letter-spacing: -.025em; font-weight: 650; }
+.front-steps ol { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; margin: 28px 0 0; padding: 32px 0 0; border-top: 1px solid var(--line-strong); }
+.front-step-number { display: block; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 13px; letter-spacing: .08em; color: var(--gold-ink); margin-bottom: 14px; }
+.front-steps h3 { font-size: 18px; letter-spacing: -.015em; margin-bottom: 8px; }
+.front-steps p { font-size: 14.5px; color: var(--muted); max-width: 34ch; }
+.front-firms { display: flex; align-items: center; justify-content: space-between; gap: 32px; padding: clamp(28px, 4vw, 44px); border-radius: 12px; background: var(--navy); color: #eef2f8; }
+.front-firms-label { display: block; font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #d9c08a; margin-bottom: 10px; }
+.front-firms h2 { color: #fff; }
+.front-firms p { margin-top: 10px; max-width: 54ch; font-size: 15px; color: #c3cfe0; }
+.front-firms .button.light { flex-shrink: 0; min-height: 46px; padding: 10px 20px; font-size: 14.5px; border-radius: 8px; background: #fff; border-color: #fff; color: var(--ink); box-shadow: none; }
+.front-firms .button.light:hover:not(:disabled) { background: #f1ecdf; border-color: #f1ecdf; color: var(--ink); }
+.front-legal { font-size: 12.5px; line-height: 1.6; color: var(--muted); max-width: 90ch; }
+@media (max-width: 960px) {
+  .front-hero { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  .front-steps ol { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .front-firms { flex-direction: column; align-items: flex-start; }
+}
+@media (max-width: 860px) {
+  body.signed-out .content { padding: 28px 18px 40px; }
+  body.signed-out .page-footer { padding: 0 18px 28px; }
+  .front { gap: 44px; }
+  .front-copy h1 { font-size: 36px; max-width: none; }
+  .front-lead { font-size: 15.5px; }
+  .front-actions .button { width: 100%; }
+  .front .login-card { padding: 22px; }
+}

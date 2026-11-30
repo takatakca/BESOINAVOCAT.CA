@@ -803,3 +803,36 @@ test('lot 11: the preview Réglages shows one account-settings card instead of f
   const h = harness(); signedIn(h); h.ui.state.view = 'settings'; h.ui.render();
   for (const live of ['notices', 'phone', 'calendar-feed', 'billing', 'membership']) assert.match(h.main(), new RegExp(`data-live="${live}"`, 'u'));
 });
+
+// Lot 12 (30 nov 2026) : page d'accueil du portail refaite — une promesse, le formulaire, trois étapes, un mot aux
+// cabinets. Aucun menu d'application avant connexion. Le parcours de connexion et d'inscription ne change pas.
+test('lot 12: the signed-out front page shows one promise, the sign-in card, three numbered steps and the firms band, without the app chrome', () => {
+  const h = harness();
+  h.ui.state.mode = 'signedout';
+  h.ui.state.health = { status: 'ok', loginConfigured: true, emailCodeConfigured: true, clientSignup: true, googleSignIn: true, lawyerSpace: { url: './avocat', trialDays: 14 } };
+  h.ui.render();
+  const html = h.main();
+  assert.match(html, /<div class="front"><section class="front-hero"><div class="front-copy"><h1>Votre dossier,<br>prêt pour votre avocat\.<\/h1>/u, 'one large promise, no eyebrow');
+  assert.match(html, /data-action="login-mode" data-mode="signup"[^>]*>Créer mon dossier /u, 'primary action opens the signup form');
+  assert.match(html, /<a class="button subtle" href="\?demo=1">Voir la démonstration /u);
+  assert.match(html, /<section class="panel login-card" aria-labelledby="login-title"><h2 id="login-title">Se connecter<\/h2>/u);
+  assert.match(html, /id="email-code-request-form"/u, 'the email-code form is unchanged');
+  assert.match(html, /data-action="google-signin" data-mode="login"/u, 'Google sign-in unchanged');
+  assert.match(html, /<section class="front-steps" aria-label="Comment ça fonctionne"><h2>Comment ça fonctionne<\/h2><ol>(<li><span class="front-step-number">0[123]<\/span><h3>[^<]+<\/h3><p>[^<]+<\/p><\/li>){3}<\/ol><\/section>/u);
+  assert.match(html, /<section class="front-firms">.*<a class="button light" href="\.\/avocat">Espace avocat · 14 jours gratuits /u, 'the firms band links to the lawyer space the server announced');
+  assert.match(html, /<p class="login-lawyer">Vous êtes avocat \? <a href="\.\/avocat">Créer mon compte \(14 jours gratuits\)<\/a><\/p>/u, 'the lawyer link under the form stays');
+  assert.doesNotMatch(html, /feature-grid|welcome-card|login-symbol|class="eyebrow"|class="intro"/u, 'the old welcome card, badges and feature tiles are gone');
+  assert.doesNotMatch(html, /vérifié|avis|note|\d+ avocats|\d+ dossiers/u, 'nothing invented: no reviews, no counts, no verified lawyers');
+  assert.match(html, /<p class="front-legal">BesoinAvocat est un outil de préparation, pas un cabinet d’avocats ni un service de conseils juridiques\./u);
+  h.ui.state.health = { status: 'ok', loginConfigured: true, emailCodeConfigured: true, clientSignup: false };
+  h.ui.render();
+  assert.doesNotMatch(h.main(), /Créer mon dossier|Espace avocat/u, 'no signup button, no lawyer link when the server does not announce them');
+  assert.match(h.main(), /<a class="button light" href="\?demo=1">Voir la démonstration /u, 'the demo link becomes the main action');
+  h.ui.state.health = { status: 'ok', loginConfigured: true, emailCodeConfigured: true, clientSignup: true }; h.ui.state.loginStep = 'signup'; h.ui.render();
+  assert.match(h.main(), /<h2 id="login-title">Créer mon compte<\/h2>/u);
+  assert.match(h.main(), /id="client-signup-form"/u);
+  assert.match(styles, /body\.signed-out \.sidebar, body\.signed-out \.scrim \{ display: none !important; \}/u, 'no application menu before sign-in');
+  assert.match(styles, /body\.signed-out \.menu-button, body\.signed-out \.cockpit-search, body\.signed-out \.ia-badge, body\.signed-out \.status-lights, body\.signed-out \.user-chip, body\.signed-out #help-button \{ display: none !important; \}/u, 'no search, no AI badge, no status lights before sign-in');
+  assert.match(styles, /\.front-copy h1 \{ font-family: Inter/u, 'the promise is set in the sans-serif, not the serif of the dashboard');
+  assert.equal(h.requests.length, 0);
+});

@@ -162,6 +162,13 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 12 — page d'accueil du portail (30 novembre 2026)
+
+Décision D-049. Écran avant connexion seulement :
+- `signedOut()` : `.front` → `.front-hero` (promesse `h1` + `.front-lead` + `.front-actions` + `.front-facts`, carte `.login-card` avec `h2#login-title` « Se connecter » / « Créer mon compte »), `.front-steps` (01 Ouvrez votre dossier, 02 Déposez vos pièces, 03 Un avocat l'accepte), `.front-firms` (bande navy, bouton « Espace avocat · 14 jours gratuits » si `health.lawyerSpace`), `.front-legal`. L'ancien `.welcome-card`, les tuiles `.feature-grid`, le surtitre et les pastilles disparaissent; les formulaires (`login-form`, `email-code-request-form`, `client-signup-form`, étapes `auth-steps`, `login-lawyer`) sont les mêmes.
+- CSS `body.signed-out` : barre latérale, bouton menu, recherche locale, pastille IA, voyants, puce utilisateur et bouton d'aide masqués; `.breadcrumb` ne montre que « BesoinAvocat »; contenu limité à 1180 px; pied de page sur une ligne. Titre en Inter (sans-serif), pas en serif.
+- Captures avant/après (ordinateur 1440 et téléphone 390) : `/mnt/project-files/dashboard/lot12/`. Tests : 439/439 (nouveau test « lot 12 »).
+
 ## Lot 11 — deuxième vérification de bout en bout (26 novembre 2026)
 
 Même parcours que le lot 10, plus `/avocats` et `/suppression-compte` : 27 écrans, deux largeurs, 430 tests. Corrigé (D-045) :

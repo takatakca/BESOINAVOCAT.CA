@@ -4,6 +4,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+
+## Lot 56 (2026-11-30) : portail plus rapide
+
+- Les fichiers texte du portail (JS, CSS, HTML, JSON, SVG de plus de 1 Ko) sont envoyés compressés en brotli, ou en gzip pour un vieux navigateur. Les 5 plus gros fichiers passent de 834 Ko à 193 Ko, donc environ 4 fois moins à télécharger sur un téléphone.
+- Le contenu décompressé est identique octet pour octet. L'empreinte ETag et la réponse 304 restent en place. Le résultat compressé est gardé en mémoire selon l'empreinte du contenu, donc jamais périmé après un déploiement.
+
 ## Lot 55 (2026-11-30) : le service à la clientèle prévient les gens
 
 - Quand l'équipe répond à une demande d'aide, la personne reçoit l'avis « Le service à la clientèle vous a répondu » (courriel confirmé + appareils inscrits). L'avis ouvre Réglages, section Service à la clientèle (#support).

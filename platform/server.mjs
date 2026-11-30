@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { brotliCompressSync, gzipSync, constants as zlibConstants } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, extname, join, resolve, relative, isAbsolute } from 'node:path';
@@ -214,6 +215,29 @@ function pathOutside(parent, child) {
  * app.store is a trusted in-process provisioning surface, never browser-exposed.
  */
 const PORTAL_SHELL = /^\/(?:app|live|pwa|sw|office|workspace|dictation)\.js$|^\/styles\.css$/u;
+
+// Lot 56 : compression des fichiers du portail. Un fichier texte de plus de 1 Ko est envoyé en brotli (ou gzip) si le
+// navigateur l'accepte; le résultat est gardé en mémoire (au plus 64 entrées) par empreinte du contenu, donc un
+// déploiement ne sert jamais une ancienne version compressée.
+const COMPRESSIBLE = /^(?:text\/|application\/(?:javascript|json|manifest\+json|xml)|image\/svg\+xml)/u;
+const packedAssets = new Map();
+export function compressAsset(data, type, acceptEncoding = '') {
+  if (!COMPRESSIBLE.test(String(type)) || data.length < 1024) return null;
+  const accepts = String(acceptEncoding || '').toLowerCase();
+  const encoding = /\bbr\b/u.test(accepts) ? 'br' : /\bgzip\b/u.test(accepts) ? 'gzip' : null;
+  if (!encoding) return { encoding: null, body: data };
+  const key = `${encoding}:${createHash('sha256').update(data).digest('base64url')}`;
+  let body = packedAssets.get(key);
+  if (!body) {
+    body = encoding === 'br'
+      ? brotliCompressSync(data, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 9, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: data.length } })
+      : gzipSync(data, { level: 9 });
+    if (body.length >= data.length) body = data;
+    if (packedAssets.size >= 64) packedAssets.delete(packedAssets.keys().next().value);
+    packedAssets.set(key, body);
+  }
+  return body === data ? { encoding: null, body: data } : { encoding, body };
+}
 
 export function createApp({
   dbPath = join(HERE, '.data', 'platform.sqlite'),
@@ -432,8 +456,15 @@ export function createApp({
           if (given.includes(etag)) { res.statusCode = 304; return res.end(); }
         }
         res.statusCode = 200;
-        res.setHeader('Content-Length', data.length);
-        return res.end(method === 'HEAD' ? undefined : data);
+        // Lot 56 : fichiers texte compressés (brotli, sinon gzip), gardés en mémoire par empreinte du contenu.
+        const packed = compressAsset(data, asset[1], req.headers['accept-encoding']);
+        if (packed) {
+          res.setHeader('Vary', 'Accept-Encoding');
+          if (packed.encoding) res.setHeader('Content-Encoding', packed.encoding);
+        }
+        const body = packed?.body ?? data;
+        res.setHeader('Content-Length', body.length);
+        return res.end(method === 'HEAD' ? undefined : body);
       } catch { throw new HttpError(404, 'NOT_FOUND', 'Page introuvable.'); }
     }
 

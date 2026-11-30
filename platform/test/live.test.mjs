@@ -555,3 +555,11 @@ test('lot 35: the Équipe panel asks the overview first and only team members re
   assert.ok(body.indexOf('await overview()') < body.indexOf("api('/api/telephony/team')"), 'overview read before the console');
   assert.match(body, /if \(!o\.team\) \{ reserved\(\); return; \}/u);
 });
+
+test('lot 37: cards that follow a panel h2 (document requests, membership plans) use h3 so headings never skip a level', async () => {
+  const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
+  const styles = await readFile(new URL('../public/styles.css', import.meta.url), 'utf8');
+  assert.match(live, /<article class="live-card live-request" id="request-\$\{esc\(r\.id\)\}"><h3>/u, 'request card title');
+  assert.ok(!/const plans = m\.active \? '' : `<div class="live-grid">\$\{o\.plans\.map\(p => `<div class="live-card"><h4>/u.test(live), 'plan cards no longer h4');
+  assert.match(styles, /\.live-block h3, \.live-card h4, \.live-card h3 \{/u);
+});

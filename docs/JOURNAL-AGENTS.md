@@ -479,3 +479,10 @@ Fichier ajouté : `docs/INDEX-CLASSEMENT-PC-2026-11-26.md` (structure et totaux 
 ### 2026-11-30 14:05 UTC — Dashboard — DÉBUT + FIN ET PR lot 36
 - Fichiers : platform/public/styles.css (bloc Lot 36), test/cockpit.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
 - Lot 36 : balayage des 15 écrans au format téléphone; deux débordements corrigés (fiche contact du client élargissait la page de 21 px; encadrés des réglages dépassaient leur panneau). 478/478 tests. Capture lot36/client-contact-phone.png.
+
+### 2026-11-30 14:06 UTC — Dashboard — FUSION lot 36
+- PR 159 fusionnée (squash) dans main : aa573f1. Lot 36 : balayage téléphone, fiche contact et encadrés sans débordement. Mise en ligne par le fil « Terminer ce qui reste ».
+
+### 2026-11-30 14:15 UTC — Dashboard — DÉBUT + FIN ET PR lot 37
+- Fichiers : platform/public/live.js (cartes demandes et forfaits en h3), platform/public/styles.css (.live-card h3), test/live.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
+- Lot 37 : balayage d'accessibilité des 15 écrans (noms accessibles, étiquettes, alt, identifiants, ordre des titres) : seuls trois sauts de titre h2 → h4, corrigés. 479/479 tests.

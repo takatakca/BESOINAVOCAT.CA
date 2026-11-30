@@ -600,7 +600,7 @@ test('loadOverview fetches the other dossiers only, once per minute, and the ove
   assert.match(rowB, /data-action="open-case-view" data-id="case-b" data-section="documents"><strong class="mono">1<\/strong> à vérifier/u);
   assert.match(rowB, /data-section="messages"><strong class="mono">2<\/strong> messages/u);
   assert.match(rowB, /data-section="time"><strong class="mono">30 min<\/strong> temps soumis/u);
-  assert.match(rowB, /data-section="communications">/u, 'the next meeting is a link too');
+  assert.match(rowB, /data-section="communications" data-ref-kind="session" data-ref-id="[^"]+">/u, 'the next meeting is a link too, to the exact row (lot 44)');
   assert.match(html, /File de travail<\/h2><p>Dossier fictif A et 1 autre dossier<\/p>/u);
   const titles = h.ui.workItems().map(item => item.title);
   assert.ok(titles.some(title => title.startsWith('Chronomètre en cours · FICTIF-B')), titles.join(' | '));
@@ -1161,4 +1161,12 @@ test('lot 42: the work queue and the client next step carry the reference of the
   for (const ref of ['data-view="communications" data-ref-kind="session" data-ref-id="${esc(item.id)}">Voir<', 'data-view="communications" data-ref-kind="session" data-ref-id="${esc(item.id)}">Ouvrir<', 'data-view="time" data-ref-kind="time" data-ref-id="${esc(entry.id)}">Valider<', 'data-view="usage" data-ref-kind="usage" data-ref-id="${esc(entry.id)}">Valider<', 'data-view="documents" data-ref-kind="request" data-ref-id="${esc(r.id)}">Vérifier<', 'data-section="communications" data-ref-kind="deadline" data-ref-id="${esc(d.id)}">Voir<', '<tr data-ref="usage:${esc(entry.id)}">']) assert.ok(app.includes(ref), ref);
   assert.match(app, /if \(action === 'open-case-view'[^\n]*state\.revealRef = button\.dataset\.refKind && button\.dataset\.refId \? \{ kind: button\.dataset\.refKind, id: button\.dataset\.refId \} : null; void loadCase\(/u, 'a deadline of another dossier is revealed after that dossier loads');
   for (const ref of ['data-view="communications" data-ref-kind="deadline" data-ref-id="${esc(soon.id)}">Voir les échéances<', 'data-view="communications" data-ref-kind="session" data-ref-id="${esc(next.id)}">Voir le rendez-vous<']) assert.ok(live.includes(ref), ref);
+});
+
+test('lot 44: calls, video rooms, signatures and the overview next meeting can be revealed too', () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const live = readFileSync(new URL('../public/live.js', import.meta.url), 'utf8');
+  for (const ref of ['<tr data-ref="call:${esc(c.id)}">', '<li data-ref="video:${esc(r.id)}">', '<div class="live-card" id="signature-${esc(e.id)}">']) assert.ok(live.includes(ref), ref);
+  for (const ref of ['data-section="communications" data-ref-kind="session" data-ref-id="${esc(summary.next.id)}">', "go('communications', 'Voir', { kind: 'session', id: summary.next.id })"]) assert.ok(app.includes(ref), ref);
+  assert.match(app, /const go = \(view, label, ref\) =>/u);
 });

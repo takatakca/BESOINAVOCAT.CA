@@ -351,6 +351,28 @@ test('the video room relays signaling only between present members and timestamp
   for (const action of ['video.room_opened', 'video.joined', 'video.left', 'video.room_ended']) assert.ok(audit.includes(action), action);
 });
 
+test('lot 16: the video room chat is the case’s own messages, polled by server time and reserved to its members', async t => {
+  const f = await fixture(t);
+  const caseId = await f.caseWithLawyer();
+  const base = `/api/cases/${caseId}/messages`;
+  assert.deepEqual((await f.request(base)).json.messages, []);
+  const first = await f.request(base, { method: 'POST', body: { body: 'Bonjour, vous m’entendez ?' } });
+  assert.equal(first.status, 201);
+  const second = await f.request(base, { token: 'lawyer', method: 'POST', body: { body: 'Oui, très bien.' } });
+  const all = (await f.request(base)).json.messages;
+  assert.deepEqual(all.map(m => m.body), ['Bonjour, vous m’entendez ?', 'Oui, très bien.']);
+  assert.deepEqual(Object.keys(all[0]).sort(), ['authorSubject', 'body', 'caseId', 'createdAt', 'id']);
+  const later = (await f.request(`${base}?after=${encodeURIComponent(first.json.message.createdAt)}`)).json.messages;
+  assert.deepEqual(later.map(m => m.id), [second.json.message.id], 'only what came after the given server time');
+  assert.equal((await f.request(`${base}?after=hier`)).status, 400);
+  assert.equal((await f.request(base, { token: 'stranger' })).status, 404, 'a stranger to the case sees nothing');
+  const { readFile } = await import('node:fs/promises');
+  const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
+  for (const needle of ['class="live-room"', 'class="live-chat"', 'data-live-form="video-chat"', 'id="live-chat-body"', '/messages${room.chatAfter', 'Les messages restent dans les échanges du dossier.']) assert.ok(live.includes(needle), needle);
+  const css = await readFile(new URL('../public/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /@media \(max-width: 900px\) \{ \.live-room \{ grid-template-columns: 1fr; \}/u, 'one column on the phone');
+});
+
 test('the sealed journal chains every event and detects a tampered database row', async t => {
   const f = await fixture(t);
   const caseId = await f.caseWithLawyer();

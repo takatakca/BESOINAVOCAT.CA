@@ -162,6 +162,16 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 16 — clavardage dans la salle vidéo (30 novembre 2026)
+
+Demande du propriétaire en test connecté : la salle vidéo (« En direct », Vous, Micro, Caméra, Quitter) n'avait pas de chat.
+
+- **Pas de seconde messagerie.** Le clavardage de la salle est le fil « Échanges » du dossier : les derniers messages du dossier sont affichés à droite de la scène vidéo (sous la scène sur téléphone), et chaque message écrit pendant l'appel est un message du dossier (`POST /api/cases/{id}/messages`, inchangé), donc conservé après l'appel et visible dans l'onglet « Échanges ». Les avis « nouveau message » existants s'appliquent.
+- **Lecture pendant l'appel.** Nouvelle route `GET /api/cases/{id}/messages?after=<heure serveur ISO>` (membres du dossier seulement) : `live.js` la relit toutes les trois secondes dans la boucle de la salle, et une fois à l'entrée (50 derniers messages). Aucune donnée dans le navigateur, aucun style en ligne.
+- **Saisie.** Zone de texte de deux lignes, bouton d'envoi. Sur ordinateur (pointeur fin), Entrée envoie et Maj+Entrée fait une nouvelle ligne; sur téléphone, Entrée reste une nouvelle ligne et le bouton envoie.
+- **Mise en page.** `.live-room` : scène + contrôles à gauche, panneau `.live-chat` (260 à 320 px, 320 à 480 px de haut, liste défilante) à droite; une colonne sous 900 px. Sortie de la salle : rechargement du dossier pour que l'onglet « Échanges » montre les messages écrits pendant l'appel.
+- Fichiers : `platform/public/live.js`, `platform/public/styles.css` (bloc « Lot 16 »), `platform/lib/store.mjs` (`listMessages`), `platform/server.mjs`, `platform/test/live.test.mjs`.
+
 ## Lot 15 — finition de la page d'accueil (30 novembre 2026)
 
 Passe critique après les lots 13 et 14, ordinateur (1440 px) et téléphone (390 px), sans question au propriétaire.

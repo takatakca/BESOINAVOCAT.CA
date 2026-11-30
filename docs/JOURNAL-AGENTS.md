@@ -514,3 +514,10 @@ PR 162 fusionnée (squash) dans main : ce79b45. qa-sweep couvre l'aperçu public
 ## 2026-11-30 17:15 UTC — Dashboard — FUSION lot 40
 PR 163 fusionnée (squash) dans main : 5a920d7. Mode « contrast » du balayage QA, aucun texte sous WCAG AA. Sans effet sur le conteneur. (Fil en pause de 14 h 53 à 17 h 12 UTC : limite d'usage.) Suite : lot 41.
 - 2026-11-30 17:20 UTC · Claude (Claude Code, fil « Relier les formulaires du site à l'inscription ») · DÉBUT ET FIN-PR · `claude/project-thread-sg7gsb` (depuis `main` `5a920d7`) · zones : `www/build.mjs` (`toPortal`), `www/tools/check-site.mjs` (`sameSite`), `www/test/storefront-workflows.test.mjs`, `docs/DECISIONS.md` (D-056) · liens `/demande` et `/tableau-de-bord/` de la vitrine → portail. check-site 353 pages, 0 erreur dans les deux styles; tests vitrine 17/17. Reste : bascule DNS de besoinavocat.ca (technicien, MX intouché).
+
+## 2026-11-30 17:20 UTC — Dashboard — DÉBUT lot 41
+- Fichiers : platform/public/app.js, platform/public/live.js, platform/public/styles.css, platform/test/cockpit.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
+- Lot 41 : « Ouvrir » depuis la chronologie mène à la ligne exacte (défilement, focus, trait trois secondes).
+
+## 2026-11-30 17:27 UTC — Dashboard — FIN ET PR lot 41
+- Lot 41 vérifié en navigateur réel (échange, temps, pièce demandée, échéance), balayage QA complet sans constat, 483/483 tests. PR ouverte, fusion dès les contrôles verts. Marqueur dans le conteneur : « is-revealed » dans /app.js et /styles.css.

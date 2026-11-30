@@ -1839,3 +1839,4 @@ body.signed-out .app-shell { min-height: 100vh; }
 .ws-cases > li { min-width: 0; } /* un titre long ne pousse plus la pastille hors de la colonne (élément de grille : min-width auto) */
 .overview-figure.overview-new { border-color: var(--wine); background: var(--wine); color: #fff; } /* lot 22 : nouveautés aussi dans la vue d'ensemble de l'accueil */
 .overview-figure.overview-new:hover { background: var(--wine-dark); }
+.overview-figure.overview-new strong { color: #fff; }

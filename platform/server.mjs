@@ -111,6 +111,18 @@ const assets = new Map([
   ['/screenshots/narrow-demande.png', ['screenshots/narrow-demande.png', 'image/png']],
   ['/screenshots/wide-accueil.png', ['screenshots/wide-accueil.png', 'image/png']],
   ['/screenshots/widget-dossier.png', ['screenshots/widget-dossier.png', 'image/png']],
+  // Écrans réels des cartes de la page d'accueil (lots 14 et 15, docs/COCKPIT-PREMIUM-2026-11-04.md).
+  ['/screenshots/front/annuaire.png', ['screenshots/front/annuaire.png', 'image/png']],
+  ['/screenshots/front/avocat.png', ['screenshots/front/avocat.png', 'image/png']],
+  ['/screenshots/front/dossiers.png', ['screenshots/front/dossiers.png', 'image/png']],
+  ['/screenshots/front/echanges.png', ['screenshots/front/echanges.png', 'image/png']],
+  ['/screenshots/front/equipe.png', ['screenshots/front/equipe.png', 'image/png']],
+  ['/screenshots/front/inscription.png', ['screenshots/front/inscription.png', 'image/png']],
+  ['/screenshots/front/outils.png', ['screenshots/front/outils.png', 'image/png']],
+  ['/screenshots/front/pieces.png', ['screenshots/front/pieces.png', 'image/png']],
+  ['/screenshots/front/recherche.png', ['screenshots/front/recherche.png', 'image/png']],
+  ['/screenshots/front/rendezvous.png', ['screenshots/front/rendezvous.png', 'image/png']],
+  ['/screenshots/front/temps.png', ['screenshots/front/temps.png', 'image/png']],
   // Windows widget board (manifest "widgets"): Adaptive Card template and its public data (no account data).
   ['/widgets/dossier-template.json', ['widgets/dossier-template.json', 'application/json; charset=utf-8']],
   ['/widgets/dossier-data.json', ['widgets/dossier-data.json', 'application/json; charset=utf-8']],

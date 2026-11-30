@@ -1846,3 +1846,12 @@ body.signed-out .app-shell { min-height: 100vh; }
 .client-dates h3 { margin: 0 0 8px; font-size: .9rem; font-weight: 600; color: var(--ink-2); }
 .client-dates ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: .95rem; color: var(--ink); }
 .live-deadline p .table-subtext, .live-request .table-subtext.inline { display: inline; margin-top: 0; } /* lot 24b : « dans 3 j · visible par le client » reste sur la ligne de la date */
+
+/* Lot 26 : personnes du dossier sous le titre (puces : initiales, nom, rôle). */
+.ws-people { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.ws-person { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); min-width: 0; }
+.ws-person.is-self { border-color: var(--wine); }
+.ws-person-mark { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; font: 600 10px/1 var(--mono); letter-spacing: .04em; background: var(--wine-pale); color: var(--wine); }
+.ws-person > span:not(.ws-person-mark) { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.ws-person strong { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+.ws-person small { font-size: 11px; color: var(--muted); }

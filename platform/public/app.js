@@ -735,6 +735,17 @@
     const name = state.detail?.people?.[subject]?.name;
     return name ? initials(name) : 'ÉC';
   }
+  // Lot 26 : les personnes du dossier (données `people` du lot 25), en puces sous le titre du dossier. Soi-même en
+  // premier, puis l'avocat, puis la personne cliente. Rien n'est affiché en aperçu ni sans données.
+  function casePeople() {
+    const people = state.demo ? null : state.detail?.people;
+    if (!people || state.detail?.case?.id !== state.selectedId) return '';
+    const order = { owner: 1, lawyer: 2, client: 3 };
+    const rows = Object.entries(people).sort((a, b) => (a[0] === state.user?.subject ? -1 : b[0] === state.user?.subject ? 1 : (order[a[1].role] || 9) - (order[b[1].role] || 9)));
+    if (!rows.length) return '';
+    const label = role => ({ owner: 'responsable', lawyer: 'avocat', client: 'personne cliente' })[role] || role;
+    return `<ul class="ws-people" aria-label="Personnes du dossier">${rows.map(([subject, person]) => `<li class="ws-person${subject === state.user?.subject ? ' is-self' : ''}"><span class="ws-person-mark" aria-hidden="true">${esc(avatarOf(subject))}</span><span><strong>${esc(subject === state.user?.subject ? 'Vous' : person.name || personName(subject))}</strong><small>${esc(label(person.role))}</small></span></li>`).join('')}</ul>`;
+  }
   function roleLabel(role) { return ROLE_LABELS[role] || 'Accès autorisé'; }
   const DAY = 86400000;
   // Same catalog as platform/lib/integrations.mjs, shown in the preview without any account or state.
@@ -1045,7 +1056,7 @@
     const item = currentCase();
     const tabs = [['home', 'Aperçu'], ['timeline', 'Chronologie'], ['documents', 'Pièces'], ['live', 'Appels et vidéo'], ['messages', 'Échanges'], ['communications', 'Rendez-vous'], ['time', 'Temps'], ['journal', 'Journal et actes'], ['search', 'Recherche']];
     const tabbar = `<nav class="ws-tabs" aria-label="Sections du dossier">${tabs.map(([view, label]) => view === 'home' ? `<span class="ws-tab is-active" aria-current="page">${esc(label)}</span>` : `<button type="button" class="ws-tab" data-view="${view}">${esc(label)}</button>`).join('')}</nav>`;
-    const head = item ? `<div class="ws-stage-head"><span class="ws-case-mark large" aria-hidden="true">${esc(initials(item.title))}</span><div class="ws-stage-title"><span class="eyebrow">${state.demo ? 'DOSSIER FICTIF' : 'DOSSIER'}</span><h1>${esc(item.title)}</h1><p><span class="mono">${esc(item.reference || 'Référence à préciser')}</span> · ${esc(roleLabel(item.role))}</p></div></div>` : `<div class="ws-stage-head"><div class="ws-stage-title"><span class="eyebrow">ESPACE DE TRAVAIL</span><h1>Bonjour.</h1><p>${state.cases.length ? 'Choisissez un dossier à gauche pour l’ouvrir ici.' : 'Créez votre premier dossier pour commencer.'}</p></div></div>`;
+    const head = item ? `<div class="ws-stage-head"><span class="ws-case-mark large" aria-hidden="true">${esc(initials(item.title))}</span><div class="ws-stage-title"><span class="eyebrow">${state.demo ? 'DOSSIER FICTIF' : 'DOSSIER'}</span><h1>${esc(item.title)}</h1><p><span class="mono">${esc(item.reference || 'Référence à préciser')}</span> · ${esc(roleLabel(item.role))}</p>${casePeople()}</div></div>` : `<div class="ws-stage-head"><div class="ws-stage-title"><span class="eyebrow">ESPACE DE TRAVAIL</span><h1>Bonjour.</h1><p>${state.cases.length ? 'Choisissez un dossier à gauche pour l’ouvrir ici.' : 'Créez votre premier dossier pour commencer.'}</p></div></div>`;
     const banner = tutorialMemory.status === 'unseen' ? `<div class="tour-banner" role="region" aria-label="Visite guidée"><span class="tile-icon">${icon('compass')}</span><p><strong>Nouveau : l’espace de travail</strong>Une visite de deux minutes présente chaque zone. Vous pouvez la passer.</p><div class="tile-actions"><button type="button" class="button small" data-action="tutorial-start">Commencer</button><button type="button" class="button subtle small" data-action="tutorial-dismiss">Plus tard</button></div></div>` : '';
     // Client side: one clear next step, four large actions and the pieces the lawyer is waiting for. Nothing else.
     if (item && state.detail && !state.demo && isClientSide()) return `<section class="ws-pane ws-stage" aria-label="Dossier sélectionné">${head}${tabbar}${caseReadiness()}${caseFiche()}<section class="client-home" data-live="client-home" aria-label="Votre dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section>${readOnlyNote()}</section>`;

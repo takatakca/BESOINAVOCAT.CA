@@ -162,6 +162,12 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 32 — l'auteur dans la file de travail; les personnes aussi dans l'aperçu (30 novembre 2026)
+
+- `workItems()` : « Temps à valider : … » et « Usage à valider en interne » indiquent « · par Jeanne Tremblay » (`personName`).
+- `demoData()` : `people` fictives (« Personne cliente — fictive », « Professionnel — fictif »); `casePeople()` ne s'efface plus en aperçu, donc les puces du lot 26 se voient aussi avant connexion, avec des libellés fictifs seulement.
+- Tests : cockpit « lot 32 » (+ lot 26 ajusté). 476/476. Captures (aperçu) : `/mnt/project-files/dashboard/lot32/`.
+
 ## Lot 31 — les personnes nommées dans Appels et vidéo et dans le journal (30 novembre 2026)
 
 Balayage en session réelle des 15 vues (deux rôles) : les identifiants techniques restaient dans « Appels et vidéo » (participants à appeler, présences des salles vidéo, salle ouverte) et dans le tableau du journal scellé. `live.js` : `nameOf(subject)` (nom du compte via `bridge.people()`, sinon libellé de rôle, sinon identifiant). Dans le journal, l'identifiant reste en infobulle (`title`) sur la cellule « Personne », car le journal est une preuve. La console Équipe (hors dossier) garde les identifiants MIMT pour l'instant.

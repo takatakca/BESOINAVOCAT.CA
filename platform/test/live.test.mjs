@@ -291,7 +291,13 @@ test('the Équipe hunt group is synced to MIMT; webhooks show who answered; miss
   await f.webhook('call.completed', { call_id: 'in-1', direction: 'inbound', member_external_id: ext2, duration_s: 412, credits: 14, billing: 'billed', ended_at: '2030-01-01T16:07:01.000Z' });
   await f.webhook('call.ringing', { call_id: 'in-2', direction: 'inbound', hunt_group: 'trouver-un-avocat', from: '+15145550124', started_at: '2030-01-01T17:00:00.000Z' });
   await f.webhook('call.completed', { call_id: 'in-2', direction: 'inbound', duration_s: 0, credits: 0, billing: 'free', ended_at: '2030-01-01T17:00:30.000Z' });
+  // Lot 33 : la console nomme les avocats du groupe à partir de leurs comptes.
+  const stamp = new Date().toISOString();
+  f.app.store.db.prepare("INSERT INTO lawyer_accounts (subject, tenantId, email, name, barNumber, firm, active, createdAt, updatedAt, source) VALUES (?,?,?,?,?,?,1,?,?,'signup')").run('lawyer-2', 'tenant-a', 'deux@exemple.test', 'Me Deux Essai', '000002', 'Cabinet Essai', stamp, stamp);
   const view = (await f.request('/api/telephony/team', { token: 'lawyer' })).json;
+  assert.equal(view.names['lawyer-2'], 'Me Deux Essai');
+  assert.equal(view.members.find(m => m.subject === 'lawyer-2').name, 'Me Deux Essai');
+  assert.equal(view.members.find(m => m.subject === 'lawyer-1').name, null, 'no account, no invented name');
   const answered = view.calls.find(c => c.externalNumber === '•••-•••-0123');
   assert.equal(answered.answeredBy, 'lawyer-2');
   assert.equal(answered.durationSeconds, 412);

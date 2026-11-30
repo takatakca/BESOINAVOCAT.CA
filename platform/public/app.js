@@ -653,10 +653,11 @@
     return (state.detail?.integrationLinks || []).find(link => link.sessionId === item.id && link.kind === 'meeting' && link.url) || null;
   }
   function appointmentIntegrations(item) {
-    if (state.demo || item.status === 'cancelled' || !canApprove() || !Array.isArray(state.integrations?.providers)) return '';
+    // 30 nov. : le client ajoute aussi le rendez-vous à son propre agenda (Google, Outlook); la réunion Zoom reste à l'avocat.
+    if (state.demo || item.status === 'cancelled' || !canMutate() || !Array.isArray(state.integrations?.providers)) return '';
     const mine = (state.detail?.integrationLinks || []).filter(link => link.sessionId === item.id && link.mine);
     const ready = canMutate() && !state.busy ? '' : ' disabled';
-    const controls = state.integrations.providers.filter(provider => provider.state === 'connected' && Object.hasOwn(APPOINTMENT_ACTIONS, provider.id) && (provider.id !== 'zoom' || item.kind === 'video')).map(provider => {
+    const controls = state.integrations.providers.filter(provider => provider.state === 'connected' && Object.hasOwn(APPOINTMENT_ACTIONS, provider.id) && (provider.id !== 'zoom' || (item.kind === 'video' && canApprove()))).map(provider => {
       const link = mine.find(entry => entry.provider === provider.id), data = `data-id="${esc(item.id)}" data-provider="${esc(provider.id)}"`;
       if (!link) return `<button type="button" class="button secondary small" data-action="appointment-link" ${data}${ready}>${icon(provider.id === 'zoom' ? 'video' : 'calendar')}${esc(APPOINTMENT_ACTIONS[provider.id])}</button>`;
       const shown = link.kind === 'calendar_event' && link.url

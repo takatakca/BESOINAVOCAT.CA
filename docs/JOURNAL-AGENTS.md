@@ -510,3 +510,6 @@ PR 162 fusionnée (squash) dans main : ce79b45. qa-sweep couvre l'aperçu public
 
 ## 2026-11-30 15:02 UTC — Dashboard — FIN ET PR lot 40
 - Lot 40 : mode « contrast » du balayage QA. Résultat : aucun texte sous WCAG AA (plus faible : 5,05:1). 482/482 tests. Sans effet sur le conteneur.
+
+## 2026-11-30 17:15 UTC — Dashboard — FUSION lot 40
+PR 163 fusionnée (squash) dans main : 5a920d7. Mode « contrast » du balayage QA, aucun texte sous WCAG AA. Sans effet sur le conteneur. (Fil en pause de 14 h 53 à 17 h 12 UTC : limite d'usage.) Suite : lot 41.

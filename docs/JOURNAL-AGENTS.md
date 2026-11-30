@@ -531,3 +531,13 @@ PR 165 fusionnée (squash) dans main : 9177867. « Ouvrir » depuis la chronolog
 
 ## 2026-11-30 17:46 UTC — Dashboard — FIN ET PR lot 42
 - Lot 42 vérifié en navigateur réel (avocat et cliente), balayage QA complet sans constat, 484/484 tests. PR ouverte. Marqueur conteneur : « data-ref-kind="deadline" » dans /live.js.
+
+## 2026-11-30 17:50 UTC — Dashboard — FUSION lot 42
+PR 166 fusionnée (squash) dans main : 552f822. File de travail et prochaine étape du client mènent à la ligne exacte. Marqueur conteneur : « data-ref-kind="deadline" » dans /live.js. Rapport au propriétaire (lots 41–42). Suite : lot 43.
+
+## 2026-11-30 17:53 UTC — Dashboard — DÉBUT lot 43
+- Fichiers : .github/workflows/portal-qa-sweep.yml (nouveau), platform/README.md, platform/test/live.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
+- Lot 43 : le balayage QA (qa-sweep) tourne dans GitHub Actions à chaque PR et sur main. Sans effet sur le conteneur.
+
+## 2026-11-30 17:55 UTC — Dashboard — FIN ET PR lot 43
+- Lot 43 : workflow portal-qa-sweep.yml, YAML valide, 485/485 tests. PR ouverte; on attend le premier passage du nouveau contrôle avant de fusionner. Sans effet sur le conteneur.

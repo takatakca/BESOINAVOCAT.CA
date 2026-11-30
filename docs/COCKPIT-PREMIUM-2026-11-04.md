@@ -162,6 +162,11 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 44 — la ligne exacte, partout (30 novembre 2026)
+
+- Fin de la série 41–44 : les lignes d'appel MIMT du dossier (`data-ref="call:…"`), les salles vidéo tenues (`video:…`) et les envois à signer (`id="signature-…"`, `live.js`) peuvent être mises en évidence depuis la chronologie; le prochain rendez-vous de la vue d'ensemble et de la file des autres dossiers (`app.js`, `go(view, label, ref)`) mène au rendez-vous même après le chargement du dossier. Chaque type d'événement de la chronologie a donc maintenant une cible : pièce, échange, temps, échéance, pièce demandée, rendez-vous, appel, salle vidéo, signature.
+- Vérifié en navigateur réel pour l'appel (ligne soulignée, au focus, à l'écran); balayage QA complet sans constat; 486/486 tests (`cockpit.test.mjs` lot 44, test de la vue d'ensemble ajusté).
+
 ## Lot 43 — le balayage QA tourne à chaque PR (30 novembre 2026)
 
 - `.github/workflows/portal-qa-sweep.yml` : à chaque PR et sur `main`, GitHub Actions installe Playwright 1.63 et Chromium, puis lance `node platform/tools/qa-sweep.mjs --out qa-sweep-artifacts` (Node 24.19, `PLAYWRIGHT_ROOT=/tmp/pw/`). Les cinq balayages des lots 31 à 40 (identifiants, téléphone, accessibilité, clavier, contraste) et les erreurs de console ou réponses 4xx/5xx deviennent donc des régressions bloquantes de fait; les captures des 15 écrans restent 7 jours en artefact. Jeton en lecture seule, aucun secret.

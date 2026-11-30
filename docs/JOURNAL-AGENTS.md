@@ -544,3 +544,10 @@ PR 166 fusionnée (squash) dans main : 552f822. File de travail et prochaine ét
 
 ## 2026-11-30 18:02 UTC — Dashboard — FUSION lot 43
 PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a passé vert à son premier passage (aucun constat sur les 15 écrans, trois personnes). À ajouter aux contrôles requis de la branche dans les réglages GitHub. Sans effet sur le conteneur. Suite : lot 44.
+
+## 2026-11-30 18:05 UTC — Dashboard — DÉBUT lot 44
+- Fichiers : platform/public/app.js, platform/public/live.js, platform/test/cockpit.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
+- Lot 44 : la ligne exacte aussi pour les appels, salles vidéo, signatures et prochain rendez-vous de la vue d'ensemble.
+
+## 2026-11-30 18:09 UTC — Dashboard — FIN ET PR lot 44
+- Lot 44 vérifié (appel en navigateur réel), balayage QA complet sans constat, 486/486 tests. PR ouverte. Marqueur conteneur : « data-ref="call: » dans /live.js.

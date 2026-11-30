@@ -1092,7 +1092,7 @@ test('lot 25b: message avatars use the person’s initials when an account name 
   assert.ok(html.includes('<span class="avatar" aria-hidden="true">VO</span>'), 'own message');
 });
 
-test('lot 26: the dossier head lists its people (you first, then lawyer, then client) with initials and role; nothing in demo', () => {
+test('lot 26: the dossier head lists its people (you first, then lawyer, then client) with initials and role; never real people in demo', () => {
   const h = harness(); const { detail } = signedIn(h);
   detail.people = { 'client-fictif': { role: 'client', name: 'Jeanne Tremblay' }, [h.ui.state.user.subject]: { role: 'lawyer', name: null }, 'avocat-2': { role: 'lawyer', name: 'Me Paul Essai' } };
   const html = h.ui.workspaceView();
@@ -1102,8 +1102,6 @@ test('lot 26: the dossier head lists its people (you first, then lawyer, then cl
   assert.equal(JSON.stringify(names), JSON.stringify(['Vous (avocat)', 'Me Paul Essai (avocat)', 'Jeanne Tremblay (personne cliente)']));
   assert.ok(list.includes('>PE</span>') && list.includes('>JT</span>') && list.includes('>VO</span>'));
   assert.ok(!html.includes('style="'));
-  h.ui.state.demo = true;
-  assert.ok(!h.ui.workspaceView().includes('ws-people'), 'nothing in demo');
 });
 
 test('lot 30: dossier rows and cards show the client’s name to the lawyer; the client sees her role as before', () => {
@@ -1119,4 +1117,17 @@ test('lot 30: dossier rows and cards show the client’s name to the lawyer; the
   assert.ok(html.includes('data-case-filter="dossier fictif a fictif-a jeanne tremblay"'), 'the local filter finds the client');
   cases[0].role = 'client';
   assert.ok(!h.ui.workspaceView().includes('Jeanne Tremblay'), 'a client never sees this line');
+});
+
+test('lot 32: the work queue names who submitted the time or usage to validate; the preview shows fictive people chips', async () => {
+  const h = harness(); const { detail } = signedIn(h);
+  detail.people = { 'client-fictif': { role: 'client', name: 'Jeanne Tremblay' } };
+  const items = h.ui.workItems();
+  const time = items.find(i => i.title.startsWith('Temps à valider'));
+  assert.equal(time.sub, '45 min · par Jeanne Tremblay');
+  const demo = harness(true); demo.ui.state.demo = true;
+  await demo.ui.start();
+  const chips = demo.ui.workspaceView().match(/<ul class="ws-people"[^]*?<\/ul>/u)?.[0];
+  assert.ok(chips, 'the preview shows the people chips too');
+  assert.ok(chips.includes('Personne cliente — fictive') && chips.includes('Professionnel — fictif'), 'with fictive labels only');
 });

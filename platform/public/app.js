@@ -201,6 +201,7 @@
         { id: 'demo-rdv-1', kind: 'video', title: 'Préparer le premier échange — exemple fictif', scheduledAt: '2026-10-30T14:00:00Z', status: 'scheduled', joinUrl: null, ownTimer: null },
         { id: 'demo-rdv-2', kind: 'phone', title: 'Faire le point sur les pièces — exemple fictif', scheduledAt: '2026-10-13T14:00:00Z', status: 'scheduled', joinUrl: null, ownTimer: { status: 'ended', startedAt: '2026-10-13T14:00:00Z', endedAt: '2026-10-13T14:12:30Z', seconds: 750, rateCentsPerMinute: null } },
       ], hasMore: false, providers: { video: 'external_zoom_link_only', phone: 'not_connected' } },
+      people: { 'Personne cliente — fictive': { role: 'client', name: 'Personne cliente — fictive' }, 'Professionnel — fictif': { role: 'lawyer', name: 'Professionnel — fictif' } },
       usage: { entries: [{ id: 'demo-usage-1', sessionId: 'demo-rdv-2', authorSubject: 'Personne cliente — fictive', kind: 'phone', seconds: 750, rateCentsPerMinute: null, estimateCents: null, needsReview: false, createdAt: '2026-10-13T14:12:30Z', status: 'submitted', providerVerified: false, billed: false }], hasMore: false, billingEnabled: false } },
       'demo-classement': { case: second, documents: [], messages: [], timeEntries: [], communications: { sessions: [], hasMore: false }, usage: { entries: [], hasMore: false, billingEnabled: false } },
     };
@@ -738,7 +739,7 @@
   // Lot 26 : les personnes du dossier (données `people` du lot 25), en puces sous le titre du dossier. Soi-même en
   // premier, puis l'avocat, puis la personne cliente. Rien n'est affiché en aperçu ni sans données.
   function casePeople() {
-    const people = state.demo ? null : state.detail?.people;
+    const people = state.detail?.people;
     if (!people || state.detail?.case?.id !== state.selectedId) return '';
     const order = { owner: 1, lawyer: 2, client: 3 };
     const rows = Object.entries(people).sort((a, b) => (a[0] === state.user?.subject ? -1 : b[0] === state.user?.subject ? 1 : (order[a[1].role] || 9) - (order[b[1].role] || 9)));
@@ -964,8 +965,8 @@
     for (const item of communicationSessions().filter(session => session.ownTimer?.status === 'running')) items.push({ glyph: 'clock', title: `Chronomètre en cours : ${item.title}`, sub: 'Pensez à l’arrêter à la fin de l’échange.', button: '<button type="button" class="button secondary small" data-view="communications">Ouvrir</button>' });
     for (const item of upcoming().sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt))) items.push({ glyph: item.kind === 'video' ? 'video' : 'phone', title: `Rendez-vous : ${item.title}`, sub: date(item.scheduledAt, true), button: '<button type="button" class="button secondary small" data-view="communications">Voir</button>' });
     if (canApprove()) {
-      for (const entry of (state.detail?.timeEntries || []).filter(entry => entry.status === 'submitted' && entry.authorSubject !== me)) items.push({ glyph: 'check', title: `Temps à valider : ${entry.description}`, sub: duration(entry.minutes), button: '<button type="button" class="button secondary small" data-view="time">Valider</button>' });
-      for (const entry of (state.detail?.usage?.entries || []).filter(entry => entry.status === 'submitted' && !entry.needsReview && entry.authorSubject !== me)) items.push({ glyph: 'check', title: 'Usage à valider en interne', sub: elapsed(entry.seconds), button: '<button type="button" class="button secondary small" data-view="usage">Valider</button>' });
+      for (const entry of (state.detail?.timeEntries || []).filter(entry => entry.status === 'submitted' && entry.authorSubject !== me)) items.push({ glyph: 'check', title: `Temps à valider : ${entry.description}`, sub: `${duration(entry.minutes)} · par ${personName(entry.authorSubject)}`, button: '<button type="button" class="button secondary small" data-view="time">Valider</button>' });
+      for (const entry of (state.detail?.usage?.entries || []).filter(entry => entry.status === 'submitted' && !entry.needsReview && entry.authorSubject !== me)) items.push({ glyph: 'check', title: 'Usage à valider en interne', sub: `${elapsed(entry.seconds)} · par ${personName(entry.authorSubject)}`, button: '<button type="button" class="button secondary small" data-view="usage">Valider</button>' });
     }
     for (const doc of (state.detail?.documents || []).filter(doc => doc.reviewStatus !== 'controle_visuel')) items.push({ glyph: KIND_ICONS[docKind(doc)], title: `Pièce à vérifier : ${doc.name}`, sub: SOURCE_LABELS[doc.sourceType] || 'Provenance à préciser', button: `<button type="button" class="button secondary small" data-action="preview" data-id="${esc(doc.id)}">Vérifier</button>` });
     // Lot 23 : pièces fournies par le client à vérifier (dossier affiché) et échéances des 7 prochains jours (tous les

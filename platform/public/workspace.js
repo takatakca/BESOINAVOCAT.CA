@@ -384,6 +384,8 @@
     if (type === 'application/pdf') return 'pdf';
     if (type === MIME.docx) return 'docx';
     if (type === MIME.pptx) return 'pptx';
+    // Classeurs : Excel (.xlsx), CSV, et l'ancien .xls (signalé à l'ouverture), ouverts par office.js.
+    if (type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || type === 'text/csv' || type === 'application/vnd.ms-excel') return 'sheet';
     if (['text/plain', 'text/csv', 'application/json', 'message/rfc822'].includes(type)) return 'text';
     return 'other';
   };
@@ -434,6 +436,9 @@
   async function openFile(doc) {
     if (!bridge || !doc) return;
     const kind = kindOf(doc);
+    // PDF et classeurs : outils de bureautique d'office.js (lecture, annotation, formulaires, formules).
+    if (kind === 'pdf' && window.BAOffice) return window.BAOffice.openPdf(doc);
+    if (kind === 'sheet' && window.BAOffice) return window.BAOffice.openSheet(doc);
     const urls = [];
     const body = el('div', { class: 'viewer-loading', role: 'status', html: '<span class="loading-dot"></span>Ouverture de la pièce…' });
     const actions = [];
@@ -544,6 +549,7 @@
   // ---------- Document editor ----------
   async function openEditor(source = null) {
     if (!bridge) return;
+    if (source && kindOf(source) === 'sheet' && window.BAOffice) return window.BAOffice.openSheet(source);
     const caseId = bridge.caseId();
     let ready = !source, dirty = false, savedId = source && kindOf(source) === 'docx' ? source.id : null, versionOf = source?.id || null;
     const baseTitle = source ? source.name.replace(/\.(docx|txt|csv|json|eml)$/iu, '') : 'Document sans titre';
@@ -674,6 +680,7 @@
     } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
   }
   async function openStudio(source = null) {
+    if (source && kindOf(source) === 'pdf' && window.BAOffice && bridge) return window.BAOffice.openPdf(source, { annotate: true });
     if (!bridge) return;
     const caseId = bridge.caseId();
     const S = { base: null, adjusted: null, ops: [], undo: [], redo: [], tool: source ? 'marker' : 'pen', color: COLORS[0][0], size: 4, brightness: 0, contrast: 0, draft: null, crop: null, legend: true, savedId: null, dirty: false };
@@ -1153,7 +1160,17 @@
   function init(api) {
     bridge = api;
     if (hasDom) initShell();
+    // Outils communs prêtés à office.js (PDF et classeurs) : même fenêtre, même cache, même enregistrement au dossier.
+    window.BAOffice?.init({
+      bridge: () => bridge, el, button, icon, openDock, closeDock, isOpen: (node) => Boolean(node) && dock.node === node,
+      cachedBlob, downloadBlob, notice, safeName, stampLabel, unzip, zipStore,
+    });
   }
-  const api = { init, openFile, openEditor, openStudio, recordVideo, openPresentation, afterRender, closeDock, reset, kindOf, internals };
+  function openSheet(source = null) {
+    if (!bridge) return;
+    if (!window.BAOffice) { bridge.notify('Le classeur n’est pas disponible dans ce navigateur.', true); return; }
+    return window.BAOffice.openSheet(source);
+  }
+  const api = { init, openFile, openEditor, openStudio, openSheet, recordVideo, openPresentation, afterRender, closeDock, reset, kindOf, internals };
   if (typeof window !== 'undefined') window.BAWorkspace = api;
 })();

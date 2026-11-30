@@ -1692,3 +1692,16 @@ body.signed-out .app-shell { min-height: 100vh; }
 .live-chat-form .button svg { margin: 0; }
 .live-chat-note { margin: 0; padding: 6px 14px 10px; font-size: 11.5px; color: var(--muted); }
 @media (max-width: 900px) { .live-room { grid-template-columns: 1fr; } .live-chat { min-height: 240px; max-height: 360px; } }
+
+/* Lot 17 — repasse du tableau de bord connecté : dock d'aide sur une ligne, pied de page et en-têtes de rendez-vous sur téléphone. */
+.help-dock { display: grid; grid-template-columns: auto auto; justify-items: end; align-items: center; column-gap: 8px; row-gap: 10px; }
+.help-dock .guide-panel, .help-dock .help-menu { grid-column: 1 / -1; }
+.help-dock .guide-avatar { grid-column: 1; width: 46px; height: 46px; }
+.help-dock .help-fab { grid-column: 2; }
+.help-dock .guide-avatar[hidden] { display: none; }
+@media (max-width: 640px) {
+  .page-footer { display: flex; flex-direction: column; gap: 6px; }
+  .communication-heading { flex-wrap: wrap; }
+  .communication-heading > div { flex: 1 1 200px; }
+  .communication-heading .badge { margin-left: auto; }
+}

@@ -563,3 +563,10 @@ test('lot 37: cards that follow a panel h2 (document requests, membership plans)
   assert.ok(!/const plans = m\.active \? '' : `<div class="live-grid">\$\{o\.plans\.map\(p => `<div class="live-card"><h4>/u.test(live), 'plan cards no longer h4');
   assert.match(styles, /\.live-block h3, \.live-card h4, \.live-card h3 \{/u);
 });
+
+test('lot 38: the case call history names both parties (identifiers kept as a tooltip) and the Équipe cards use h3', async () => {
+  const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
+  assert.match(live, /\$\{esc\(c\.callerSubject \? nameOf\(c\.callerSubject\) : 'externe'\)\} → \$\{esc\(c\.calleeSubject \|\| c\.answeredBy \? nameOf\(c\.calleeSubject \|\| c\.answeredBy\) : '—'\)\}/u);
+  assert.match(live, /<div class="live-card"><h3>Groupe dans MIMT<\/h3>/u);
+  assert.match(live, /<div class="live-card"><h3>Crédits MIMT<\/h3>/u);
+});

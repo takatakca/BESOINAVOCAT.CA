@@ -531,3 +531,30 @@ test('lot 19: the case timeline gathers what the modules already record, newest 
   assert.equal((await f.request(`${base}/timeline`, { method: 'POST', body: {} })).status, 405);
   assert.equal((await f.request(`${base}/timeline?x=1`)).status, 400);
 });
+
+test('lot 21: /api/cases counts the pieces and messages others added since this person last opened the dossier', async t => {
+  const f = await fixture(t);
+  const created = await f.createCase('alice', 'Dossier nouveautés');
+  f.member(created.id, 'lawyer', 'lawyer');
+  const base = `/api/cases/${created.id}`;
+  const wait = () => new Promise(resolve => setTimeout(resolve, 3));
+  const unreadOf = async (token) => (await f.request('/api/cases', { token })).json.cases.find(c => c.id === created.id).unread;
+
+  assert.equal((await f.request(base)).status, 200, 'alice opens the dossier');
+  await wait();
+  assert.equal((await f.upload(created.id, 'piece de l avocat', {}, 'lawyer')).status, 201);
+  assert.equal((await f.request(`${base}/messages`, { token: 'lawyer', method: 'POST', body: { body: 'Bonjour, j’ai versé une pièce.' } })).status, 201);
+  assert.equal((await f.request(`${base}/messages`, { token: 'lawyer', method: 'POST', body: { body: 'Et un second mot.' } })).status, 201);
+  assert.equal((await f.request(`${base}/messages`, { method: 'POST', body: { body: 'Merci (de moi-même).' } })).status, 201);
+
+  assert.deepEqual(await unreadOf('alice'), { documents: 1, messages: 2, total: 3 }, 'what the lawyer added counts; alice’s own message does not');
+  const lawyer = await unreadOf('lawyer');
+  assert.equal(lawyer.documents, 0, 'the lawyer’s own piece is not news for the lawyer');
+  assert.equal(lawyer.messages, 1, 'alice’s reply is news for the lawyer who never opened the dossier');
+
+  assert.equal((await f.request(base)).status, 200, 'alice opens the dossier again');
+  assert.deepEqual(await unreadOf('alice'), { documents: 0, messages: 0, total: 0 }, 'opening the dossier resets the count without any extra write');
+  await wait();
+  assert.equal((await f.request(`${base}/messages`, { token: 'lawyer', method: 'POST', body: { body: 'Une suite.' } })).status, 201);
+  assert.deepEqual(await unreadOf('alice'), { documents: 0, messages: 1, total: 1 });
+});

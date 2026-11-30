@@ -1832,3 +1832,8 @@ body.signed-out .app-shell { min-height: 100vh; }
 .timeline-meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px; color: var(--muted); }
 .timeline-link { justify-self: start; font-size: 13px; }
 @media (max-width: 640px) { .timeline-item { grid-template-columns: 14px 1fr; gap: 10px; } .timeline-day > ol::before { left: 10px; } }
+
+/* Lot 21 — nouveautés par dossier (pièces et échanges non vus) */
+.ws-case-new { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--wine); color: #fff; font-size: 11px; font-weight: 700; margin-right: 4px; }
+.case-new { font-weight: 600; }
+.ws-cases > li { min-width: 0; } /* un titre long ne pousse plus la pastille hors de la colonne (élément de grille : min-width auto) */

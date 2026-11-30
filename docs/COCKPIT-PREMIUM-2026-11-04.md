@@ -162,6 +162,12 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 35 — balayage en session réelle : plus de 404 sur la console Équipe; santé Docker plus réactive (30 novembre 2026)
+
+- Balayage des 15 écrans (avocat et client, `real31.mjs`) après les lots 25-34 : aucun identifiant brut restant (le seul « alice » vu était le courriel alice@exemple.test de l'annuaire), aucune erreur de console sauf un 404 sur `/api/telephony/team` à l'ouverture d'Équipe par une personne hors du groupe.
+- `live.js` (`paintTeam`) : l'aperçu `/api/telephony` dit déjà `team: true/false`; on ne demande la console qu'aux membres du groupe, les autres voient le texte « Réservé » sans requête ni 404. Test `live.test.mjs` lot 35.
+- `platform/Dockerfile` : HEALTHCHECK toutes les 10 s au lieu de 30 : Coolify affichait « Degraded » 30 à 45 s après chaque bascule (premier contrôle pas encore passé), alors que `/api/health` répondait 200 (constat du fil « Terminer ce qui reste »). Pas de nouvelle option Docker, donc aucun risque de build.
+
 ## Lot 34 — la chronologie nomme les personnes dans ses titres (30 novembre 2026)
 
 - `lib/case-timeline.mjs` : les titres d'appel (« Appel MIMT : Me X → Jeanne Y ») et la liste des présences d'une salle vidéo utilisent les noms de `detail.people` (lot 25); sans compte, l'identifiant reste. `by` garde l'identifiant (le cockpit le nomme via `personName`). La réponse ajoute `people`.

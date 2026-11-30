@@ -367,10 +367,13 @@
   // ---------- Équipe ----------
   async function paintTeam(node) {
     if (bridge.isDemo()) { node.innerHTML = demo('Console Équipe'); return; }
+    // Lot 35 : l'aperçu dit déjà si la personne fait partie du groupe; on ne demande la console (404 sinon) qu'à ses membres.
+    const o = await overview();
+    const reserved = () => { node.innerHTML = `<div class="panel-heading"><div><h2>Équipe · appel de groupe</h2><p>Réservé aux avocats du groupe Équipe.</p></div></div><div class="panel-body"><p>Une personne qui appelle le numéro public de BesoinAvocat fait sonner en même temps les avocats disponibles du groupe; le premier qui appuie sur 1 prend l’appel. Pour en faire partie, l’administration ajoute votre identifiant au groupe.</p></div>`; };
+    if (!o.team) { reserved(); return; }
     let team;
     try { team = await api('/api/telephony/team'); }
-    catch { node.innerHTML = `<div class="panel-heading"><div><h2>Équipe · appel de groupe</h2><p>Réservé aux avocats du groupe Équipe.</p></div></div><div class="panel-body"><p>Une personne qui appelle le numéro public de BesoinAvocat fait sonner en même temps les avocats disponibles du groupe; le premier qui appuie sur 1 prend l’appel. Pour en faire partie, l’administration ajoute votre identifiant au groupe.</p></div>`; return; }
-    const o = await overview();
+    catch { reserved(); return; }
     // Lot 33 : noms des membres (fournis par la console, lus dans les comptes); l'identifiant reste au survol.
     const who = subject => (subject ? (team.names?.[subject] || subject) : '—');
     const members = team.members.map(m => `<li class="queue-item"><span class="queue-icon">${icon('team')}</span><span class="queue-text"><strong title="${esc(m.subject)}">${esc(who(m.subject))}${m.self ? ' (vous)' : ''}</strong><small>${m.registered ? `${m.linked ? 'compte MIMT relié' : 'compte MIMT non relié'}${m.mobile ? ` · cellulaire ${esc(m.mobile)}` : ''}` : 'téléphonie MIMT non activée'}</small></span>${m.availability ? pill(m.availability === 'available' ? 'ok' : 'wait', AVAILABILITY[m.availability] || m.availability) : pill('off', 'Absent du groupe')}</li>`).join('');

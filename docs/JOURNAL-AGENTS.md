@@ -595,3 +595,9 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - Demande du propriétaire : anti-fraude sérieux (usurpation de numéro et d'identité), plus rien en « pilote ».
 - Fichiers : platform/lib/call-verification.mjs (nouveau), platform/lib/qr.mjs (nouveau), platform/server.mjs, platform/public/live.js, platform/public/app.js, platform/public/index.html, platform/public/styles.css, platform/test/call-verification.test.mjs (nouveau), platform/test/live.test.mjs, platform/test/auth-http.test.mjs, platform/test/startup-report.test.mjs, docs/COOLIFY.md, docs/COCKPIT-PREMIUM-2026-11-04.md.
 - Tests 499/499, qa-sweep sans constat, code QR décodé depuis les captures.
+- 21:00 UTC FUSION lot 51 : PR #175 fusionnée (24b8105). Déploiement demandé au fil « Terminer ce qui reste » (marqueur « paintCallVerify », /api/health mode « production »).
+
+### 2026-11-30 21:05 UTC — DÉBUT, FIN ET PR lot 52 (fil Dashboard) : service à la clientèle dans le portail
+- Fichiers : platform/lib/support.mjs (nouveau), platform/server.mjs, platform/public/live.js, platform/public/app.js, platform/public/styles.css, platform/test/support.test.mjs (nouveau), platform/test/live.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
+- Variable nouvelle (facultative) : BESOINAVOCAT_SUPPORT_AGENTS (rapport deploy-readiness : ligne « support »).
+- Tests 506/506 (avec passenger), sauvegarde OK.

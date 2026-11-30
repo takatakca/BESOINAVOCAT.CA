@@ -657,3 +657,18 @@ test('lot 51: « Vérifier qui vous appelle » shows the shared code, a QR on de
   const css = await readFile(new URL('../public/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.verify-qr path, svg\.verify-qr path \{ fill: #000; stroke: none; stroke-width: 0; \}/u);
 });
+
+test('lot 52: the support panel lists the person’s requests, a compose form and, for the support team, the queue; the help menu opens it', async () => {
+  const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
+  const panel = live.slice(live.indexOf('async function paintSupport'), live.indexOf('// ---------- Échéances du dossier'));
+  assert.match(panel, /await api\('\/api\/support'\)/u);
+  assert.match(panel, /data-live-form="support-create"/u);
+  assert.match(panel, /N’écrivez jamais de mot de passe ni de numéro de carte/u);
+  assert.match(panel, /if \(o\.agent\)/u, 'the queue is shown to the team only, as the server decides');
+  assert.doesNotMatch(panel, /style=/u);
+  assert.match(live, /support: paintSupport/u);
+  assert.match(live, /supportCompose\(\) \{ support\.compose = true; repaint\('support'\); \}/u);
+  const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(app, /data-live="support" id="support" aria-label="Service à la clientèle"/u);
+  assert.match(app, /item\('data-action="support-open"', 'message', 'Écrire au service à la clientèle'\)/u);
+});

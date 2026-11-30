@@ -1895,3 +1895,21 @@ tr.is-revealed { outline-offset: -2px; }
 .verify-qr path, svg.verify-qr path { fill: #000; stroke: none; stroke-width: 0; }
 .verify-qr { shape-rendering: crispEdges; }
 .verify-qr-box figcaption { font-size: 0.85rem; color: var(--muted); text-align: center; max-width: 34ch; }
+
+/* Lot 52 : service à la clientèle. */
+.support-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.support-item { border: 1px solid var(--line, #e3ddd3); border-radius: 12px; background: var(--surface, #fff); overflow: hidden; }
+.support-head { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; background: none; border: 0; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.support-title { display: grid; gap: 2px; min-width: 0; }
+.support-title small { color: var(--muted); }
+.support-badges { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.support-thread { border-top: 1px solid var(--line, #e3ddd3); padding: 12px 14px; display: grid; gap: 10px; }
+.support-msgs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.support-msg { padding: 10px 12px; border-radius: 10px; background: var(--sunken); white-space: pre-wrap; }
+.support-msg.from-team { background: #eef4f0; border-left: 3px solid #2f7a52; }
+.support-msg p { margin: 0; }
+.support-msg .support-meta { font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+.support-compose { margin-bottom: 14px; }
+.support-queue { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--line, #e3ddd3); }
+.support-queue h3 { margin: 0 0 4px; }
+@media (max-width: 560px) { .support-head { flex-direction: column; align-items: flex-start; } .support-badges { justify-content: flex-start; } }

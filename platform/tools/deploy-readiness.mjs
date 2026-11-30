@@ -148,6 +148,11 @@ export function readiness(env = process.env) {
   else if (reviewers.length && !directory.length) add('fail', 'requests', 'BESOINAVOCAT_INTAKE_REVIEWERS has an invalid or duplicate entry (each one is a subject or {subject, name}, 32 at most): the server ignores the whole list and nobody can read received requests at /demandes.');
   else add(directory.length ? 'ok' : 'warn', 'requests', `${directory.length} team member(s) can read received requests at /demandes${directory.length ? ` (${directory.filter(entry => entry.name).length} with a display name)` : ''}.`);
 
+  // Service à la clientèle (lot 52) : les réviseurs des demandes répondent déjà; BESOINAVOCAT_SUPPORT_AGENTS en ajoute.
+  const supportAgents = reviewerDirectory(env.BESOINAVOCAT_SUPPORT_AGENTS);
+  if (env.BESOINAVOCAT_SUPPORT_AGENTS && !supportAgents.length) add('fail', 'support', 'BESOINAVOCAT_SUPPORT_AGENTS has an invalid entry (same format as BESOINAVOCAT_INTAKE_REVIEWERS): the server ignores the whole list.');
+  else add(supportAgents.length || directory.length ? 'ok' : 'warn', 'support', `${new Set([...supportAgents, ...directory].map(entry => entry.subject)).size} person(s) answer help requests (support queue in Réglages).`);
+
   // Platform API keys (site besoinavocat.ca, TAKATAK tools): optional; a malformed list disables every key.
   const apiKeys = apiKeyConfiguration(env);
   if (apiKeys.malformed) add('fail', 'api', 'BESOINAVOCAT_API_KEYS is not a valid JSON array of {id, name, sha256, scopes}: every platform key is ignored and /api/v1 refuses all calls.');

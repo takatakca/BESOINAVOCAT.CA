@@ -57,6 +57,8 @@
     'Journal horodaté': { lead: 'Chaque action du dossier (pièce versée, message, appel, rendez-vous) est inscrite dans un journal chaîné par SHA-256 : on ne peut ni retirer ni modifier une ligne sans que la vérification le signale.',
       steps: ['Les événements s’ajoutent dans l’ordre, chacun lié au précédent par son empreinte', 'L’avocat peut vérifier la chaîne et la sceller à tout moment', 'Le sceau devient une preuve de l’état du dossier à une date donnée'],
       sample: () => `<div class="table-wrap"><table class="data-table"><thead><tr><th>#</th><th>Horodatage (UTC)</th><th>Personne</th><th>Action</th><th>Chaîne</th></tr></thead><tbody>${sampleRow(['<span class="mono">1</span>', '<span class="mono">exemple</span>', 'Personne cliente', 'Pièce versée', '<span class="mono">a1b2…</span>'])}${sampleRow(['<span class="mono">2</span>', '<span class="mono">exemple</span>', 'Avocat', 'Message envoyé', '<span class="mono">c3d4…</span>'])}${sampleRow(['<span class="mono">3</span>', '<span class="mono">exemple</span>', 'Avocat', 'Journal scellé', '<span class="mono">e5f6…</span>'])}</tbody></table></div>` },
+    'Service à la clientèle': { lead: 'Une question, un problème ou un appel suspect : la personne écrit à l’équipe de BesoinAvocat depuis son tableau de bord et suit la réponse au même endroit. Les demandes de sécurité passent en tête de file.',
+      steps: ['La personne choisit le sujet et écrit son message, en joignant au besoin le dossier ouvert', 'L’équipe de soutien voit la file, prend la demande en charge et répond', 'La personne lit la réponse, répond ou marque la demande comme résolue; tout reste dans l’historique'] },
     'Vérifier qui vous appelle': { lead: 'Contre l’usurpation de numéro et d’identité : l’avocat et la personne cliente voient le même code à 6 chiffres, qui change toutes les 5 minutes. Qui appelle doit le connaître; sinon, on raccroche.',
       steps: ['L’avocat lit le code au début de l’appel', 'La personne le compare à son écran ou le tape dans « Vérifier ce code »', 'En personne, le code QR mène au portail, qui confirme le dossier; chaque vérification est inscrite au journal'],
       sample: () => `<p class="verify-code mono">${esc('000 000')}</p><p class="table-subtext">${esc('Exemple fictif : le vrai code apparaît une fois connecté.')}</p>` },
@@ -509,6 +511,50 @@
     verifyTimer = setTimeout(() => { verifyResult = null; repaint('call-verify'); }, Math.min(v.secondsLeft, 300) * 1000 + 500);
   }
 
+  // ---------- Service à la clientèle (lot 52, lib/support.mjs) ----------
+  // Demandes d'aide suivies : la personne écrit, l'équipe répond depuis sa file; aucun délai de réponse n'est promis.
+  const support = { open: null, compose: false };
+  const SUPPORT_TONE = { ouvert: 'wait', en_cours: 'live', resolu: 'ok' };
+  const ticketRow = (t, team) => `<li class="support-item${support.open === t.id ? ' is-open' : ''}"><button type="button" class="support-head" data-live-action="support-thread" data-id="${esc(t.id)}" aria-expanded="${support.open === t.id}">
+      <span class="support-title"><strong>${esc(t.title)}</strong><small><span class="mono">${esc(t.reference)}</span> · ${esc(t.categoryLabel)} · ${esc(when(t.updatedAt))}</small></span>
+      <span class="support-badges">${t.priority === 'urgente' ? pill('late', 'Urgente') : ''}${pill(SUPPORT_TONE[t.status] || 'off', t.statusLabel)}${team ? (t.awaitingTeam ? pill('wait', 'À répondre') : '') : (!t.awaitingTeam && t.status !== 'resolu' ? pill('ok', 'Réponse reçue') : '')}</span></button></li>`;
+  async function supportThread(id, team) {
+    const { ticket: t, messages } = await api(`/api/support/${encodeURIComponent(id)}`);
+    const rows = messages.map(m => `<li class="support-msg${m.fromTeam ? ' from-team' : ''}"><p class="support-meta">${esc(m.fromTeam ? 'Service à la clientèle' : m.mine ? 'Vous' : 'Personne qui demande')} · ${esc(when(m.at))}</p><p>${esc(m.body)}</p></li>`).join('');
+    const status = team && t.status !== 'en_cours' && t.status !== 'resolu' ? `<button type="button" class="button secondary small" data-live-action="support-status" data-id="${esc(t.id)}" data-status="en_cours">Prendre en charge</button>` : '';
+    const close = t.status === 'resolu' ? `<button type="button" class="button secondary small" data-live-action="support-status" data-id="${esc(t.id)}" data-status="ouvert">Rouvrir</button>` : `<button type="button" class="button secondary small" data-live-action="support-status" data-id="${esc(t.id)}" data-status="resolu">Marquer comme résolue</button>`;
+    return `<div class="support-thread"><ol class="support-msgs">${rows}</ol>
+      <form data-live-form="support-reply" data-id="${esc(t.id)}" class="live-form"><div class="field"><label for="sp-reply-${esc(t.id)}">${team && !t.mine ? 'Réponse de l’équipe' : 'Ajouter un message'}</label><textarea id="sp-reply-${esc(t.id)}" name="body" rows="3" maxlength="4000" required></textarea></div>
+      <p class="form-error" role="alert" hidden></p><div class="form-actions">${status}${close}<button class="button small" type="submit">${icon('message')}Envoyer</button></div></form></div>`;
+  }
+  async function paintSupport(node) {
+    if (bridge.isDemo()) { node.innerHTML = demo('Service à la clientèle'); return; }
+    const o = await api('/api/support');
+    const caseId = bridge.caseId();
+    const options = Object.entries(o.categories).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('');
+    const compose = support.compose ? `<form data-live-form="support-create" class="live-form support-compose"><div class="form-grid">
+        <div class="field"><label for="sp-cat">Sujet de la demande</label><select id="sp-cat" name="category">${options}</select></div>
+        <div class="field"><label for="sp-title">En une phrase</label><input id="sp-title" name="title" maxlength="160" required></div></div>
+        <div class="field"><label for="sp-body">Votre message</label><textarea id="sp-body" name="body" rows="4" maxlength="4000" required></textarea></div>
+        ${caseId ? '<label class="check"><input type="checkbox" name="withCase" checked> Joindre le dossier ouvert (l’équipe voit seulement son numéro)</label>' : ''}
+        <p class="table-subtext">Appel suspect ou accès douteux ? Choisissez « Sécurité ou appel suspect » : votre demande passe en tête de file. N’écrivez jamais de mot de passe ni de numéro de carte.</p>
+        <p class="form-error" role="alert" hidden></p><div class="form-actions"><button type="button" class="button secondary small" data-live-action="support-compose">Annuler</button><button class="button small" type="submit">${icon('message')}Envoyer ma demande</button></div></form>` : '';
+    const list = async (tickets, team) => {
+      if (!tickets.length) return '';
+      const items = [];
+      for (const t of tickets) items.push(ticketRow(t, team) + (support.open === t.id ? await supportThread(t.id, team) : ''));
+      return `<ul class="support-list">${items.join('')}</ul>`;
+    };
+    const mine = await list(o.tickets, false);
+    const head = `<div class="panel-heading"><div><h2>Service à la clientèle</h2><p>Une question, un problème, un appel suspect ? Écrivez-nous ici : la réponse arrive dans cette page et reste dans l’historique de votre demande.</p></div>${support.compose ? '' : `<button type="button" class="button small" data-live-action="support-compose">${icon('plus')}Nouvelle demande d’aide</button>`}</div>`;
+    let queue = '';
+    if (o.agent) {
+      const c = o.counts;
+      queue = `<div class="support-queue"><h3>File de soutien</h3><p class="table-subtext">${c.open} demande${c.open > 1 ? 's' : ''} ouverte${c.open > 1 ? 's' : ''} · ${c.urgent} urgente${c.urgent > 1 ? 's' : ''} · ${c.awaiting} à répondre. Les urgentes passent en premier, puis les plus anciennes.</p>${(await list(o.queue.filter(t => !t.mine), true)) || empty('Aucune demande en attente.')}</div>`;
+    }
+    node.innerHTML = `${head}<div class="panel-body">${compose}${mine || (support.compose ? '' : empty('Aucune demande pour l’instant.'))}${queue}</div>`;
+  }
+
   // ---------- Échéances du dossier ----------
   // Every date is typed by the lawyer; the portal never computes a legal delay. Clients see only what is shared.
   const deadlines = { data: null, week: null };
@@ -813,7 +859,7 @@
   }
 
   // ---------- Painting, refresh and events ----------
-  const PAINTERS = { phone: paintPhone, 'case-calls': paintCalls, 'case-video': paintVideo, 'case-journal': paintJournal, 'case-documents': paintDocuments, team: paintTeam, 'case-requests': paintRequests, 'client-home': paintClientHome, 'call-verify': paintCallVerify, membership: paintMembership, 'case-deadlines': paintDeadlines, 'deadline-week': paintWeek, 'intake-counts': paintIntakes, 'calendar-feed': paintCalendarFeed, 'case-signatures': paintSignatures, notices: paintNotices, push: paintPush, canlii: paintCanlii, 'case-clio': paintClio, billing: paintBilling };
+  const PAINTERS = { phone: paintPhone, 'case-calls': paintCalls, 'case-video': paintVideo, 'case-journal': paintJournal, 'case-documents': paintDocuments, team: paintTeam, 'case-requests': paintRequests, 'client-home': paintClientHome, 'call-verify': paintCallVerify, support: paintSupport, membership: paintMembership, 'case-deadlines': paintDeadlines, 'deadline-week': paintWeek, 'intake-counts': paintIntakes, 'calendar-feed': paintCalendarFeed, 'case-signatures': paintSignatures, notices: paintNotices, push: paintPush, canlii: paintCanlii, 'case-clio': paintClio, billing: paintBilling };
   async function paint(node) {
     const painter = PAINTERS[node.dataset.live];
     if (!painter) return;
@@ -926,6 +972,9 @@
     else if (action === 'video-end') await videoLeave(true);
     else if (action === 'video-mic') toggleTrack('mic', button);
     else if (action === 'video-cam') toggleTrack('cam', button);
+    else if (action === 'support-compose') { support.compose = !support.compose; repaint('support'); if (support.compose) setTimeout(() => document.getElementById('sp-cat')?.focus(), 0); }
+    else if (action === 'support-thread') { support.open = support.open === id ? null : id; repaint('support'); }
+    else if (action === 'support-status') { await post(`/api/support/${encodeURIComponent(id)}/status`, { status: button.dataset.status }); bridge.notify(button.dataset.status === 'resolu' ? 'Demande marquée comme résolue.' : button.dataset.status === 'en_cours' ? 'Demande prise en charge.' : 'Demande rouverte.'); repaint('support'); }
     else if (action === 'verify-qr') { verifyQr = !verifyQr; repaint('call-verify'); }
     else if (action === 'journal-verify') {
       const v = await api(`${caseBase()}/journal/verify`);
@@ -946,6 +995,8 @@
     if (button) button.disabled = true;
     try {
       if (kind === 'video-chat') { await sendChat(form); return; }
+      if (kind === 'support-create') { const made = await post('/api/support', { category: String(data.get('category') || 'autre'), title: String(data.get('title') || '').trim(), body: String(data.get('body') || '').trim(), ...(data.get('withCase') === 'on' && bridge.caseId() ? { caseId: bridge.caseId() } : {}) }); support.compose = false; support.open = made.ticket.id; bridge.notify(`Demande ${made.ticket.reference} envoyée. La réponse arrivera ici.`); repaint('support'); return; }
+      if (kind === 'support-reply') { await post(`/api/support/${encodeURIComponent(form.dataset.id)}/messages`, { body: String(data.get('body') || '').trim() }); repaint('support'); return; }
       if (kind === 'verify-check') { verifyResult = await post(`${caseBase()}/verification/check`, { code: String(data.get('code') || '').replace(/\s+/gu, '') }); repaint('call-verify'); return; }
       if (kind === 'phone') cache.overview = await post('/api/telephony/phone', { phone: String(data.get('phone') || ''), consent: data.get('consent') === 'on' });
       if (kind === 'member') cache.overview = await post('/api/telephony/member', { displayName: String(data.get('displayName') || '').trim(), ...(String(data.get('mobile') || '').trim() ? { mobile: String(data.get('mobile')).trim() } : {}) });
@@ -996,5 +1047,6 @@
     deadlineWeek: () => (deadlines.week ? String(deadlines.week.deadlines.length) : null),
     workExtras,
     inRoom: () => Boolean(room.id),
+    supportCompose() { support.compose = true; repaint('support'); },
   });
 })();

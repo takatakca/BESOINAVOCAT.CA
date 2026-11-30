@@ -541,3 +541,6 @@ PR 166 fusionnée (squash) dans main : 552f822. File de travail et prochaine ét
 
 ## 2026-11-30 17:55 UTC — Dashboard — FIN ET PR lot 43
 - Lot 43 : workflow portal-qa-sweep.yml, YAML valide, 485/485 tests. PR ouverte; on attend le premier passage du nouveau contrôle avant de fusionner. Sans effet sur le conteneur.
+
+## 2026-11-30 18:02 UTC — Dashboard — FUSION lot 43
+PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a passé vert à son premier passage (aucun constat sur les 15 écrans, trois personnes). À ajouter aux contrôles requis de la branche dans les réglages GitHub. Sans effet sur le conteneur. Suite : lot 44.

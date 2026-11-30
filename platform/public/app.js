@@ -297,7 +297,7 @@
       integrationsIntro: 'Chaque avocat et chaque cabinet connecte ses propres comptes depuis le portail. Rien n’est partagé sans un écran qui explique d’abord ce qui circule.',
       integrations: [
         ['Stripe', 'Paiement des forfaits', 'live', 'S', 'violet'], ['Avis courriel', 'avis@besoinavocat.ca', 'live', '@', 'wine'],
-        ['Google Agenda', 'Rendez-vous du dossier', 'key', 'G', 'blue'], ['Zoom', 'Rencontres vidéo', 'key', 'Z', 'sky'],
+        ['Google Agenda', 'Rendez-vous du dossier', 'key', 'G', 'blue'], ['Zoom', 'Rencontres vidéo', 'live', 'Z', 'sky'],
         ['Outlook · Microsoft 365', 'Agenda et courriel', 'live', 'O', 'indigo'], ['Clio Manage', 'Dossiers du cabinet', 'live', 'C', 'teal'],
         ['DocuSign', 'Signature électronique', 'key', 'D', 'gold'], ['QuickBooks Online', 'Comptabilité', 'live', 'Q', 'green'],
         ['CanLII', 'Décisions citées', 'key', 'L', 'navy'], ['Téléphonie MIMT', 'Appels et textos au (855) 3-AVOCAT', 'key', 'M', 'wine'],
@@ -374,7 +374,7 @@
       integrationsIntro: 'Each lawyer and firm connects their own accounts from the portal. Nothing is shared without a screen that first explains what flows.',
       integrations: [
         ['Stripe', 'Plan payments', 'live', 'S', 'violet'], ['Email notices', 'avis@besoinavocat.ca', 'live', '@', 'wine'],
-        ['Google Calendar', 'File appointments', 'key', 'G', 'blue'], ['Zoom', 'Video meetings', 'key', 'Z', 'sky'],
+        ['Google Calendar', 'File appointments', 'key', 'G', 'blue'], ['Zoom', 'Video meetings', 'live', 'Z', 'sky'],
         ['Outlook · Microsoft 365', 'Calendar and email', 'live', 'O', 'indigo'], ['Clio Manage', 'Firm matters', 'live', 'C', 'teal'],
         ['DocuSign', 'Electronic signature', 'key', 'D', 'gold'], ['QuickBooks Online', 'Accounting', 'live', 'Q', 'green'],
         ['CanLII', 'Cited decisions', 'key', 'L', 'navy'], ['MIMT telephony', 'Calls and texts at (855) 3-AVOCAT', 'key', 'M', 'wine'],

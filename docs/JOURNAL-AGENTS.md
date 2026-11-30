@@ -493,3 +493,6 @@ Fichier ajouté : `docs/INDEX-CLASSEMENT-PC-2026-11-26.md` (structure et totaux 
 ### 2026-11-30 14:30 UTC — Dashboard — DÉBUT + FIN ET PR lot 38
 - Fichiers : platform/tools/qa-sweep.mjs (nouveau), platform/README.md, platform/public/live.js (historique d'appels par noms, cartes Équipe en h3), test/live.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
 - Lot 38 : balayage au clavier propre; outil de balayage QA réutilisable dans le dépôt; deux restes trouvés et corrigés. 480/480 tests.
+
+### 2026-11-30 14:33 UTC — Dashboard — FUSION lot 38
+- PR 161 fusionnée (squash) dans main : 7938e8a. Lot 38 : balayage clavier, outil qa-sweep au dépôt, historique d'appels par noms. Mise en ligne par le fil « Terminer ce qui reste ».

@@ -1,5 +1,30 @@
 # DECISIONS — BESOINAVOCAT.CA
 
+## D-048 — Les connecteurs s'allument seuls : le portail crée sa clé de chiffrement (27 novembre 2026)
+
+Constat du fil « Terminer ce qui reste de BesoinAvocat » (inventaire « rien en mode test ») : les identifiants Google, Zoom, Clio, Outlook, QuickBooks et DocuSign sont dans Coolify, mais le fichier de clé des connecteurs (`/data/integrations.key`, `BESOINAVOCAT_INTEGRATIONS_KEY_FILE` du Dockerfile) n'a jamais été créé sur le volume : tous les connecteurs restaient éteints. Désormais, au démarrage, si au moins un connecteur a ses identifiants et que le fichier n'existe pas, le portail le crée une seule fois (32 octets aléatoires, mode 0600, création exclusive). Un fichier existant n'est jamais touché; un fichier mal protégé échoue toujours fermé. `/api/health` dit `connectorsReady`. **À sauvegarder à part** une fois créé (comme la clé de session) : une nouvelle clé oblige chaque avocat à reconnecter ses services. DocuSign (`demo`) et QuickBooks (`sandbox`) restent en environnement d'essai tant que le propriétaire n'a pas obtenu la mise en production chez ces fournisseurs; le rapport de démarrage le signale.
+
+## D-047 — Ce qui était vendu est livré (priorité, soutien Premium) et avis sur l'appareil par Web Push (27 novembre 2026)
+
+Constat du fil « Terminer ce qui reste de BesoinAvocat » : la page Forfaits et les prix réels de Stripe promettaient « Dossier proposé en priorité aux avocats » (Membre) et « Soutien prioritaire » (Premium), sans aucun code. Livré : dans « Dossiers prêts à accepter » de l'espace avocat, les dossiers des personnes au forfait **payé** passent en tête (Premium, puis Membre, puis par date « prêt »), avec la mention « Prioritaire » (`billing.priorityRank`, `matching.readyCases`). L'essai Stripe avec carte compte comme payé; l'essai sans carte et Découverte ne comptent pas. « Mon forfait » le dit à la personne; Premium y voit sa ligne de soutien prioritaire (514 825-2825, dire « Premium »). **À l'équipe de répondre d'abord aux appels « Premium ».**
+
+Avis sur le téléphone et l'ordinateur, gratuits (`lib/web-push.mjs`, RFC 8291 et 8292, sans dépendance ni fournisseur payant) : la personne active les avis dans Réglages, « Avis sur cet appareil » (jusqu'à 5 appareils). Envoyés : dossier accepté (à la personne), nouveau message (aux autres membres), pièce demandée, nouvelle date, pièce arrivée, document signé, et dossier prêt (aux avocats actifs du domaine, ou sans domaine déclaré). Le message ne contient qu'un titre, une phrase et un lien : jamais un nom, un titre de dossier ni un contenu. La paire de clés VAPID est créée par le serveur au premier usage et gardée dans sa base (tables `push_keys`, `push_subscriptions`, `push_log`, ajoutées à la sauvegarde); `BESOINAVOCAT_VAPID_PRIVATE_JWK` peut l'imposer. Seules les adresses des services de push connus (Google, Mozilla, Microsoft, Apple) sont acceptées. Il faut seulement `APP_ORIGIN`, déjà en place. Les courriels d'avis gagnent aussi « dossier accepté » et « nouveau message » quand ils sont activés. Sur iPhone, les avis demandent l'app ajoutée à l'écran d'accueil (règle d'Apple).
+
+## D-046 — Carte à l'inscription, 14 jours gratuits, puis l'année facturée; le mois coûte 50 % de plus (27 novembre 2026)
+
+Le propriétaire (27 novembre 2026, 02:05 et 02:06 UTC) : la même règle pour tout le monde, membres et avocats. La personne s'inscrit, donne sa carte, a **14 jours gratuits** pour travailler dans le portail, puis la carte est **débitée pour une année complète**. Les forfaits au mois restent offerts, mais **50 % plus cher** que l'année ramenée au mois. Il a choisi la **grille A** (on garde les prix annuels) sur la carte de décision :
+
+| Forfait | Année | Mois |
+|---|---|---|
+| Membre | 150 $ | 19 $ |
+| Premium | 390 $ | 49 $ |
+| Avocat | 3 600 $ | 450 $ |
+| Abonnement Intégrations | 190 $ | 24 $ |
+
+Le forfait avocat à la semaine est retiré. Espace 50 Go (5 $/mois) et module (30 $ une fois) ne changent pas. Taxes en sus.
+
+Appliqué dans le code : l'essai de 14 jours est un essai **Stripe** (`subscription_data[trial_period_days]=14`, `payment_method_collection=always`), plus un essai local sans carte. Tant qu'aucune carte n'est enregistrée, une personne cliente peut consulter ses dossiers, mais pas en créer ni déposer de pièces (402 `CARD_REQUIRED`); l'avocat voit « Activez vos 14 jours gratuits ». L'année est le choix par défaut partout. Les comptes déjà en essai local le gardent jusqu'à la fin. `BESOINAVOCAT_CARD_TRIAL=false` remet l'ancien essai sans carte. Le formulaire public `/demande` affiche les nouveaux prix avocat (catalogue `2026-11-27.1`).
+
 ## D-045 — Deuxième vérification de bout en bout : le guide ne s'ouvre plus tout seul, Réglages de l'aperçu condensés (26 novembre 2026)
 
 Le propriétaire a demandé (26 novembre, 04:48) de continuer jusqu'à « 100 % complet », tout fonctionnel, testé et vérifié. Nouveau relevé de 27 écrans (ordinateur et téléphone) après les 45 commits fusionnés depuis D-042 : aucune erreur de script, aucune ressource manquante, 430 tests verts. Deux simplifications, sans changer le design : sur téléphone, le guide BesoinAvocat ne s'ouvre plus de lui-même à l'arrivée (il couvrait 60 % de l'écran par-dessus la première étape); le bouton robot et « Besoin d'aide ? » restent visibles et l'ouvrent à la demande; en mode aperçu, la page Réglages montre une seule carte « Réglages du compte » au lieu de cinq cadres vides « L'aperçu n'appelle aucun service » (connecté, les cinq sections réelles restent). Le texte tarifaire avocat de `demande.html` est déjà conforme à D-044 (corrigé par un autre fil). Constat : `/avocats` affiche « Le répertoire est temporairement indisponible » quand `/api/firms` ne répond pas; comportement attendu hors ligne, à surveiller en ligne.

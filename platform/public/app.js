@@ -249,9 +249,9 @@
   }
   function signedOut() {
     const login = state.health?.loginConfigured === true;
-    // Lawyer sign-up (14-day trial, no card) is a separate space; the link appears only once the server announces it.
+    // Lawyer sign-up (14-day trial; card asked at signup since D-046) is a separate space; the link appears only once the server announces it.
     const space = state.health?.lawyerSpace, trialDays = Number(space?.trialDays) || 0;
-    const lawyer = space?.url && /^(\.\/|\/)[A-Za-z0-9/_-]*$/u.test(space.url) ? `<p class="login-lawyer">Vous êtes avocat ? <a href="${esc(space.url)}">Créer mon compte${trialDays ? ` (${trialDays} jours gratuits, sans carte)` : ''}</a></p>` : '';
+    const lawyer = space?.url && /^(\.\/|\/)[A-Za-z0-9/_-]*$/u.test(space.url) ? `<p class="login-lawyer">Vous êtes avocat ? <a href="${esc(space.url)}">Créer mon compte${trialDays ? ` (${trialDays} jours gratuits)` : ''}</a></p>` : '';
     const emailCode = login && state.health?.emailCodeConfigured === true;
     // Création du tableau de bord d'une personne (D-036) : annoncée par le serveur seulement quand le code courriel marche.
     // « Continuer avec Google » : annoncé par le serveur (googleSignIn); même consentement que l'inscription par code.
@@ -858,7 +858,7 @@
   }
   function settingsView() {
     const tour = { unseen: 'pas encore vue', skipped: 'passée', done: 'terminée' }[tutorialMemory.status];
-    return `${intro('VOTRE ESPACE', 'Réglages', 'Ce qui est réglable aujourd’hui, et ce qui ne l’est pas encore.')}<div class="settings-grid"><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Session</h2><p>${esc(state.demo ? 'Aperçu sans session.' : state.mode === 'authenticated' ? 'Session vérifiée par le serveur.' : 'Non connecté.')}</p></div></div><div class="panel-body"><p class="table-subtext">Les droits sont accordés dossier par dossier. Fermez la session avec le bouton de déconnexion du menu.</p></div></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Visite guidée</h2><p>État : ${esc(tour)}.</p></div><button type="button" class="button small" data-action="tutorial-start">Relancer</button></div><div class="panel-body"><p class="table-subtext">Seule la progression de la visite est mémorisée, et seulement tant que la page reste ouverte. Aucune donnée de client ou de dossier n’y est liée.</p></div></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Langue et thème</h2><p><span class="badge neutral">bientôt</span></p></div></div><div class="panel-body"><p class="table-subtext">Français, thème clair. Les animations sont réduites si votre appareil le demande.</p></div></section>${state.demo ? '<section class="panel cockpit-panel span-all" aria-label="Réglages du compte"><div class="panel-heading"><div><h2>Réglages du compte</h2><p>Courriels d’avis, téléphone et MIMT, abonnement agenda, mon forfait, abonnement à la plateforme.</p></div></div><div class="panel-body"><p class="table-subtext">Ces réglages s’affichent une fois connecté : l’aperçu n’appelle aucun service.</p></div></section>' : '<section class="panel cockpit-panel live-panel span-all" data-live="notices" aria-label="Courriels d’avis"></section><section class="panel cockpit-panel live-panel span-all" data-live="phone" aria-label="Téléphone et MIMT"></section><section class="panel cockpit-panel live-panel span-all" data-live="calendar-feed" aria-label="Abonnement agenda"></section><section class="panel cockpit-panel live-panel span-all" data-live="billing" aria-label="Mon forfait"></section><section class="panel cockpit-panel live-panel span-all" data-live="membership" aria-label="Abonnement à la plateforme"></section>'}</div>`;
+    return `${intro('VOTRE ESPACE', 'Réglages', 'Ce qui est réglable aujourd’hui, et ce qui ne l’est pas encore.')}<div class="settings-grid"><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Session</h2><p>${esc(state.demo ? 'Aperçu sans session.' : state.mode === 'authenticated' ? 'Session vérifiée par le serveur.' : 'Non connecté.')}</p></div></div><div class="panel-body"><p class="table-subtext">Les droits sont accordés dossier par dossier. Fermez la session avec le bouton de déconnexion du menu.</p></div></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Visite guidée</h2><p>État : ${esc(tour)}.</p></div><button type="button" class="button small" data-action="tutorial-start">Relancer</button></div><div class="panel-body"><p class="table-subtext">Seule la progression de la visite est mémorisée, et seulement tant que la page reste ouverte. Aucune donnée de client ou de dossier n’y est liée.</p></div></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Langue et thème</h2><p><span class="badge neutral">bientôt</span></p></div></div><div class="panel-body"><p class="table-subtext">Français, thème clair. Les animations sont réduites si votre appareil le demande.</p></div></section>${state.demo ? '<section class="panel cockpit-panel span-all" aria-label="Réglages du compte"><div class="panel-heading"><div><h2>Réglages du compte</h2><p>Avis sur l’appareil, courriels d’avis, téléphone et MIMT, abonnement agenda, mon forfait, abonnement à la plateforme.</p></div></div><div class="panel-body"><p class="table-subtext">Ces réglages s’affichent une fois connecté : l’aperçu n’appelle aucun service.</p></div></section>' : '<section class="panel cockpit-panel live-panel span-all" data-live="push" aria-label="Avis sur cet appareil"></section><section class="panel cockpit-panel live-panel span-all" data-live="notices" aria-label="Courriels d’avis"></section><section class="panel cockpit-panel live-panel span-all" data-live="phone" aria-label="Téléphone et MIMT"></section><section class="panel cockpit-panel live-panel span-all" data-live="calendar-feed" aria-label="Abonnement agenda"></section><section class="panel cockpit-panel live-panel span-all" data-live="billing" aria-label="Mon forfait"></section><section class="panel cockpit-panel live-panel span-all" data-live="membership" aria-label="Abonnement à la plateforme"></section>'}</div>`;
   }
   // Calls, video, sealed journal and generated documents: placeholders filled by public/live.js (window.BALive).
   function liveView() {
@@ -943,6 +943,35 @@
     (document.getElementById('cockpit-consent') || cockpitModal.querySelector('[data-action="cockpit-modal-close"]'))?.focus();
   }
   function closeCockpitModal() { if (cockpitModal?.open) cockpitModal.close(); }
+  // Carte à l'inscription (D-046, 27 novembre 2026) : un compte client sans forfait ni essai en cours choisit son forfait
+  // et donne sa carte chez Stripe, qui offre les 14 jours puis facture l'année (ou le mois, 50 % plus cher). Le serveur
+  // bloque aussi l'ouverture de dossiers et le dépôt de pièces (CARD_REQUIRED); les dossiers existants restent lisibles.
+  async function maybeCardGate() {
+    if (state.demo || !state.capabilities?.clientAccount || !state.capabilities?.billing?.enforced) return false;
+    const o = await api('/api/billing').catch(() => null);
+    if (!o?.cardRequired || !cockpitModal) return false;
+    const plans = o.pricing?.client?.plans || [], days = o.trialDays || 14;
+    const card = (id, interval) => {
+      const plan = plans.find(p => p.id === id); if (!plan) return '';
+      const ok = o.available?.[interval === 'year' ? `${id}Year` : id];
+      const main = interval === 'year';
+      return `<button type="button" class="button${main ? '' : ' secondary'}" data-action="card-gate-checkout" data-item="${id}" data-interval="${interval}"${ok ? '' : ' disabled'}>${esc(plan.label)} · ${esc(money(plan.prices[interval]))} ${main ? 'par année' : 'par mois'}</button>`;
+    };
+    document.getElementById('cockpit-modal-content').innerHTML = `<div class="dialog-header"><div class="modal-title"><span class="tile-icon">${icon('check')}</span><div><h2 id="cockpit-modal-title">Activez vos ${esc(String(days))} jours gratuits</h2></div></div></div><div class="dialog-body"><p id="cockpit-modal-desc">Choisissez votre forfait, puis entrez votre carte chez Stripe. Rien n’est facturé pendant ${esc(String(days))} jours; ensuite, le forfait choisi est facturé automatiquement, sauf si vous l’annulez avant. Au mois, le prix est 50 % plus élevé qu’à l’année. Taxes en sus. BesoinAvocat ne voit jamais votre carte.</p><div class="form-actions">${card('member', 'year')}${card('premium', 'year')}</div><div class="form-actions">${card('member', 'month')}${card('premium', 'month')}</div>${o.mode === 'test' ? '<p class="table-subtext">Mode test de Stripe : aucun vrai paiement.</p>' : ''}<div class="form-actions"><button type="button" class="button subtle" data-action="cockpit-modal-close">Plus tard : voir mes dossiers seulement</button></div></div>`;
+    if (!cockpitModal.open) cockpitModal.showModal();
+    cockpitModal.querySelector('[data-action="card-gate-checkout"]:not([disabled])')?.focus();
+    return true;
+  }
+  async function cardGateCheckout(button) {
+    if (state.busy) return;
+    state.busy = true; button.disabled = true;
+    try {
+      const { url } = await api('/api/billing/checkout', { method: 'POST', body: JSON.stringify({ item: button.dataset.item, interval: button.dataset.interval }) });
+      const target = new URL(url);
+      if (target.protocol !== 'https:' || target.hostname !== 'checkout.stripe.com') throw new Error('Adresse de paiement invalide.');
+      window.location.assign(target.href);
+    } catch (error) { notify(error.message, true); button.disabled = false; } finally { state.busy = false; }
+  }
   cockpitModal?.addEventListener('close', () => { const back = modalReturn; modalReturn = null; if (back?.isConnected) back.focus(); });
 
   // ---------- Téléphonie MIMT (direction du propriétaire, 30 octobre 2026) ----------
@@ -1234,7 +1263,7 @@
     if (!canMutate()) return;
     const handoff = readHandoff();
     const subtitle = handoff ? 'Le domaine et le résumé de votre demande sont repris : vérifiez-les, donnez un titre, et le dossier est créé.'
-      : welcome ? 'Gratuit pour commencer, 14 jours Premium offerts sans carte. Un titre, le domaine, vos premières pièces : votre dossier est prêt à être préparé.'
+      : welcome ? '14 jours gratuits pour commencer. Un titre, le domaine, vos premières pièces : votre dossier est prêt à être préparé.'
         : 'Un titre clair, le domaine et quelques phrases suffisent pour commencer.';
     showDialog(welcome ? 'Votre premier dossier' : 'Nouveau dossier', subtitle, `<form id="case-form"><div class="field"><label for="case-title">Titre du dossier</label><input id="case-title" name="title" required maxlength="200" autocomplete="off" placeholder="Nommer le dossier"></div>${domainField(handoff?.domain || null)}${summaryField(handoff?.summary || '')}${filesField()}<div class="field"><label for="case-reference">Référence <span class="table-subtext">facultatif</span></label><input id="case-reference" name="reference" maxlength="100" autocomplete="off" placeholder="Votre référence de classement"><small>Évitez les renseignements personnels inutiles dans le titre et la référence.</small></div>${formFooter(welcome ? 'Créer mon dossier' : 'Créer le dossier')}</form>`);
   }
@@ -1915,6 +1944,7 @@
     if (button.classList.contains('search-hit')) closeLocalSearch(true);
     if (action === 'cockpit-integration') openIntegrationModal(button.dataset.id, button);
     if (action === 'cockpit-modal-close') closeCockpitModal();
+    if (action === 'card-gate-checkout') void cardGateCheckout(button);
     if (action === 'cockpit-drawer') toggleDrawer(button.dataset.panel);
     if (action === 'cockpit-drawer-close') closeDrawer();
     if (action === 'cockpit-select-case' && state.cases.some(item => item.id === button.dataset.id)) { if (button.dataset.id !== state.selectedId) void loadCase(button.dataset.id, 'home'); else closeDrawer(false); }
@@ -2127,6 +2157,7 @@
       state.loginEmail = ''; state.loginNotice = ''; state.loginStep = 'email';
       // Une demande guidée laissée en attente (domaine, résumé) devient le premier dossier d'un compte encore vide.
       proposeFirstCase = !state.cases.length && Boolean(readHandoff());
+      void maybeCardGate();
       notify(proposeFirstCase ? 'Vous êtes connecté. Votre demande devient votre premier dossier.' : 'Vous êtes connecté à votre espace.');
     } catch (error) {
       if (generation === state.sessionVersion) { clearSession(); state.loginNotice = error.message; notify(error.message, true); render(); }
@@ -2175,8 +2206,9 @@
       await loadSession();
       if (generation !== state.sessionVersion) return;
       state.loginEmail = ''; state.signupName = ''; state.loginNotice = ''; state.loginStep = 'email';
-      notify(state.cases.length ? 'Vous êtes connecté à votre tableau de bord.' : 'Votre tableau de bord est créé, avec 14 jours Premium offerts. Ouvrez votre premier dossier et déposez vos pièces.');
+      notify(state.cases.length ? 'Vous êtes connecté à votre tableau de bord.' : 'Votre tableau de bord est créé. Activez vos 14 jours gratuits, puis ouvrez votre premier dossier.');
       state.busy = false; render(true);
+      if (await maybeCardGate()) return;
       if (!state.cases.length) openNewCase({ welcome: true });
       return;
     } catch (error) {
@@ -2267,8 +2299,10 @@
       await loadSession();
       if (state.googleReturn === 'connecte' && state.mode === 'authenticated') {
         state.googleReturn = '';
-        notify(state.cases.length ? 'Vous êtes connecté à votre tableau de bord.' : 'Votre tableau de bord est créé, avec 14 jours Premium offerts. Ouvrez votre premier dossier et déposez vos pièces.');
-        if (!state.cases.length) { render(); openNewCase(); return; }
+        notify(state.cases.length ? 'Vous êtes connecté à votre tableau de bord.' : 'Votre tableau de bord est créé. Activez vos 14 jours gratuits, puis ouvrez votre premier dossier.');
+        render();
+        if (await maybeCardGate()) return;
+        if (!state.cases.length) { openNewCase(); return; }
       }
       // Deep links: /#case/<id>[/<section>] opens one dossier directly (used by the lawyer space); /#integrations is the connector return page.
       const deep = /^#case\/([A-Za-z0-9_.:-]{1,80})(?:\/([a-z]+))?$/u.exec(window.location.hash || '');
@@ -2278,6 +2312,8 @@
         state.view = section;
       } else if (window.location.hash === '#integrations') state.view = 'integrations';
       render();
+      // Au retour de Stripe (#settings), la confirmation arrive par webhook : on n'affiche pas la fenêtre tout de suite.
+      if (window.location.hash !== '#settings') void maybeCardGate();
     }
     catch (error) {
       clearSession(); render();

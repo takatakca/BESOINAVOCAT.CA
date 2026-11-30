@@ -306,7 +306,7 @@ export function createApp({
   const calendarFeed = createCalendarFeed({ db: store.db, audit: store.audit, config: calendarFeedConfiguration(env), clock });
   const auditSeal = createAuditSeal({ db: store.db, access: store.access, audit: store.audit, clock });
   const timeline = createCaseTimeline({ store, deadlines, documentRequests, communications, telephony, video, signatures });
-  const generator = createDocumentGenerator({ db: store.db, access: store.access, store, communications, telephony, video, auditSeal, clock });
+  const generator = createDocumentGenerator({ db: store.db, access: store.access, store, communications, telephony, video, auditSeal, timeline, clock });
   const intake = createIntake({ config: intakeConfiguration(env), excludedDirs: [blobDir],
     excludedPaths: [dbPath, env.BESOINAVOCAT_SESSION_DB_PATH, env.BESOINAVOCAT_SESSION_KEY_FILE, env.BESOINAVOCAT_GRANTS_FILE] });
   // Platform API keys for the owner's own systems (site, WordPress, TAKATAK tools): /api/v1, never a case.

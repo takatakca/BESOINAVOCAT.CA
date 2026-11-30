@@ -991,6 +991,7 @@ test('lot 19: the dossier has a Chronologie tab; the view reads /api/cases/{id}/
   assert.match(html, /data-action="timeline-filter" data-type="echeance" aria-pressed="false">Échéances<span class="mono">1<\/span>/u);
   assert.match(html, /data-action="timeline-open" data-view="documents">Ouvrir Pièces et sources</u);
   assert.doesNotMatch(html, /data-action="timeline-open" data-view="home"/u, 'the dossier line has no link to itself');
+  assert.match(html, /data-live-action="generate" data-kind="timeline"/u, 'lot 20: a lawyer can file the chronology as a PDF');
   assert.doesNotMatch(html, /style="/u);
   h.click({ action: 'timeline-filter', type: 'piece' });
   const filtered = h.main();
@@ -1006,4 +1007,5 @@ test('lot 19: the dossier has a Chronologie tab; the view reads /api/cases/{id}/
   demo.ui.navigate('timeline');
   const preview = demo.main();
   assert.match(preview, /Dossier ouvert/u); assert.match(preview, /Pièce versée/u); assert.match(preview, /data-type="message"/u);
+  assert.doesNotMatch(preview, /data-live-action="generate"/u, 'the preview files nothing');
 });

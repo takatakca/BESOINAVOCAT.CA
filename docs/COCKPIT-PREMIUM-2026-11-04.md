@@ -162,6 +162,11 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 29 — l'accueil du client nomme son avocat (30 novembre 2026)
+
+`live.js` : `lawyerName()` lit `bridge.people()` (nouvel accès du pont, `state.detail.people`, lot 25) et prend le nom du premier avocat (sinon du responsable) du dossier. Sur l'accueil du client : « Me X attend une pièce », « Écrire à Me X », « Date communiquée par Me X est passée », « Dates communiquées par Me X », « Me X vous écrira ici ». Sans compte nommé : « Votre avocat » comme avant.
+- Tests : live « lot 29 » (+ lot 24 ajusté). 472/472. Capture (session réelle) : `/mnt/project-files/dashboard/lot29/client-accueil-zoom.png`.
+
 ## Lot 28 — fichiers de l'application toujours à jour après un déploiement (30 novembre 2026)
 
 Signalé par le fil « Terminer ce qui reste » : après un redéploiement, un visiteur qui revenait pouvait recevoir un moment le nouveau `app.js` avec l'ancien `styles.css`.

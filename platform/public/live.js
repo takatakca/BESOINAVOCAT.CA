@@ -418,7 +418,15 @@
     const items = list.requests.filter(r => r.status !== 'cancelled' || list.canRequest);
     node.innerHTML = `${head}<div class="panel-body">${form}${items.length ? `<div class="live-stack">${items.map(r => requestCard(r, list)).join('')}</div>` : empty(list.demo ? 'Aperçu : les pièces demandées par l’avocat apparaîtront ici une fois connecté.' : 'Aucune pièce demandée dans ce dossier.')}</div>`;
   }
+  // Lot 29 : le nom de l'avocat du dossier (compte, lot 25) à la place de « votre avocat » quand il est connu.
+  function lawyerName() {
+    const people = bridge.people?.() || {};
+    const found = Object.values(people).find(p => p.role === 'lawyer' && p.name) || Object.values(people).find(p => p.role === 'owner' && p.name);
+    return found ? found.name : null;
+  }
   async function paintClientHome(node) {
+    const lawyer = lawyerName();
+    const who = lawyer || 'Votre avocat';
     const list = await loadRequests().catch(() => ({ requests: [], open: 0 }));
     const open = list.requests.filter(r => r.status === 'requested');
     const next = bridge.nextMeeting();
@@ -430,15 +438,15 @@
     const soon = dates[0];
     const dateText = d => `${d.title} · ${d.dueDate}${d.dueTime ? ` à ${d.dueTime}` : ''}${d.kindLabel ? ` (${d.kindLabel.toLowerCase()})` : ''}`;
     const step = open.length
-      ? { tone: 'wait', title: `Votre avocat attend ${open.length === 1 ? 'une pièce' : `${open.length} pièces`}`, text: open[0].title + (open[0].dueDate ? `, d’ici le ${open[0].dueDate}` : ''), action: `<button type="button" class="button small" data-live-action="request-focus" data-id="${esc(open[0].id)}">${icon('upload')}Envoyer cette pièce</button>` }
-      : soon ? { tone: soon.overdue ? 'late' : 'wait', title: soon.overdue ? 'Une date communiquée par votre avocat est passée' : `Date à retenir : ${daysText(soon)}`, text: dateText(soon), action: '<button type="button" class="button small" data-view="communications">Voir les échéances</button>' }
+      ? { tone: 'wait', title: `${who} attend ${open.length === 1 ? 'une pièce' : `${open.length} pièces`}`, text: open[0].title + (open[0].dueDate ? `, d’ici le ${open[0].dueDate}` : ''), action: `<button type="button" class="button small" data-live-action="request-focus" data-id="${esc(open[0].id)}">${icon('upload')}Envoyer cette pièce</button>` }
+      : soon ? { tone: soon.overdue ? 'late' : 'wait', title: soon.overdue ? `Une date communiquée par ${lawyer || 'votre avocat'} est passée` : `Date à retenir : ${daysText(soon)}`, text: dateText(soon), action: '<button type="button" class="button small" data-view="communications">Voir les échéances</button>' }
       : next ? { tone: 'ok', title: 'Prochain rendez-vous', text: when(next.scheduledAt) + (next.title ? ` · ${next.title}` : ''), action: '<button type="button" class="button small" data-view="communications">Voir le rendez-vous</button>' }
-      : { tone: 'ok', title: 'Rien à faire pour l’instant', text: 'Votre avocat vous écrira ici. Vous pouvez ajouter une pièce ou lui écrire en tout temps.', action: '' };
+      : { tone: 'ok', title: 'Rien à faire pour l’instant', text: `${who} vous écrira ici. Vous pouvez ajouter une pièce ou lui écrire en tout temps.`, action: '' };
     const tile = (attrs, glyph, title, sub) => `<button type="button" class="client-action" ${attrs}><span class="client-action-icon">${icon(glyph)}</span><strong>${esc(title)}</strong><small>${esc(sub)}</small></button>`;
     const mutate = bridge.canMutate() ? '' : ' disabled';
     node.innerHTML = `<div class="client-next" data-tone="${step.tone}"><span class="eyebrow">VOTRE PROCHAINE ÉTAPE</span><h2>${esc(step.title)}</h2><p>${esc(step.text)}</p>${step.action}</div>
-      <div class="client-actions" role="group" aria-label="Actions principales">${tile(`data-action="upload"${mutate}`, 'upload', 'Envoyer une pièce', 'Photo, PDF ou document')}${tile('data-view="messages"', 'message', 'Écrire à mon avocat', 'Réponse dans le dossier')}${tile('data-view="live"', 'phone', 'Appel ou vidéo', 'Par MIMT ou dans le portail')}${tile('data-view="communications"', 'calendar', 'Mes rendez-vous', next ? when(next.scheduledAt) : 'Aucun planifié')}</div>
-      ${dates.length ? `<div class="client-dates"><h3>Dates communiquées par votre avocat · 7 prochains jours</h3><ul>${dates.map(d => `<li${d.overdue ? ' class="live-late"' : ''}>${esc(dateText(d))} · ${esc(daysText(d))}</li>`).join('')}</ul></div>` : ''}
+      <div class="client-actions" role="group" aria-label="Actions principales">${tile(`data-action="upload"${mutate}`, 'upload', 'Envoyer une pièce', 'Photo, PDF ou document')}${tile('data-view="messages"', 'message', lawyer ? `Écrire à ${lawyer}` : 'Écrire à mon avocat', 'Réponse dans le dossier')}${tile('data-view="live"', 'phone', 'Appel ou vidéo', 'Par MIMT ou dans le portail')}${tile('data-view="communications"', 'calendar', 'Mes rendez-vous', next ? when(next.scheduledAt) : 'Aucun planifié')}</div>
+      ${dates.length ? `<div class="client-dates"><h3>Dates communiquées par ${esc(lawyer || 'votre avocat')} · 7 prochains jours</h3><ul>${dates.map(d => `<li${d.overdue ? ' class="live-late"' : ''}>${esc(dateText(d))} · ${esc(daysText(d))}</li>`).join('')}</ul></div>` : ''}
       <p class="client-foot">${docs.length} pièce${docs.length > 1 ? 's' : ''} au dossier. BesoinAvocat n’est pas un cabinet d’avocats et ne donne aucun conseil juridique.</p>`;
   }
 

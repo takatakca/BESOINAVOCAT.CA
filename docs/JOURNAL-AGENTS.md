@@ -475,3 +475,7 @@ Fichier ajouté : `docs/INDEX-CLASSEMENT-PC-2026-11-26.md` (structure et totaux 
 
 ### 2026-11-30 13:53 UTC — Dashboard — FUSION lot 35
 - PR 158 fusionnée (squash) dans main : e370036. Lot 35 : console Équipe sans 404 pour les non-membres; HEALTHCHECK Docker toutes les 10 s. Mise en ligne par le fil « Terminer ce qui reste ».
+
+### 2026-11-30 14:05 UTC — Dashboard — DÉBUT + FIN ET PR lot 36
+- Fichiers : platform/public/styles.css (bloc Lot 36), test/cockpit.test.mjs, docs/COCKPIT-PREMIUM-2026-11-04.md.
+- Lot 36 : balayage des 15 écrans au format téléphone; deux débordements corrigés (fiche contact du client élargissait la page de 21 px; encadrés des réglages dépassaient leur panneau). 478/478 tests. Capture lot36/client-contact-phone.png.

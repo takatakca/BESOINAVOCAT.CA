@@ -1131,3 +1131,10 @@ test('lot 32: the work queue names who submitted the time or usage to validate; 
   assert.ok(chips, 'the preview shows the people chips too');
   assert.ok(chips.includes('Personne cliente — fictive') && chips.includes('Professionnel — fictif'), 'with fictive labels only');
 });
+
+test('lot 36: at phone width the contact card rows wrap and callouts never exceed their panel', () => {
+  assert.match(styles, /\.contact-row \{ flex-wrap: wrap; \}/u);
+  assert.match(styles, /\.contact-row > span\.tile-actions \{ display: flex; \}/u);
+  assert.match(styles, /\.callout \{ min-width: 0; max-width: 100%; \}/u);
+  assert.match(styles, /\.callout p, \.callout strong \{ min-width: 0; overflow-wrap: anywhere; \}/u);
+});

@@ -162,6 +162,12 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 36 — balayage téléphone (390 px) : deux débordements corrigés (30 novembre 2026)
+
+- Balayage des 15 écrans en session réelle au format téléphone (390 × 844, `real36.mjs`, mesure du défilement horizontal et des éléments plus larges que l'écran). Deux débordements réels : la page du dossier côté client s'élargissait de 21 px (les deux boutons « Par chat / Par courriel » de la fiche contact ne pouvaient pas rétrécir dans leur rangée), et les encadrés « à activer » des réglages dépassaient leur panneau de 14 à 44 px (noms de variables insécables). Les puces de la page d'accueil et le tableau du journal dépassent dans un conteneur qui défile : voulu.
+- `styles.css` (bloc « Lot 36 ») : `.contact-row` passe à la ligne, ses boutons restent côte à côte; `.callout` et son texte peuvent couper les mots longs.
+- Test : `cockpit.test.mjs` lot 36 (règles présentes). Capture : `/mnt/project-files/dashboard/lot36/client-contact-phone.png`.
+
 ## Lot 35 — balayage en session réelle : plus de 404 sur la console Équipe; santé Docker plus réactive (30 novembre 2026)
 
 - Balayage des 15 écrans (avocat et client, `real31.mjs`) après les lots 25-34 : aucun identifiant brut restant (le seul « alice » vu était le courriel alice@exemple.test de l'annuaire), aucune erreur de console sauf un 404 sur `/api/telephony/team` à l'ouverture d'Équipe par une personne hors du groupe.

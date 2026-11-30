@@ -157,6 +157,28 @@ export function createStore({ dbPath, blobDir, blobKey = null }) {
       return sql(`SELECT c.*,m.role FROM cases c JOIN members m ON c.tenantId=m.tenantId AND c.id=m.caseId
         WHERE c.tenantId=? AND m.subject=? ORDER BY c.createdAt,c.id`).all(user.tenantId, user.subject).map(publicCase);
     },
+    // Annuaire des clients (lot 17b) : les personnes « client » des dossiers où l'on est avocat ou responsable, regroupées
+    // par compte, avec leurs dossiers et la dernière activité (pièce ou message). Les comptes et profils viennent des
+    // tables des autres modules (client_accounts, case_profiles), créées au démarrage par createApp.
+    listClients(user) {
+      const rows = sql(`SELECT m.subject, c.id AS caseId, c.title, c.reference, c.createdAt, a.name, a.email, p.domain, p.status,
+          (SELECT MAX(x.createdAt) FROM (SELECT createdAt FROM documents d WHERE d.tenantId=c.tenantId AND d.caseId=c.id
+            UNION ALL SELECT createdAt FROM messages g WHERE g.tenantId=c.tenantId AND g.caseId=c.id) x) AS lastActivity
+        FROM members me JOIN cases c ON c.tenantId=me.tenantId AND c.id=me.caseId
+        JOIN members m ON m.tenantId=c.tenantId AND m.caseId=c.id AND m.role='client'
+        LEFT JOIN client_accounts a ON a.subject=m.subject AND a.tenantId=c.tenantId
+        LEFT JOIN case_profiles p ON p.tenantId=c.tenantId AND p.caseId=c.id
+        WHERE me.tenantId=? AND me.subject=? AND me.role IN ('owner','lawyer') ORDER BY c.createdAt,c.id`).all(user.tenantId, user.subject);
+      const people = new Map();
+      for (const row of rows) {
+        const entry = people.get(row.subject) ?? { subject: row.subject, name: row.name || null, email: row.email || null, since: row.createdAt, lastActivity: null, cases: [] };
+        entry.cases.push({ id: row.caseId, title: row.title, reference: row.reference, createdAt: row.createdAt, domain: row.domain || null, status: row.status || 'preparation', lastActivity: row.lastActivity || null });
+        if (row.createdAt < entry.since) entry.since = row.createdAt;
+        if (row.lastActivity && (!entry.lastActivity || row.lastActivity > entry.lastActivity)) entry.lastActivity = row.lastActivity;
+        people.set(row.subject, entry);
+      }
+      return [...people.values()].sort((a, b) => (b.lastActivity || b.since).localeCompare(a.lastActivity || a.since));
+    },
     createCase(user, value) {
       return transaction(() => {
         const id = randomUUID(), createdAt = now();

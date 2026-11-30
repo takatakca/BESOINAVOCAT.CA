@@ -306,7 +306,7 @@ test('local search looks only at loaded names, sends nothing, and labels clients
   const box = h.node('cockpit-search-results');
   assert.equal(box.hidden, false);
   assert.match(box.innerHTML, /data-action="preview" data-id="doc-1"/u);
-  assert.match(box.innerHTML, /Annuaire des clients : bientôt/u);
+  assert.match(box.innerHTML, /Annuaire des clients : ouvrez la page Clients\./u);
   assert.match(box.innerHTML, /Recherche locale dans les données déjà chargées\. Aucune IA n’est utilisée/u);
   assert.equal(h.requests.length, 0);
 });
@@ -714,7 +714,9 @@ test('the first dossier is prefilled with the domain (?domaine=) and summary (#r
   await h.ui.start();
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(h.replaced, ['/?signup=1&domaine=civil'], 'the summary never stays in the address bar');
-  assert.deepEqual(JSON.parse(JSON.stringify(h.ui.state.handoff)), { domain: 'civil', summary: 'Résumé fictif laissé par la demande guidée.' });
+  const kept = JSON.parse(JSON.stringify(h.ui.state.handoff));
+  assert.deepEqual({ domain: kept.domain, summary: kept.summary }, { domain: 'civil', summary: 'Résumé fictif laissé par la demande guidée.' });
+  assert.deepEqual(kept.fiche, { domain: 'civil', summary: 'Résumé fictif laissé par la demande guidée.' }, 'the old link still becomes a request to keep');
   // Once signed in with an empty account, « Nouveau dossier » comes prefilled.
   signedIn(h, { role: 'client' });
   Object.assign(h.ui.state, { cases: [], detail: null, selectedId: null, capabilities: { caseMatching: { domains: [{ id: 'civil', label: 'Civil et contrats' }, { id: 'family', label: 'Famille et jeunesse' }] } } });
@@ -732,6 +734,33 @@ test('the first dossier is prefilled with the domain (?domaine=) and summary (#r
   const plain = harness(false, { search: '?signup=1' });
   plain.handler = h.handler; await plain.ui.start(); await new Promise(resolve => setImmediate(resolve));
   assert.equal(plain.ui.state.handoff, null); assert.deepEqual(plain.replaced, []);
+});
+
+// Fiche de demande (30 novembre 2026) : toutes les réponses arrivent par #demande=, le nom et le courriel préremplissent
+// l'inscription, et rien ne reste dans l'adresse.
+test('the full guided request (#demande=) prefills the signup with the name and email, keeps every answer and is wiped from the address', async () => {
+  const demande = { domain: 'family', summary: 'Résumé fictif de la demande guidée complète.', name: 'Camille Fictive', email: 'camille@example.test', phone: '514 555-0100', answers: { topic: 'support' }, urgency: 'week', deadline: '2027-01-15', availability: { asap: true } };
+  const h = harness(false, { search: '?signup=1&domaine=family', hash: `#demande=${encodeURIComponent(JSON.stringify(demande))}` });
+  h.handler = async path => {
+    if (path === '/api/health') return response({ status: 'ok', loginConfigured: true, emailCodeConfigured: true, clientSignup: true, lawyerSpace: { url: './avocat', trialDays: 14 } });
+    if (path === '/api/me') return { status: 401, ok: false, json: async () => ({ code: 'UNAUTHENTICATED', message: 'Session requise.' }) };
+    throw new Error(`unexpected ${path}`);
+  };
+  await h.ui.start();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(h.replaced, ['/?signup=1&domaine=family'], 'nothing personal stays in the address bar');
+  const kept = JSON.parse(JSON.stringify(h.ui.state.handoff));
+  assert.equal(kept.name, 'Camille Fictive');
+  assert.equal(kept.fiche.urgency, 'week');
+  assert.equal(kept.fiche.answers.topic, 'support');
+  assert.equal('email' in kept.fiche || 'name' in kept.fiche, false, 'name and email serve the signup, not the case fiche');
+  assert.match(h.main(), /value="Camille Fictive"/u, 'the signup form is prefilled with the name');
+  assert.match(h.main(), /value="camille@example\.test"/u, 'and with the email');
+  // A broken fragment is ignored without breaking the page.
+  const broken = harness(false, { search: '?signup=1', hash: '#demande=%E0%A4%A' });
+  broken.handler = h.handler; await broken.ui.start(); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(broken.ui.state.handoff, null);
+  assert.deepEqual(broken.replaced, ['/?signup=1']);
 });
 
 // « Continuer avec Google » (18 nov 2026) : bouton annoncé par le serveur, consentement exigé avant de partir,
@@ -795,11 +824,11 @@ test('lot 10: a client-only account does not see Clients, Usages and Suivi du te
   assert.deepEqual(signedOut.lists['[data-view]'].filter(b => b.hidden), [], 'nothing hidden before sign-in');
 });
 
-test('lot 11: the preview Réglages shows one account-settings card instead of five empty service panels', () => {
+test('lot 18 (replaces lot 11): the preview Réglages shows the account-settings service panels, filled by the live module with fictional previews', () => {
   const demo = harness(true); Object.assign(demo.ui.state, { mode: 'demo', demo: true, view: 'settings' }); demo.ui.render();
   const html = demo.main();
-  assert.doesNotMatch(html, /data-live="(notices|phone|calendar-feed|billing|membership)"/u);
-  assert.match(html, /Réglages du compte/u);
+  for (const live of ['push', 'notices', 'phone', 'calendar-feed', 'billing', 'membership']) assert.match(html, new RegExp(`data-live="${live}"`, 'u'));
+  assert.doesNotMatch(html, /Réglages du compte/u);
   const h = harness(); signedIn(h); h.ui.state.view = 'settings'; h.ui.render();
   for (const live of ['notices', 'phone', 'calendar-feed', 'billing', 'membership']) assert.match(h.main(), new RegExp(`data-live="${live}"`, 'u'));
 });
@@ -837,8 +866,9 @@ test('lot 13: the signed-out front page shows the logo, the promise, the sign-in
   assert.match(html, /<strong>Groupe Équipe et appels<\/strong><span class="front-state key">En activation<\/span>/u, 'telephony is shown as activating, not live');
   assert.match(html, /<section class="front-integrations" id="integrations-accueil"/u);
   // 30 novembre : Google Agenda, Zoom, Outlook et Clio ont leur accès développeur sur le serveur; chaque avocat connecte son compte.
-  for (const name of ['Outlook · Microsoft 365', 'Clio Manage', 'QuickBooks Online']) assert.match(html, new RegExp(`<strong>${name}</strong><span class="front-state live">En ligne</span>`, 'u'), `${name} is live`);
-  for (const name of ['Google Agenda', 'Zoom']) assert.match(html, new RegExp(`<strong>${name}</strong><span class="front-state key">En activation</span>`, 'u'), `${name} is not public yet`);
+  // Zoom : connexion réelle vérifiée en production le 30 nov.; Google Agenda attend la vérification Google (écran « app non vérifiée »).
+  for (const name of ['Outlook · Microsoft 365', 'Clio Manage', 'QuickBooks Online', 'Zoom']) assert.match(html, new RegExp(`<strong>${name}</strong><span class="front-state live">En ligne</span>`, 'u'), `${name} is live`);
+  for (const name of ['Google Agenda']) assert.match(html, new RegExp(`<strong>${name}</strong><span class="front-state key">En activation</span>`, 'u'), `${name} is not public yet`);
   for (const name of ['Stripe', 'Google Agenda', 'Zoom', 'Outlook · Microsoft 365', 'Clio Manage', 'DocuSign', 'QuickBooks Online', 'CanLII', 'Téléphonie MIMT', 'Lexius', 'Notarius']) assert.match(html, new RegExp(`<strong>${name}</strong>`, 'u'), name);
   assert.match(html, /<strong>Stripe<\/strong><span class="front-state live">En ligne<\/span>/u);
   assert.match(html, /<strong>Notarius<\/strong><span class="front-state soon">À venir<\/span>/u);

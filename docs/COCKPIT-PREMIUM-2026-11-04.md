@@ -162,6 +162,21 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 18 — aperçu enrichi des sections connectées (30 novembre 2026)
+
+- **Avant** : en mode aperçu (`?demo=1`), les 13 sections qui dépendent d'un service (Appels du dossier, Salle vidéo, Journal horodaté, Actes et documents, Échéances, Console Équipe, Téléphone et MIMT, Courriels d'avis, Avis sur cet appareil, Abonnement agenda, Mon forfait, Abonnement à la plateforme, Pièces demandées) n'affichaient qu'une ligne « L'aperçu n'appelle aucun service ». La page Réglages de l'aperçu cachait même ces sections derrière une seule carte (lot 11).
+- **Après** : chaque section explique en quelques lignes ce qu'elle fait une fois connecté, avec « Comment ça marche » en trois étapes et, quand c'est utile, un **exemple clairement marqué « Exemple fictif »** (tableau d'appels, lignes de journal chaînées, salle ouverte, signature envoyée, échéance). Le bandeau « Aperçu en lecture seule — aucun service n'est appelé » reste sur chaque section. Aucun prix, aucun nom d'avocat, aucun texte juridique (D-013) : les forfaits renvoient à la page Forfaits.
+- **Code** : `platform/public/live.js` (`PREVIEWS` + `demo(section)`; les exemples sont des fonctions, car `esc`/`icon` ne sont disponibles qu'après `init`), `platform/public/app.js` (la page Réglages de l'aperçu rend de nouveau les six sections `data-live`), `platform/public/styles.css` (bloc « Lot 18 »). Tests : `platform/test/live.test.mjs` (lot 18), `platform/test/cockpit.test.mjs` (le test du lot 11 est remplacé).
+- **Pourquoi** : l'aperçu sert de vitrine aux avocats et aux personnes qui hésitent à s'inscrire; des panneaux vides ne vendaient rien.
+
+## Lot 17 — repasse complète du tableau de bord connecté (30 novembre 2026)
+
+Consigne du propriétaire (07:45) : tout vérifier, finaliser, puis aller plus loin. Les 14 écrans de l'aperçu ont été capturés sur ordinateur et téléphone (`/mnt/project-files/dashboard/lot17/`).
+
+- **17a — finitions.** Le robot du guide et le bouton « Besoin d'aide ? » étaient empilés et se touchaient : le dock d'aide est une ligne (robot 46 px à gauche du bouton, panneau et menu au-dessus). Sur téléphone, le pied de page passait d'un bloc à l'autre sans espace (« besoinavocat.caUn outil… ») : il est en colonne. L'en-tête d'un rendez-vous replie l'étiquette d'état (« Votre chronomètre est arrêté ») sous la date au lieu d'écraser le titre.
+- **17b — annuaire des clients (D-052).** La page Clients disait « bientôt ». Elle liste maintenant les personnes clientes des dossiers où l'on est avocat ou responsable : nom et courriel du compte (rien d'inventé : « Nom non renseigné » sinon), nombre de dossiers, dernière activité (pièce ou message), et pour chaque dossier la référence, le domaine, l'état (en préparation, prêt à accepter, accepté) et un bouton Ouvrir. Trois chiffres en tête (personnes, dossiers suivis, prêts à accepter), un filtre local, et la recherche locale (Ctrl K) propose aussi les clients. Route `GET /api/clients` (session, sans paramètre) : seuls les dossiers suivis comme avocat ou responsable; une personne cliente obtient une liste vide. Aperçu : une personne fictive.
+- Fichiers : `platform/lib/store.mjs` (`listClients`), `platform/lib/case-matching.mjs` (`domainLabel`), `platform/server.mjs`, `platform/public/app.js` (`clientsView`, `loadClients`, recherche locale), `platform/public/styles.css` (blocs « Lot 17 » et « Lot 17b »), tests `api.test.mjs` et `cockpit.test.mjs`.
+
 ## Lot 16 — clavardage dans la salle vidéo (30 novembre 2026)
 
 Demande du propriétaire en test connecté : la salle vidéo (« En direct », Vous, Micro, Caméra, Quitter) n'avait pas de chat.

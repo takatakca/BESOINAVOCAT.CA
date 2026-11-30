@@ -72,9 +72,9 @@
     // /?signup=1 (lien du site public et de la demande guidée) ouvre directement « Créer mon tableau de bord ».
     signupRequested: new URLSearchParams(window.location.search).get('signup') === '1',
     googleReturn: new URLSearchParams(window.location.search).get('google') || '',
-    handoff: null,
+    handoff: null, pendingRequest: null, caseDomainFilter: '',
     mode: 'loading', view: 'home', cases: [], selectedId: null, detail: null,
-    capabilities: null, health: null, user: null, integrations: null, cockpitQuery: '', cockpitPanel: null, signupName: '',
+    capabilities: null, health: null, user: null, integrations: null, clients: null, clientsLoading: false, cockpitQuery: '', cockpitPanel: null, signupName: '',
     loginStep: 'email', loginEmail: '', loginNotice: '', frontLang: 'fr',
     documentCategory: '', onlyUnresolved: false, pageRequest: 0, searchResults: null, searchQuery: '', requestVersion: 0, sessionVersion: 0, caseLoading: false, busy: false,
     searchScope: 'all', searchMode: 'terms', searchMeta: null, searchRequest: 0, searchPending: false,
@@ -126,7 +126,7 @@
     state.pageRequest += 1;
     state.caseLoading = false;
     state.mode = 'signedout'; state.user = null; state.cases = []; state.detail = null;
-    state.selectedId = null; state.capabilities = null; state.integrations = null; state.searchResults = null; state.searchQuery = ''; state.searchMeta = null; state.overview = {}; state.overviewLoading = false;
+    state.selectedId = null; state.capabilities = null; state.integrations = null; state.clients = null; state.clientsLoading = false; state.searchResults = null; state.searchQuery = ''; state.searchMeta = null; state.overview = {}; state.overviewLoading = false;
     state.uploads = [];
     if (dialog.open) dialog.close();
     window.BAWorkspace?.reset();
@@ -297,7 +297,7 @@
       integrationsIntro: 'Chaque avocat et chaque cabinet connecte ses propres comptes depuis le portail. Rien n’est partagé sans un écran qui explique d’abord ce qui circule.',
       integrations: [
         ['Stripe', 'Paiement des forfaits', 'live', 'S', 'violet'], ['Avis courriel', 'avis@besoinavocat.ca', 'live', '@', 'wine'],
-        ['Google Agenda', 'Rendez-vous du dossier', 'key', 'G', 'blue'], ['Zoom', 'Rencontres vidéo', 'key', 'Z', 'sky'],
+        ['Google Agenda', 'Rendez-vous du dossier', 'key', 'G', 'blue'], ['Zoom', 'Rencontres vidéo', 'live', 'Z', 'sky'],
         ['Outlook · Microsoft 365', 'Agenda et courriel', 'live', 'O', 'indigo'], ['Clio Manage', 'Dossiers du cabinet', 'live', 'C', 'teal'],
         ['DocuSign', 'Signature électronique', 'key', 'D', 'gold'], ['QuickBooks Online', 'Comptabilité', 'live', 'Q', 'green'],
         ['CanLII', 'Décisions citées', 'key', 'L', 'navy'], ['Téléphonie MIMT', 'Appels et textos au (855) 3-AVOCAT', 'key', 'M', 'wine'],
@@ -374,7 +374,7 @@
       integrationsIntro: 'Each lawyer and firm connects their own accounts from the portal. Nothing is shared without a screen that first explains what flows.',
       integrations: [
         ['Stripe', 'Plan payments', 'live', 'S', 'violet'], ['Email notices', 'avis@besoinavocat.ca', 'live', '@', 'wine'],
-        ['Google Calendar', 'File appointments', 'key', 'G', 'blue'], ['Zoom', 'Video meetings', 'key', 'Z', 'sky'],
+        ['Google Calendar', 'File appointments', 'key', 'G', 'blue'], ['Zoom', 'Video meetings', 'live', 'Z', 'sky'],
         ['Outlook · Microsoft 365', 'Calendar and email', 'live', 'O', 'indigo'], ['Clio Manage', 'Firm matters', 'live', 'C', 'teal'],
         ['DocuSign', 'Electronic signature', 'key', 'D', 'gold'], ['QuickBooks Online', 'Accounting', 'live', 'Q', 'green'],
         ['CanLII', 'Cited decisions', 'key', 'L', 'navy'], ['MIMT telephony', 'Calls and texts at (855) 3-AVOCAT', 'key', 'M', 'wine'],
@@ -437,7 +437,8 @@
     if (signupOpen && state.loginStep === 'signup-code') {
       loginForm = `${signupSteps(1)}${notice}<p>Adresse utilisée : <strong>${esc(state.loginEmail)}</strong></p><form id="client-signup-verify-form" class="auth-form"><label for="signup-code">Code reçu par courriel</label><input id="signup-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" minlength="6" maxlength="10" aria-describedby="signup-code-help" required${disabled}><small id="signup-code-help">Collez ou tapez le code tel quel, les espaces sont retirés. Il arrive en général en moins d’une minute.</small><button class="button" type="submit"${disabled}>${state.busy ? 'Vérification en cours…' : 'Ouvrir mon tableau de bord'} ${icon('arrow')}</button></form>${switchButton('signup', 'Pas reçu ? Renvoyer le code ou changer d’adresse')}`;
     } else if (signupOpen && state.loginStep === 'signup') {
-      loginForm = `${signupSteps(0)}${notice}<form id="client-signup-form" class="auth-form"><label for="signup-name">Votre nom</label><input id="signup-name" name="name" type="text" autocomplete="name" maxlength="160" value="${esc(state.signupName)}" required${disabled}><label for="login-email">Votre adresse courriel</label><input id="login-email" name="email" type="email" autocomplete="email" maxlength="320" value="${esc(state.loginEmail)}" required${disabled}><label class="auth-consent"><input type="checkbox" name="consent" required${disabled}><span>J’ai compris : BesoinAvocat m’aide à préparer mon dossier, ce n’est pas un cabinet d’avocats. Aucun avocat ne le voit avant que je le déclare prêt.</span></label>${google ? `${googleButton('signup', 'Continuer avec Google')}${emailCode ? '<p class="auth-or"><span>ou recevez un code par courriel</span></p>' : ''}` : ''}${emailCode ? `<button class="button${google ? ' secondary' : ''}" type="submit"${disabled}>${state.busy ? 'Envoi du code…' : 'Créer mon tableau de bord'} ${icon('arrow')}</button>` : ''}</form><small>Aucun mot de passe${google ? ' : Google confirme votre adresse, ou' : ' :'} un code à usage unique vous est envoyé par courriel.</small>${switchButton('email', 'J’ai déjà un compte')}`;
+      const carried = state.handoff ? `<p class="auth-carried">${icon('check')}<span>Votre demande${state.handoff.domain ? ` en ${esc((caseDomains().find(d => d.id === state.handoff.domain)?.label || DOMAIN_NAMES[state.handoff.domain] || '').toLowerCase())}` : ''} est prête : elle deviendra votre premier dossier, sans rien ressaisir.</span></p>` : '';
+      loginForm = `${signupSteps(0)}${notice}${carried}<form id="client-signup-form" class="auth-form"><label for="signup-name">Votre nom</label><input id="signup-name" name="name" type="text" autocomplete="name" maxlength="160" value="${esc(state.signupName)}" required${disabled}><label for="login-email">Votre adresse courriel</label><input id="login-email" name="email" type="email" autocomplete="email" maxlength="320" value="${esc(state.loginEmail)}" required${disabled}><label class="auth-consent"><input type="checkbox" name="consent" required${disabled}><span>J’ai compris : BesoinAvocat m’aide à préparer mon dossier, ce n’est pas un cabinet d’avocats. Aucun avocat ne le voit avant que je le déclare prêt.</span></label>${google ? `${googleButton('signup', 'Continuer avec Google')}${emailCode ? '<p class="auth-or"><span>ou recevez un code par courriel</span></p>' : ''}` : ''}${emailCode ? `<button class="button${google ? ' secondary' : ''}" type="submit"${disabled}>${state.busy ? 'Envoi du code…' : 'Créer mon tableau de bord'} ${icon('arrow')}</button>` : ''}</form><small>Aucun mot de passe${google ? ' : Google confirme votre adresse, ou' : ' :'} un code à usage unique vous est envoyé par courriel.</small>${switchButton('email', 'J’ai déjà un compte')}`;
     } else if (emailCode && state.loginStep === 'code') {
       loginForm = `${notice}<p>Adresse utilisée : <strong>${esc(state.loginEmail)}</strong></p><form id="email-code-verify-form" class="auth-form"><label for="login-code">Code reçu par courriel pour ce portail</label><input id="login-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" minlength="6" maxlength="10" aria-describedby="login-code-help" required${disabled}><small id="login-code-help">Saisissez les 6 à 10 chiffres, y compris les zéros au début. Utilisez le code demandé sur cette page.</small><button class="button" type="submit"${disabled}>${state.busy ? 'Vérification en cours…' : 'Vérifier le code'} ${icon('arrow')}</button></form>${switchButton('email', 'Modifier l’adresse ou demander un autre code')}`;
     } else if (!emailCode || state.loginStep === 'password') {
@@ -487,8 +488,15 @@
     const docs = state.detail?.documents || [];
     const entries = state.detail?.timeEntries || [];
     const pending = entries.filter((entry) => entry.status === 'submitted').reduce((sum, entry) => sum + entry.minutes, 0);
-    const cards = state.cases.map((item) => `<article class="case-card${item.id === state.selectedId ? ' selected' : ''}" data-case-filter="${esc(fold(`${item.title} ${item.reference}`))}"><span class="case-symbol">${icon('folder')}</span><div class="case-card-content"><div class="case-ref">${esc(item.reference || 'Référence à préciser')}${state.demo ? ' · FICTIF' : ''}</div><button class="case-title" data-action="open-case" data-id="${esc(item.id)}">${esc(item.title)}</button><p>${state.demo ? 'Exemple de présentation, sans affaire réelle.' : `Créé le ${esc(date(item.createdAt))}`}</p><div class="case-card-foot"><span class="badge${item.id === state.selectedId ? ' teal' : ' neutral'}">${item.id === state.selectedId ? 'Dossier sélectionné' : 'Dossier de travail'}</span>${item.id === state.selectedId ? `<span>${docs.length} pièce${docs.length > 1 ? 's' : ''}</span>` : ''}<span>${state.demo ? 'Lecture seule' : `Accès ${esc(({ owner: 'responsable', lawyer: 'avocat', client: 'client' })[item.role] || 'autorisé')}`}</span></div></div><button class="icon-button case-arrow" data-action="open-case" data-id="${esc(item.id)}" aria-label="${esc(`Ouvrir ${item.title}`)}">${icon('arrow')}</button></article>`).join('');
-    return `${intro('L’ESSENTIEL, AU MÊME ENDROIT', 'Vos dossiers, en ordre.', 'Un point de départ clair pour préparer la prochaine étape.', `<button class="button" data-action="new-case"${canMutate() ? '' : ' disabled'}>${icon('plus')}Nouveau dossier</button>`)}<div class="metrics">${metric('Dossiers accessibles', state.cases.length, state.demo ? 'Exemples fictifs' : 'Selon vos habilitations', 'folder')}${metric('Pièces du dossier sélectionné', docs.length, `${docs.filter((doc) => doc.reviewStatus !== 'controle_visuel').length} à vérifier`, 'document')}${metric('Temps soumis du dossier', duration(pending), 'Aucune facturation automatique', 'clock')}</div>${state.detail ? workbar() : ''}${quickSearch()}<div class="layout-two"><section class="panel"><div class="panel-heading"><div><h2>Votre bibliothèque de dossiers</h2><p>Ouvrez un dossier pour retrouver ses pièces et son suivi.</p></div><span class="badge outline">${state.cases.length} dossier${state.cases.length > 1 ? 's' : ''}</span></div><div class="panel-body"><label class="searchbox" for="case-filter">${icon('search')}<input id="case-filter" type="search" placeholder="Rechercher un titre ou une référence…" autocomplete="off" aria-label="Rechercher un dossier"></label><div class="case-list">${cards || '<div class="empty-state"><h2>Votre premier dossier commence ici.</h2><p>Créez un dossier pour y classer les pièces et leurs sources.</p></div>'}</div><p id="case-filter-empty" class="table-empty" hidden>Aucun dossier ne correspond à cette recherche.</p>${readOnlyNote()}</div></section><aside class="section-stack" aria-label="Repères de travail">${contactCard()}${principles()}${connections()}</aside></div>`;
+    // Classement par catégorie (domaine de droit) : un filtre par domaine présent, avec son nombre de dossiers.
+    const groups = new Map();
+    for (const item of state.cases) { const key = item.profile?.domain || ''; const entry = groups.get(key) || { label: item.profile?.domainLabel || 'Domaine à préciser', count: 0 }; entry.count += 1; groups.set(key, entry); }
+    const filter = groups.has(state.caseDomainFilter) ? state.caseDomainFilter : null;
+    const shown = filter === null ? state.cases : state.cases.filter(item => (item.profile?.domain || '') === filter);
+    const chips = groups.size > 1 || (groups.size === 1 && !groups.has('')) ? `<div class="domain-chips" role="group" aria-label="Classer par domaine de droit"><button type="button" class="domain-chip" data-action="case-domain" data-domain="" aria-pressed="${filter === null}">Tous <span>${state.cases.length}</span></button>${[...groups].sort((a, b) => a[1].label.localeCompare(b[1].label, 'fr')).map(([key, entry]) => `<button type="button" class="domain-chip" data-action="case-domain" data-domain="${esc(key)}" aria-pressed="${filter === key}">${esc(entry.label)} <span>${entry.count}</span></button>`).join('')}</div>` : '';
+    const pendingNote = state.pendingRequest ? `<div class="callout pending-request">${icon('folder')}<p><strong>Votre demande vous attend.</strong> Ses réponses sont prêtes à devenir un dossier.</p><button type="button" class="button small" data-action="pending-request">Créer le dossier</button></div>` : '';
+    const cards = shown.map((item) => `<article class="case-card${item.id === state.selectedId ? ' selected' : ''}" data-case-filter="${esc(fold(`${item.title} ${item.reference}`))}"><span class="case-symbol">${icon('folder')}</span><div class="case-card-content"><div class="case-ref">${esc(item.reference || 'Référence à préciser')}${state.demo ? ' · FICTIF' : ''}</div><button class="case-title" data-action="open-case" data-id="${esc(item.id)}">${esc(item.title)}</button><p>${state.demo ? 'Exemple de présentation, sans affaire réelle.' : `Créé le ${esc(date(item.createdAt))}`}</p><div class="case-card-foot"><span class="badge${item.id === state.selectedId ? ' teal' : ' neutral'}">${item.id === state.selectedId ? 'Dossier sélectionné' : 'Dossier de travail'}</span>${item.profile?.domainLabel ? `<span class="badge outline">${esc(item.profile.domainLabel)}</span>` : ''}${item.id === state.selectedId ? `<span>${docs.length} pièce${docs.length > 1 ? 's' : ''}</span>` : ''}<span>${state.demo ? 'Lecture seule' : `Accès ${esc(({ owner: 'responsable', lawyer: 'avocat', client: 'client' })[item.role] || 'autorisé')}`}</span></div></div><button class="icon-button case-arrow" data-action="open-case" data-id="${esc(item.id)}" aria-label="${esc(`Ouvrir ${item.title}`)}">${icon('arrow')}</button></article>`).join('');
+    return `${intro('L’ESSENTIEL, AU MÊME ENDROIT', 'Vos dossiers, en ordre.', 'Un point de départ clair pour préparer la prochaine étape.', `<button class="button" data-action="new-case"${canMutate() ? '' : ' disabled'}>${icon('plus')}Nouveau dossier</button>`)}<div class="metrics">${metric('Dossiers accessibles', state.cases.length, state.demo ? 'Exemples fictifs' : 'Selon vos habilitations', 'folder')}${metric('Pièces du dossier sélectionné', docs.length, `${docs.filter((doc) => doc.reviewStatus !== 'controle_visuel').length} à vérifier`, 'document')}${metric('Temps soumis du dossier', duration(pending), 'Aucune facturation automatique', 'clock')}</div>${state.detail ? workbar() : ''}${quickSearch()}<div class="layout-two"><section class="panel"><div class="panel-heading"><div><h2>Votre bibliothèque de dossiers</h2><p>Ouvrez un dossier pour retrouver ses pièces et son suivi.</p></div><span class="badge outline">${state.cases.length} dossier${state.cases.length > 1 ? 's' : ''}</span></div><div class="panel-body"><label class="searchbox" for="case-filter">${icon('search')}<input id="case-filter" type="search" placeholder="Rechercher un titre ou une référence…" autocomplete="off" aria-label="Rechercher un dossier"></label>${pendingNote}${chips}<div class="case-list">${cards || '<div class="empty-state"><h2>Votre premier dossier commence ici.</h2><p>Créez un dossier pour y classer les pièces et leurs sources.</p></div>'}</div><p id="case-filter-empty" class="table-empty" hidden>Aucun dossier ne correspond à cette recherche.</p>${readOnlyNote()}</div></section><aside class="section-stack" aria-label="Repères de travail">${contactCard()}${principles()}${connections()}</aside></div>`;
   }
   // Workspace (D-029): files as tiles or a list, quick upload, the call card and video messages.
   const DOC_KINDS = { 'image/jpeg': 'image', 'image/png': 'image', 'image/webp': 'image', 'application/pdf': 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'sheet', 'application/vnd.ms-excel': 'sheet', 'text/csv': 'sheet' };
@@ -653,10 +661,11 @@
     return (state.detail?.integrationLinks || []).find(link => link.sessionId === item.id && link.kind === 'meeting' && link.url) || null;
   }
   function appointmentIntegrations(item) {
-    if (state.demo || item.status === 'cancelled' || !canApprove() || !Array.isArray(state.integrations?.providers)) return '';
+    // 30 nov. : le client ajoute aussi le rendez-vous à son propre agenda (Google, Outlook); la réunion Zoom reste à l'avocat.
+    if (state.demo || item.status === 'cancelled' || !canMutate() || !Array.isArray(state.integrations?.providers)) return '';
     const mine = (state.detail?.integrationLinks || []).filter(link => link.sessionId === item.id && link.mine);
     const ready = canMutate() && !state.busy ? '' : ' disabled';
-    const controls = state.integrations.providers.filter(provider => provider.state === 'connected' && Object.hasOwn(APPOINTMENT_ACTIONS, provider.id) && (provider.id !== 'zoom' || item.kind === 'video')).map(provider => {
+    const controls = state.integrations.providers.filter(provider => provider.state === 'connected' && Object.hasOwn(APPOINTMENT_ACTIONS, provider.id) && (provider.id !== 'zoom' || (item.kind === 'video' && canApprove()))).map(provider => {
       const link = mine.find(entry => entry.provider === provider.id), data = `data-id="${esc(item.id)}" data-provider="${esc(provider.id)}"`;
       if (!link) return `<button type="button" class="button secondary small" data-action="appointment-link" ${data}${ready}>${icon(provider.id === 'zoom' ? 'video' : 'calendar')}${esc(APPOINTMENT_ACTIONS[provider.id])}</button>`;
       const shown = link.kind === 'calendar_event' && link.url
@@ -1010,11 +1019,11 @@
     const head = item ? `<div class="ws-stage-head"><span class="ws-case-mark large" aria-hidden="true">${esc(initials(item.title))}</span><div class="ws-stage-title"><span class="eyebrow">${state.demo ? 'DOSSIER FICTIF' : 'DOSSIER'}</span><h1>${esc(item.title)}</h1><p><span class="mono">${esc(item.reference || 'Référence à préciser')}</span> · ${esc(roleLabel(item.role))}</p></div></div>` : `<div class="ws-stage-head"><div class="ws-stage-title"><span class="eyebrow">ESPACE DE TRAVAIL</span><h1>Bonjour.</h1><p>${state.cases.length ? 'Choisissez un dossier à gauche pour l’ouvrir ici.' : 'Créez votre premier dossier pour commencer.'}</p></div></div>`;
     const banner = tutorialMemory.status === 'unseen' ? `<div class="tour-banner" role="region" aria-label="Visite guidée"><span class="tile-icon">${icon('compass')}</span><p><strong>Nouveau : l’espace de travail</strong>Une visite de deux minutes présente chaque zone. Vous pouvez la passer.</p><div class="tile-actions"><button type="button" class="button small" data-action="tutorial-start">Commencer</button><button type="button" class="button subtle small" data-action="tutorial-dismiss">Plus tard</button></div></div>` : '';
     // Client side: one clear next step, four large actions and the pieces the lawyer is waiting for. Nothing else.
-    if (item && state.detail && !state.demo && isClientSide()) return `<section class="ws-pane ws-stage" aria-label="Dossier sélectionné">${head}${tabbar}${caseReadiness()}<section class="client-home" data-live="client-home" aria-label="Votre dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section>${readOnlyNote()}</section>`;
+    if (item && state.detail && !state.demo && isClientSide()) return `<section class="ws-pane ws-stage" aria-label="Dossier sélectionné">${head}${tabbar}${caseReadiness()}${caseFiche()}<section class="client-home" data-live="client-home" aria-label="Votre dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section>${readOnlyNote()}</section>`;
     const requestsPanel = item && state.detail && !state.demo ? '<section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-signatures" aria-label="Signature électronique" hidden></section><section class="panel cockpit-panel live-panel" data-live="case-clio" aria-label="Clio Manage" hidden></section>' : '';
     // Lot 9 : la liste de gauche choisit déjà le dossier (plus de pastilles ici); la prochaine étape vient d'abord,
     // les instruments ensuite, puis la file de travail; la vue d'ensemble et les intégrations ferment la page.
-    return `<section class="ws-pane ws-stage" aria-label="Dossier sélectionné">${head}${tabbar}${banner}${wsProgress()}${caseReadiness()}${cockpitRail()}${requestsPanel}<div class="cockpit-grid">${workQueue()}${activityFeed()}</div>${casesOverview()}${cockpitIntegrations()}${readOnlyNote()}</section>`;
+    return `<section class="ws-pane ws-stage" aria-label="Dossier sélectionné">${head}${tabbar}${banner}${wsProgress()}${caseReadiness()}${caseFiche()}${cockpitRail()}${requestsPanel}<div class="cockpit-grid">${workQueue()}${activityFeed()}</div>${casesOverview()}${cockpitIntegrations()}${readOnlyNote()}</section>`;
   }
   function wsContext() {
     const next = upcoming(30).sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt)).slice(0, 3);
@@ -1034,20 +1043,44 @@
     const greeting = state.demo ? 'Aperçu en lecture seule, avec des données fictives.' : 'Vos dossiers, vos pièces et ce qui demande votre attention.';
     if (state.detail && !state.demo && isClientSide()) {
       const item = currentCase();
-      return `<div class="cockpit client-cockpit"><div class="intro cockpit-intro"><div><span class="eyebrow">VOTRE DOSSIER</span><h1>${esc(item?.title || 'Votre dossier')}</h1><p>Tout ce que votre avocat attend de vous, au même endroit.</p></div></div>${caseReadiness()}<section class="client-home" data-live="client-home" aria-label="Votre dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section>${readOnlyNote()}</div>`;
+      return `<div class="cockpit client-cockpit"><div class="intro cockpit-intro"><div><span class="eyebrow">VOTRE DOSSIER</span><h1>${esc(item?.title || 'Votre dossier')}</h1><p>Tout ce que votre avocat attend de vous, au même endroit.</p></div></div>${caseReadiness()}${caseFiche()}<section class="client-home" data-live="client-home" aria-label="Votre dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section>${readOnlyNote()}</div>`;
     }
     const requestsPanel = state.detail && !state.demo ? '<section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-signatures" aria-label="Signature électronique" hidden></section><section class="panel cockpit-panel live-panel" data-live="case-clio" aria-label="Clio Manage" hidden></section>' : '';
     // Lot 9 : accueil, choix du dossier, instruments, puis ce qui demande une action; les tuiles de texte ont disparu
     // (appels, rappel et Équipe restent dans le menu d'aide et les sections Appels et vidéo / Équipe).
-    return `<div class="cockpit"><div class="intro cockpit-intro"><div><span class="eyebrow">TABLEAU DE BORD</span><h1>Bonjour.</h1><p>${esc(greeting)}</p></div><div class="intro-actions">${tutorialMemory.status === 'unseen' ? '' : `<button class="button subtle small" data-action="tutorial-start">${icon('compass')}Revoir la visite</button>`}<button class="button small" data-action="new-case"${canMutate() ? '' : ' disabled'}>${icon('plus')}Nouveau dossier</button></div></div>${banner}${caseSwitcher()}${caseReadiness()}${cockpitRail()}${casesOverview()}${requestsPanel}<div class="cockpit-grid">${workQueue()}${activityFeed()}</div>${cockpitIntegrations()}${quickSearch()}${readOnlyNote()}</div>`;
+    return `<div class="cockpit"><div class="intro cockpit-intro"><div><span class="eyebrow">TABLEAU DE BORD</span><h1>Bonjour.</h1><p>${esc(greeting)}</p></div><div class="intro-actions">${tutorialMemory.status === 'unseen' ? '' : `<button class="button subtle small" data-action="tutorial-start">${icon('compass')}Revoir la visite</button>`}<button class="button small" data-action="new-case"${canMutate() ? '' : ' disabled'}>${icon('plus')}Nouveau dossier</button></div></div>${banner}${caseSwitcher()}${caseReadiness()}${caseFiche()}${cockpitRail()}${casesOverview()}${requestsPanel}<div class="cockpit-grid">${workQueue()}${activityFeed()}</div>${cockpitIntegrations()}${quickSearch()}${readOnlyNote()}</div>`;
+  }
+  // Annuaire des clients (lot 17b) : les personnes clientes des dossiers où l'on est avocat ou responsable. Aucune fiche
+  // n'est inventée : le nom et le courriel viennent du compte de la personne, le reste de ses dossiers.
+  const DEMO_CLIENTS = [{ subject: 'demo-client', name: 'Personne cliente — fictive', email: 'exemple@besoinavocat.ca', since: '2026-10-10T16:00:00Z', lastActivity: '2026-10-13T16:00:00Z',
+    cases: [{ id: 'demo-preparation', title: 'Préparer une première rencontre', reference: 'EXEMPLE 01', createdAt: '2026-10-12T16:00:00Z', domain: 'civil', domainLabel: 'Civil et contrats', status: 'preparation', lastActivity: '2026-10-13T16:00:00Z' },
+      { id: 'demo-classement', title: 'Organiser les pièces d’un dossier', reference: 'EXEMPLE 02', createdAt: '2026-10-10T16:00:00Z', domain: null, domainLabel: null, status: 'preparation', lastActivity: null }] }];
+  const CLIENT_STATUS = { preparation: ['En préparation', 'neutral'], pret: ['Prêt à accepter', 'warning'], accepte: ['Accepté', 'teal'] };
+  function clientList() { return state.demo ? DEMO_CLIENTS : state.clients || []; }
+  function clientInitials(person) { return (person.name || person.email || person.subject).split(/[\s@._-]+/u).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'CL'; }
+  async function loadClients() {
+    if (state.demo || state.mode !== 'authenticated' || state.clients !== null || state.clientsLoading) return;
+    state.clientsLoading = true;
+    try { state.clients = (await api('/api/clients')).clients || []; } catch { state.clients = []; } finally { state.clientsLoading = false; }
+    if (state.view === 'clients') render();
+  }
+  function clientCard(person) {
+    const cases = person.cases.map(item => { const [label, tone] = CLIENT_STATUS[item.status] || CLIENT_STATUS.preparation; return `<li class="queue-item"><span class="queue-icon">${icon('folder')}</span><span class="queue-text"><strong>${esc(item.title)}</strong><small>${esc(item.reference || 'Référence à préciser')}${item.domainLabel ? ` · ${esc(item.domainLabel)}` : ''} · ${item.lastActivity ? `dernière activité ${esc(date(item.lastActivity))}` : `ouvert le ${esc(date(item.createdAt))}`}</small></span><span class="tile-actions"><span class="badge ${tone}">${esc(label)}</span><button type="button" class="button secondary small" data-action="open-case" data-id="${esc(item.id)}">Ouvrir</button></span></li>`; }).join('');
+    return `<article class="client-card" data-client-filter="${esc(fold(`${person.name || ''} ${person.email || ''} ${person.subject} ${person.cases.map(item => `${item.title} ${item.reference}`).join(' ')}`))}"><div class="client-head"><span class="avatar">${esc(clientInitials(person))}</span><div class="client-identity"><h3>${esc(person.name || 'Nom non renseigné')}</h3><p>${person.email ? `<a href="mailto:${esc(person.email)}">${esc(person.email)}</a>` : 'Courriel non renseigné'}${state.demo ? ' · fictif' : ''}</p></div><div class="client-figures"><span><strong class="mono">${person.cases.length}</strong> dossier${person.cases.length > 1 ? 's' : ''}</span><span>${person.lastActivity ? `Actif le ${esc(date(person.lastActivity))}` : `Depuis le ${esc(date(person.since))}`}</span></div></div><ul class="queue-list">${cases}</ul></article>`;
   }
   function clientsView() {
-    const rows = state.cases.map(item => `<li class="queue-item"><span class="queue-icon">${icon('folder')}</span><span class="queue-text"><strong>${esc(item.title)}</strong><small>${esc(item.reference || 'Référence à préciser')} · votre accès : ${esc(roleLabel(item.role))}</small></span><button type="button" class="button secondary small" data-action="open-case" data-id="${esc(item.id)}">Ouvrir</button></li>`).join('');
-    return `${intro('PERSONNES ET DOSSIERS', 'Clients', 'Les personnes sont rattachées à chaque dossier par leur compte et leurs habilitations.')}<section class="panel empty-state">${icon('users')}<h2>Annuaire des clients : bientôt</h2><p>Le pilote ne gère pas encore de fiches clients. Aucune fiche n’est inventée : retrouvez les personnes par leurs dossiers ci-dessous.</p></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Dossiers accessibles</h2><p>${state.demo ? 'Exemples fictifs.' : 'Selon vos habilitations.'}</p></div></div>${rows ? `<ul class="queue-list">${rows}</ul>` : '<p class="table-empty">Aucun dossier accessible.</p>'}</section>`;
+    const people = clientList();
+    const total = people.reduce((sum, person) => sum + person.cases.length, 0), ready = people.reduce((sum, person) => sum + person.cases.filter(item => item.status === 'pret').length, 0);
+    const lawyerSide = state.demo || state.cases.some(item => ['owner', 'lawyer'].includes(item.role));
+    const body = state.clientsLoading ? '<p class="table-empty">Chargement de l’annuaire…</p>'
+      : !lawyerSide ? `<div class="empty-state">${icon('users')}<h2>Réservé à l’avocat et au responsable.</h2><p>L’annuaire liste les personnes clientes des dossiers que vous suivez comme avocat ou responsable.</p></div>`
+        : people.length ? `<label class="searchbox" for="client-filter">${icon('search')}<input id="client-filter" type="search" placeholder="Rechercher un nom, un courriel, un dossier…" autocomplete="off" aria-label="Rechercher un client"></label><div class="client-list">${people.map(clientCard).join('')}</div><p id="client-filter-empty" class="table-empty" hidden>Aucun client ne correspond à cette recherche.</p>`
+          : `<div class="empty-state">${icon('users')}<h2>Aucune personne cliente pour l’instant.</h2><p>Dès qu’une personne vous rattache à son dossier, ou que vous acceptez un dossier prêt, elle apparaît ici avec ses dossiers.</p></div>`;
+    return `${intro('PERSONNES ET DOSSIERS', 'Clients', 'Chaque personne cliente, avec ses dossiers, son domaine et sa dernière activité. Rien n’est inventé : les données viennent des comptes et des dossiers.')}<div class="metrics">${metric('Personnes clientes', people.length, state.demo ? 'Exemple fictif' : 'Des dossiers que vous suivez', 'users')}${metric('Dossiers suivis', total, 'Avec une personne cliente', 'folder')}${metric('Prêts à accepter', ready, 'Dossiers marqués prêts', 'check')}</div><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Annuaire</h2><p>${state.demo ? 'Aperçu : une personne fictive.' : 'Les personnes clientes de vos dossiers, les plus actives en premier.'}</p></div><span class="badge outline">${people.length} client${people.length > 1 ? 's' : ''}</span></div><div class="panel-body">${body}${readOnlyNote()}</div></section>`;
   }
   function settingsView() {
     const tour = { unseen: 'pas encore vue', skipped: 'passée', done: 'terminée' }[tutorialMemory.status];
-    return `${intro('VOTRE ESPACE', 'Réglages', 'Ce qui est réglable aujourd’hui, et ce qui ne l’est pas encore.')}<div class="settings-grid"><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Session</h2><p>${esc(state.demo ? 'Aperçu sans session.' : state.mode === 'authenticated' ? 'Session vérifiée par le serveur.' : 'Non connecté.')}</p></div></div><div class="panel-body"><p class="table-subtext">Les droits sont accordés dossier par dossier. Fermez la session avec le bouton de déconnexion du menu.</p></div></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Visite guidée</h2><p>État : ${esc(tour)}.</p></div><button type="button" class="button small" data-action="tutorial-start">Relancer</button></div><div class="panel-body"><p class="table-subtext">Seule la progression de la visite est mémorisée, et seulement tant que la page reste ouverte. Aucune donnée de client ou de dossier n’y est liée.</p></div></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Langue et thème</h2><p><span class="badge neutral">bientôt</span></p></div></div><div class="panel-body"><p class="table-subtext">Français, thème clair. Les animations sont réduites si votre appareil le demande.</p></div></section>${state.demo ? '<section class="panel cockpit-panel span-all" aria-label="Réglages du compte"><div class="panel-heading"><div><h2>Réglages du compte</h2><p>Avis sur l’appareil, courriels d’avis, téléphone et MIMT, abonnement agenda, mon forfait, abonnement à la plateforme.</p></div></div><div class="panel-body"><p class="table-subtext">Ces réglages s’affichent une fois connecté : l’aperçu n’appelle aucun service.</p></div></section>' : '<section class="panel cockpit-panel live-panel span-all" data-live="push" aria-label="Avis sur cet appareil"></section><section class="panel cockpit-panel live-panel span-all" data-live="notices" aria-label="Courriels d’avis"></section><section class="panel cockpit-panel live-panel span-all" data-live="phone" aria-label="Téléphone et MIMT"></section><section class="panel cockpit-panel live-panel span-all" data-live="calendar-feed" aria-label="Abonnement agenda"></section><section class="panel cockpit-panel live-panel span-all" data-live="billing" aria-label="Mon forfait"></section><section class="panel cockpit-panel live-panel span-all" data-live="membership" aria-label="Abonnement à la plateforme"></section>'}</div>`;
+    return `${intro('VOTRE ESPACE', 'Réglages', 'Ce qui est réglable aujourd’hui, et ce qui ne l’est pas encore.')}<div class="settings-grid"><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Session</h2><p>${esc(state.demo ? 'Aperçu sans session.' : state.mode === 'authenticated' ? 'Session vérifiée par le serveur.' : 'Non connecté.')}</p></div></div><div class="panel-body"><p class="table-subtext">Les droits sont accordés dossier par dossier. Fermez la session avec le bouton de déconnexion du menu.</p></div></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Visite guidée</h2><p>État : ${esc(tour)}.</p></div><button type="button" class="button small" data-action="tutorial-start">Relancer</button></div><div class="panel-body"><p class="table-subtext">Seule la progression de la visite est mémorisée, et seulement tant que la page reste ouverte. Aucune donnée de client ou de dossier n’y est liée.</p></div></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Langue et thème</h2><p><span class="badge neutral">bientôt</span></p></div></div><div class="panel-body"><p class="table-subtext">Français, thème clair. Les animations sont réduites si votre appareil le demande.</p></div></section><section class="panel cockpit-panel live-panel span-all" data-live="push" aria-label="Avis sur cet appareil"></section><section class="panel cockpit-panel live-panel span-all" data-live="notices" aria-label="Courriels d’avis"></section><section class="panel cockpit-panel live-panel span-all" data-live="phone" aria-label="Téléphone et MIMT"></section><section class="panel cockpit-panel live-panel span-all" data-live="calendar-feed" aria-label="Abonnement agenda"></section><section class="panel cockpit-panel live-panel span-all" data-live="billing" aria-label="Mon forfait"></section><section class="panel cockpit-panel live-panel span-all" data-live="membership" aria-label="Abonnement à la plateforme"></section></div>`;
   }
   // Calls, video, sealed journal and generated documents: placeholders filled by public/live.js (window.BALive).
   function liveView() {
@@ -1066,7 +1099,8 @@
     if (!q) return null;
     const cases = state.cases.filter(item => fold(`${item.title} ${item.reference}`).includes(q)).slice(0, 6);
     const docs = (state.detail?.documents || []).filter(doc => fold(doc.name).includes(q)).slice(0, 6);
-    return { cases, docs };
+    const clients = clientList().filter(person => fold(`${person.name || ''} ${person.email || ''} ${person.subject}`).includes(q)).slice(0, 6);
+    return { cases, docs, clients };
   }
   function paintLocalSearch() {
     const box = document.getElementById('cockpit-search-results'), input = document.getElementById('cockpit-search');
@@ -1076,7 +1110,7 @@
     const row = (action, id, glyph, title, sub) => `<li><button type="button" class="search-hit" data-action="${action}" data-id="${esc(id)}">${icon(glyph)}<span><strong>${esc(title)}</strong><small>${esc(sub)}</small></span></button></li>`;
     const group = (title, rows, empty) => `<div class="search-group"><p class="search-group-title">${esc(title)}</p>${rows.length ? `<ul>${rows.join('')}</ul>` : `<p class="search-empty">${esc(empty)}</p>`}</div>`;
     const total = found.cases.length + found.docs.length;
-    box.innerHTML = `<p class="sr-only" role="status">${total} résultat${total > 1 ? 's' : ''} local${total > 1 ? 'aux' : ''}</p>${group('Dossiers', found.cases.map(item => row('open-case', item.id, 'folder', item.title, item.reference || 'Dossier')), 'Aucun dossier correspondant.')}${group('Pièces · dossier sélectionné', found.docs.map(doc => row('preview', doc.id, KIND_ICONS[docKind(doc)], doc.name, SOURCE_LABELS[doc.sourceType] || 'Pièce')), state.detail ? 'Aucune pièce correspondante.' : 'Aucun dossier sélectionné.')}${group('Clients', [], 'Annuaire des clients : bientôt.')}<button type="button" class="search-fulltext" data-action="cockpit-fulltext">${icon('search')}Chercher « ${esc(state.cockpitQuery.trim())} » dans le texte des pièces</button><p class="search-note">Recherche locale dans les données déjà chargées. Aucune IA n’est utilisée.</p>`;
+    box.innerHTML = `<p class="sr-only" role="status">${total} résultat${total > 1 ? 's' : ''} local${total > 1 ? 'aux' : ''}</p>${group('Dossiers', found.cases.map(item => row('open-case', item.id, 'folder', item.title, item.reference || 'Dossier')), 'Aucun dossier correspondant.')}${group('Pièces · dossier sélectionné', found.docs.map(doc => row('preview', doc.id, KIND_ICONS[docKind(doc)], doc.name, SOURCE_LABELS[doc.sourceType] || 'Pièce')), state.detail ? 'Aucune pièce correspondante.' : 'Aucun dossier sélectionné.')}${group('Clients', found.clients.map(person => row('open-clients', person.subject, 'users', person.name || person.email || person.subject, `${person.cases.length} dossier${person.cases.length > 1 ? 's' : ''}`)), state.clients || state.demo ? 'Aucun client correspondant.' : 'Annuaire des clients : ouvrez la page Clients.')}<button type="button" class="search-fulltext" data-action="cockpit-fulltext">${icon('search')}Chercher « ${esc(state.cockpitQuery.trim())} » dans le texte des pièces</button><p class="search-note">Recherche locale dans les données déjà chargées. Aucune IA n’est utilisée.</p>`;
     box.hidden = false; input?.setAttribute('aria-expanded', 'true');
   }
   function closeLocalSearch(clear = false) {
@@ -1417,7 +1451,7 @@
     else if (state.view === 'cases') main.innerHTML = casesView();
     else if (state.view === 'search') main.innerHTML = searchView() + (state.demo ? '' : '<section class="panel cockpit-panel live-panel" data-live="canlii" aria-label="Vérifier une décision citée" hidden></section>');
     else if (state.view === 'integrations') main.innerHTML = integrationsView();
-    else if (state.view === 'clients') main.innerHTML = clientsView();
+    else if (state.view === 'clients') { main.innerHTML = clientsView(); void loadClients(); }
     else if (state.view === 'settings') main.innerHTML = settingsView();
     else if (state.view === 'equipe') main.innerHTML = equipeView();
     else if (!state.detail) main.innerHTML = noCase();
@@ -1434,27 +1468,57 @@
   function formFooter(submitLabel) {
     return `<p class="form-error" role="alert" hidden></p><div class="form-actions"><button class="button secondary" type="button" data-action="close-dialog">Annuler</button><button class="button" type="submit">${esc(submitLabel)}</button></div>`;
   }
-  // Ce que la demande guidée (/demande) laisse pour le premier dossier : le domaine dans la requête (?domaine=) et le résumé
-  // dans le fragment (#resume=), que le navigateur ne transmet jamais au serveur. Lu une fois au démarrage, puis effacé de
-  // l'adresse; aucun stockage navigateur, aucun cookie.
+  // Ce que la demande guidée (/demande) laisse au tableau de bord (élargi le 30 novembre 2026) : toutes ses réponses dans le
+  // fragment (#demande=, JSON), que le navigateur ne transmet jamais au serveur; l'ancien lien (#resume=) reste compris. Lu une
+  // fois au démarrage puis effacé de l'adresse. Le nom et le courriel préremplissent l'inscription; le reste est déposé dans le
+  // compte dès la preuve du courriel (syncPendingRequest), puis devient le premier dossier. Au départ vers Google, la demande
+  // part avec la requête et le serveur la garde avec le parcours PKCE : aucun stockage dans le navigateur.
+  // Noms des domaines avant la connexion (la liste complète arrive avec la session).
+  const DOMAIN_NAMES = { family: 'Famille et jeunesse', business: 'Affaires et entreprises', criminal: 'Criminel et pénal', 'real-estate': 'Immobilier', immigration: 'Immigration et citoyenneté', administrative: 'Administratif', liability: 'Responsabilité civile et dommages', employment: 'Travail et emploi', civil: 'Civil et contrats', tax: 'Fiscalité', housing: 'Logement et bail', estates: 'Successions et testaments', rights: 'Droits et libertés', insolvency: 'Faillite et dettes', municipal: 'Municipal', other: '' };
+  function handoffObject(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const domain = typeof value.domain === 'string' && /^[a-z-]{1,40}$/u.test(value.domain) ? value.domain : null;
+    const summary = typeof value.summary === 'string' ? value.summary.trim().slice(0, 1500) : '';
+    const name = typeof value.name === 'string' ? value.name.trim().slice(0, 160) : '';
+    const email = typeof value.email === 'string' ? value.email.trim().slice(0, 320) : '';
+    const { name: _n, email: _e, ...fiche } = value;
+    return domain || summary || name || email ? { domain, summary, name, email, fiche: { ...fiche, domain, summary } } : null;
+  }
   function readHandoffFromLocation() {
+    let found = null;
     try {
       const domain = new URLSearchParams(window.location.search).get('domaine') || '';
-      const fragment = /^#resume=(.*)$/u.exec(window.location.hash || '');
-      let summary = '';
-      if (fragment) { try { summary = decodeURIComponent(fragment[1]); } catch { summary = ''; } }
-      summary = summary.trim().slice(0, 1500);
-      if (fragment) window.history?.replaceState?.(null, '', window.location.pathname + window.location.search);
-      return /^[a-z-]{1,40}$/u.test(domain) || summary ? { domain: /^[a-z-]{1,40}$/u.test(domain) ? domain : null, summary } : null;
-    } catch { return null; }
+      const full = /^#demande=(.*)$/u.exec(window.location.hash || '');
+      const legacy = /^#resume=(.*)$/u.exec(window.location.hash || '');
+      if (full) { try { found = handoffObject(JSON.parse(decodeURIComponent(full[1]))) || found; } catch { /* lien abîmé : ignoré */ } }
+      else if (legacy || domain) {
+        let summary = '';
+        if (legacy) { try { summary = decodeURIComponent(legacy[1]); } catch { summary = ''; } }
+        found = handoffObject({ domain: /^[a-z-]{1,40}$/u.test(domain) ? domain : null, summary }) || found;
+      }
+      if (full || legacy) window.history?.replaceState?.(null, '', window.location.pathname + window.location.search);
+    } catch { /* adresse laissée telle quelle */ }
+    return found;
+  }
+  // Après la preuve du courriel : la demande en mémoire est déposée dans le compte, puis relue (elle survit à Stripe).
+  async function syncPendingRequest() {
+    state.pendingRequest = null;
+    if (state.demo || !state.capabilities?.clientAccount) return null;
+    if (state.handoff) {
+      try { await api('/api/client/demande', { method: 'POST', body: JSON.stringify(state.handoff.fiche) }); state.handoff = null; } catch { /* reste proposé dans le formulaire */ }
+    }
+    try { state.pendingRequest = (await api('/api/client/demande')).pending || null; } catch { state.pendingRequest = null; }
+    return state.pendingRequest;
   }
   function readHandoff() {
+    const pending = state.pendingRequest;
+    if (pending?.fiche) return { domain: pending.fiche.domain && caseDomains().some(d => d.id === pending.fiche.domain) ? pending.fiche.domain : null, summary: pending.fiche.summary || '', title: pending.suggestedTitle || '', sections: pending.sections || [], pending: true };
     const value = state.handoff;
     if (!value) return null;
     const domain = value.domain && caseDomains().some(d => d.id === value.domain) ? value.domain : null;
     return domain || value.summary ? { domain, summary: value.summary } : null;
   }
-  function clearHandoff() { state.handoff = null; }
+  function clearHandoff() { state.handoff = null; state.pendingRequest = null; }
   // Domaines de droit du catalogue (D-036), annoncés par /api/capabilities; le champ n'apparaît pas sans eux.
   function caseDomains() { return Array.isArray(state.capabilities?.caseMatching?.domains) ? state.capabilities.caseMatching.domains : []; }
   function domainField(selected = null, { prefix = 'case' } = {}) {
@@ -1474,15 +1538,70 @@
   function openNewCase({ welcome = false } = {}) {
     if (!canMutate()) return;
     const handoff = readHandoff();
-    const subtitle = handoff ? 'Le domaine et le résumé de votre demande sont repris : vérifiez-les, donnez un titre, et le dossier est créé.'
+    const subtitle = handoff?.pending ? 'Toutes les réponses de votre demande sont reprises : vérifiez le titre, et le dossier est créé avec sa fiche.'
+      : handoff ? 'Le domaine et le résumé de votre demande sont repris : vérifiez-les, donnez un titre, et le dossier est créé.'
       : welcome ? '14 jours gratuits pour commencer. Un titre, le domaine, vos premières pièces : votre dossier est prêt à être préparé.'
         : 'Un titre clair, le domaine et quelques phrases suffisent pour commencer.';
-    showDialog(welcome ? 'Votre premier dossier' : 'Nouveau dossier', subtitle, `<form id="case-form"><div class="field"><label for="case-title">Titre du dossier</label><input id="case-title" name="title" required maxlength="200" autocomplete="off" placeholder="Nommer le dossier"></div>${domainField(handoff?.domain || null)}${summaryField(handoff?.summary || '')}${filesField()}<div class="field"><label for="case-reference">Référence <span class="table-subtext">facultatif</span></label><input id="case-reference" name="reference" maxlength="100" autocomplete="off" placeholder="Votre référence de classement"><small>Évitez les renseignements personnels inutiles dans le titre et la référence.</small></div>${formFooter(welcome ? 'Créer mon dossier' : 'Créer le dossier')}</form>`);
+    showDialog(welcome ? 'Votre premier dossier' : 'Nouveau dossier', subtitle, `<form id="case-form"><div class="field"><label for="case-title">Titre du dossier</label><input id="case-title" name="title" required maxlength="200" autocomplete="off" placeholder="Nommer le dossier" value="${esc(handoff?.title || '')}"></div>${handoff?.pending ? `<input type="hidden" name="fromRequest" value="1">${ficheRecap(handoff.sections)}` : ''}${domainField(handoff?.domain || null)}${summaryField(handoff?.summary || '')}${filesField()}<div class="field"><label for="case-reference">Référence <span class="table-subtext">facultatif</span></label><input id="case-reference" name="reference" maxlength="100" autocomplete="off" placeholder="Votre référence de classement"><small>Évitez les renseignements personnels inutiles dans le titre et la référence.</small></div>${formFooter(welcome ? 'Créer mon dossier' : 'Créer le dossier')}</form>`);
   }
   function openCaseProfile() {
     if (!canMutate() || !state.detail) return;
     const profile = state.detail.case?.profile || {};
     showDialog('Domaine et résumé du dossier', 'Ce que l’avocat lit avant d’accepter votre dossier.', `<form id="case-profile-form">${domainField(profile.domain, { prefix: 'profile' }) || '<p class="callout">Les domaines de droit ne sont pas disponibles pour l’instant.</p>'}${summaryField(profile.summary || '', { prefix: 'profile' })}${formFooter('Enregistrer')}</form>`);
+  }
+  // Fiche de demande (30 novembre 2026) : les réponses reprises, en sections; repliées dans la fenêtre de création.
+  function ficheRows(sections) {
+    return (sections || []).map(section => `<div class="fiche-section"><h3>${esc(section.title)}</h3><dl>${section.rows.map(row => `<div><dt>${esc(row.label)}</dt><dd>${esc(row.value)}</dd></div>`).join('')}</dl></div>`).join('');
+  }
+  function ficheRecap(sections) {
+    if (!sections?.length) return '';
+    const count = sections.reduce((sum, section) => sum + section.rows.length, 0);
+    return `<details class="fiche-recap"><summary>${icon('check')}<span>${count} réponse${count > 1 ? 's' : ''} de votre demande reprise${count > 1 ? 's' : ''} dans la fiche du dossier</span></summary><div class="fiche-grid">${ficheRows(sections)}</div></details>`;
+  }
+  function caseFiche() {
+    if (state.demo || !state.detail?.case) return '';
+    const data = state.detail.fiche || {};
+    const profile = state.detail.case.profile || {};
+    const questions = Array.isArray(data.questions) ? data.questions : [];
+    const client = isClientSide();
+    const answered = Boolean(data.fiche?.answers && Object.keys(data.fiche.answers).length);
+    const action = profile.domain && questions.length && canMutate() ? `<button type="button" class="button ${answered ? 'secondary ' : ''}small" data-action="case-fiche-answer">${answered ? 'Revoir les questions du domaine' : 'Répondre aux questions du domaine'}</button>` : '';
+    if (!data.sections?.length && !action) return '';
+    const lead = data.source === 'demande' ? (client ? 'Reprise de votre demande : vous n’avez rien eu à saisir de nouveau.' : 'Reprise de la demande guidée de la personne cliente.')
+      : client ? `Les questions propres au domaine « ${esc(profile.domainLabel || '')} » aident l’avocat à comprendre votre dossier en un coup d’œil.` : 'Réponses de la personne cliente aux questions du domaine.';
+    return `<section class="panel fiche-card" aria-labelledby="fiche-title"><div class="ready-head"><div><span class="eyebrow">FICHE DU DOSSIER</span><h2 id="fiche-title">${data.sections?.length ? 'Ce que vous avez déjà répondu' : 'Questions de votre domaine'}</h2></div>${profile.domainLabel ? `<span class="badge outline">${esc(profile.domainLabel)}</span>` : ''}</div><p>${lead}</p>${data.sections?.length ? `<div class="fiche-grid">${ficheRows(data.sections)}</div>` : ''}${action ? `<div class="ready-actions">${action}</div>` : ''}</section>`;
+  }
+  function openFicheAnswers() {
+    if (!canMutate() || !state.detail) return;
+    const questions = state.detail.fiche?.questions || [];
+    const answers = state.detail.fiche?.fiche?.answers || {};
+    if (!questions.length) return;
+    const body = questions.map(q => `<div class="field"${q.when ? ` data-when-field="${esc(q.when.field)}" data-when-values="${esc(q.when.values.join(' '))}"` : ''}><label for="fiche-${esc(q.id)}">${esc(q.label)}</label><select id="fiche-${esc(q.id)}" name="${esc(q.id)}"><option value="">Choisir</option>${q.options.map(o => `<option value="${esc(o.id)}"${answers[q.id] === o.id ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select></div>`).join('');
+    showDialog('Questions du domaine', 'Choisissez « Je ne sais pas » au besoin. Aucune conclusion juridique n’est tirée de vos réponses.', `<form id="fiche-form">${body}${formFooter('Enregistrer')}</form>`);
+    ficheConditions();
+  }
+  // Une question qui dépend d'une autre ne s'affiche que si la réponse attendue est choisie.
+  function ficheConditions() {
+    const form = document.getElementById('fiche-form'); if (!form) return;
+    form.querySelectorAll('[data-when-field]').forEach(node => {
+      const parent = form.elements[node.dataset.whenField];
+      const show = Boolean(parent) && !parent.closest('.field')?.hidden && node.dataset.whenValues.split(' ').includes(parent.value);
+      node.hidden = !show;
+    });
+  }
+  async function submitFiche(form) {
+    if (state.busy || !state.selectedId) return;
+    const caseId = state.selectedId, errorNode = form.querySelector('.form-error'), button = form.querySelector('[type="submit"]');
+    state.busy = true; button.disabled = true; if (errorNode) errorNode.hidden = true;
+    try {
+      const answers = {};
+      form.querySelectorAll('select').forEach(select => { if (select.value && !select.closest('.field')?.hidden) answers[select.name] = select.value; });
+      await api(`/api/cases/${encodeURIComponent(caseId)}/fiche`, { method: 'POST', body: JSON.stringify({ answers }) });
+      await refreshDetail(caseId);
+      if (dialog.open) dialog.close(); render(); notify('Réponses enregistrées dans la fiche du dossier.');
+    } catch (error) {
+      if (errorNode?.isConnected) { errorNode.textContent = error.message; errorNode.hidden = false; } else notify(error.message, true);
+    } finally { state.busy = false; button.disabled = false; }
   }
   // Du dossier en préparation au dossier accepté (D-036) : l'état se lit dans le dossier, avec le geste suivant.
   function caseReadiness() {
@@ -1931,7 +2050,17 @@
         if (files.length > 20) throw new Error('20 fichiers au plus à la fois.');
         const tooBig = files.find(f => f.size > max);
         if (tooBig) throw new Error(`« ${cleanName(tooBig.name)} » dépasse ${bytes(max)}. Retirez-le ou envoyez-le plus tard, compressé.`);
-        const result = await api('/api/cases', { method: 'POST', body: JSON.stringify(payload) });
+        const fromRequest = data.get('fromRequest') === '1';
+        if (fromRequest) payload.domain = data.get('domain') ? String(data.get('domain')) : null;
+        if (fromRequest && !payload.reference) delete payload.reference;
+        if (fromRequest) payload.summary = String(data.get('summary') || '').trim();
+        let result;
+        try { result = await api(fromRequest ? '/api/client/demande/dossier' : '/api/cases', { method: 'POST', body: JSON.stringify(payload) }); }
+        catch (error) {
+          // Carte de l'essai pas encore activée (D-046) : la demande reste dans le compte et reviendra après Stripe.
+          if (error.code === 'CARD_REQUIRED') { if (dialog.open) dialog.close(); state.busy = false; button.disabled = false; void maybeCardGate(); return; }
+          throw error;
+        }
         state.cases = (await api('/api/cases')).cases || [];
         clearHandoff();
         state.selectedId = result.case.id;
@@ -2197,8 +2326,12 @@
     if (action === 'search-preview') void openSearchSource(Number(button.dataset.resultIndex));
     if (action === 'search-download') void openSearchSource(Number(button.dataset.resultIndex), true, button);
     if (action === 'open-case') void loadCase(button.dataset.id, 'documents', true);
+    if (action === 'open-clients') { closeLocalSearch(); navigate('clients'); }
     if (action === 'new-case') openNewCase();
     else if (action === 'case-profile') openCaseProfile();
+    else if (action === 'case-fiche-answer') openFicheAnswers();
+    else if (action === 'pending-request') openNewCase({ welcome: !state.cases.length });
+    else if (action === 'case-domain') { state.caseDomainFilter = button.dataset.domain || ''; render(); }
     else if (action === 'case-ready' || action === 'case-reopen') void setCaseReadiness(action === 'case-ready' ? 'ready' : 'reopen', button);
     if (action === 'upload') openUpload();
     if (action === 'new-time') openTime();
@@ -2250,11 +2383,13 @@
     else if (['search-form', 'dashboard-search-form', 'case-search-form'].includes(form.id)) void submitSearch(form);
     else if (form.id === 'page-jump-form') void jumpPage(form);
     else if (['communication-form', 'communication-cancel-form'].includes(form.id)) void submitCommunication(form);
+    else if (form.id === 'fiche-form') void submitFiche(form);
     else if (['case-form', 'upload-form', 'message-form', 'time-form', 'case-profile-form'].includes(form.id)) void submitMutation(form);
     else if (form.id === 'call-form') void submitCall(form);
     else if (form.id === 'cockpit-search-form') document.querySelector?.('#cockpit-search-results .search-hit, #cockpit-search-results .search-fulltext')?.focus();
   });
   document.addEventListener('change', (event) => {
+    if (event.target.closest?.('#fiche-form')) { ficheConditions(); return; }
     if (event.target.id === 'search-scope' || event.target.id === 'search-mode') {
       cancelSearchWork();
       if (event.target.id === 'search-scope') state.searchScope = event.target.value === 'case' ? 'case' : 'all';
@@ -2298,6 +2433,13 @@
         if (microphone) microphone.disabled = state.caseLoading || !window.BesoinAvocatDictation || !(window.SpeechRecognition || window.webkitSpeechRecognition);
         const status = document.getElementById('dictation-status'); if (status) status.textContent = state.dictationMessage;
       }
+      return;
+    }
+    if (event.target.id === 'client-filter') {
+      const query = fold(event.target.value);
+      let count = 0;
+      document.querySelectorAll('[data-client-filter]').forEach((card) => { card.hidden = !card.dataset.clientFilter.includes(query); if (!card.hidden) count += 1; });
+      const emptyNote = document.getElementById('client-filter-empty'); if (emptyNote) emptyNote.hidden = count !== 0;
       return;
     }
     if (event.target.id !== 'case-filter') return;
@@ -2373,8 +2515,8 @@
       if (generation !== state.sessionVersion) return;
       state.loginEmail = ''; state.loginNotice = ''; state.loginStep = 'email';
       // Une demande guidée laissée en attente (domaine, résumé) devient le premier dossier d'un compte encore vide.
-      proposeFirstCase = !state.cases.length && Boolean(readHandoff());
-      void maybeCardGate();
+      await syncPendingRequest();
+      proposeFirstCase = Boolean(readHandoff()) && !(await maybeCardGate());
       notify(proposeFirstCase ? 'Vous êtes connecté. Votre demande devient votre premier dossier.' : 'Vous êtes connecté à votre espace.');
     } catch (error) {
       if (generation === state.sessionVersion) { clearSession(); state.loginNotice = error.message; notify(error.message, true); render(); }
@@ -2422,11 +2564,15 @@
       if (generation !== state.sessionVersion) return;
       await loadSession();
       if (generation !== state.sessionVersion) return;
+      // La demande guidée apportée par le lien est déposée dans le compte : elle survit au passage chez Stripe.
+      await syncPendingRequest();
+      if (generation !== state.sessionVersion) return;
       state.loginEmail = ''; state.signupName = ''; state.loginNotice = ''; state.loginStep = 'email';
       notify(state.cases.length ? 'Vous êtes connecté à votre tableau de bord.' : 'Votre tableau de bord est créé. Activez vos 14 jours gratuits, puis ouvrez votre premier dossier.');
       state.busy = false; render(true);
       if (await maybeCardGate()) return;
       if (!state.cases.length) openNewCase({ welcome: true });
+      else if (state.pendingRequest) openNewCase();
       return;
     } catch (error) {
       if (generation === state.sessionVersion) { clearSession(); state.loginEmail = email; state.loginStep = 'signup-code'; state.loginNotice = error.status === 401 ? 'Code non valide ou expiré. Demandez un nouveau code si besoin.' : error.message; notify(state.loginNotice, true); }
@@ -2447,6 +2593,7 @@
       const name = form.elements.name?.value.trim() || '';
       if (name) { body.name = name; state.signupName = name; }
     }
+    if (state.handoff) body.demande = state.handoff.fiche;
     state.busy = true; render();
     try {
       const result = await api('/api/auth/google/start', { method: 'POST', body: JSON.stringify(body) });
@@ -2506,6 +2653,8 @@
       refresh: () => render(), reloadCase: async () => { if (state.selectedId) { await refreshDetail(state.selectedId).catch(() => false); render(); } } });
     if (state.demo) { examples = demoData(); state.detail = examples[state.selectedId]; state.mode = 'demo'; render(); return; }
     state.handoff = readHandoffFromLocation();
+    if (state.handoff?.name) state.signupName = state.handoff.name;
+    if (state.handoff?.email) state.loginEmail = state.handoff.email;
     state.health = await publicHealth();
     if (state.signupRequested && state.health?.clientSignup === true) state.loginStep = 'signup';
     if (state.googleReturn) {
@@ -2514,6 +2663,7 @@
     }
     try {
       await loadSession();
+      if (state.mode === 'authenticated') await syncPendingRequest();
       if (state.googleReturn === 'connecte' && state.mode === 'authenticated') {
         state.googleReturn = '';
         notify(state.cases.length ? 'Vous êtes connecté à votre tableau de bord.' : 'Votre tableau de bord est créé. Activez vos 14 jours gratuits, puis ouvrez votre premier dossier.');
@@ -2530,7 +2680,9 @@
       } else if (window.location.hash === '#integrations') state.view = 'integrations';
       render();
       // Au retour de Stripe (#settings), la confirmation arrive par webhook : on n'affiche pas la fenêtre tout de suite.
-      if (window.location.hash !== '#settings') void maybeCardGate();
+      const gated = window.location.hash !== '#settings' ? await maybeCardGate() : false;
+      // Une demande guidée attend dans le compte (après Stripe, Google ou un rechargement) : elle devient le dossier.
+      if (!gated && state.pendingRequest && canMutate()) openNewCase({ welcome: !state.cases.length });
     }
     catch (error) {
       clearSession(); render();

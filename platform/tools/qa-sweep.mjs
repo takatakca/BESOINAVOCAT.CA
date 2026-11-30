@@ -8,6 +8,8 @@
 //   a11y         — boutons et liens sans nom accessible, champs sans étiquette, images sans alt, identifiants HTML en
 //                  double, sauts de niveau de titre, plus d'un h1;
 //   keyboard     — tabulation : focus sur un élément invisible, hors écran ou masqué, ou sans anneau de focus visible.
+// Chaque balayage passe par l'avocat, la cliente et l'aperçu public (`?demo=1`, sans connexion), et signale toute erreur
+// de console ou réponse 4xx/5xx rencontrée en chemin (une fois par personne).
 // Sans mode, tout est balayé. Code de sortie 1 dès qu'un constat est fait. Aucune donnée réelle, aucun réseau sortant.
 // Playwright et Chromium doivent être installés (ce sont les mêmes que `.github/workflows/browser-qa.yml`); le script
 // cherche `playwright` depuis le dossier courant puis depuis $PLAYWRIGHT_ROOT.
@@ -21,7 +23,7 @@ import { createApp } from '../server.mjs';
 const args = process.argv.slice(2);
 const outIndex = args.indexOf('--out');
 const out = outIndex >= 0 ? args[outIndex + 1] : null;
-const modes = args.filter((a, i) => !a.startsWith('--') && i !== outIndex + 1);
+const modes = args.filter((a, i) => !a.startsWith('--') && !(outIndex >= 0 && i === outIndex + 1));
 const wanted = new Set(modes.length ? modes : ['identifiers', 'phone', 'a11y', 'keyboard']);
 const VIEWS = ['home', 'cases', 'timeline', 'documents', 'messages', 'communications', 'time', 'usage', 'live', 'journal', 'search', 'integrations', 'settings', 'equipe', 'clients'];
 const USERS = { alice: { subject: 'alice', tenantId: 'tenant-a', product: 'besoinavocat', active: true }, lawyer: { subject: 'lawyer', tenantId: 'tenant-a', product: 'besoinavocat', active: true } };
@@ -65,10 +67,12 @@ const note = (mode, who, view, what) => { findings.push(`${mode} ${who} ${view}:
 async function walk(browser, base, token, options, visit) {
   const page = await browser.newPage(options);
   const errors = [];
-  await page.route('**/api/**', route => route.continue({ headers: { ...route.request().headers(), Authorization: `Bearer ${token}` } }));
+  // Sans jeton : l'aperçu public (`?demo=1`), celui que voit une personne avant de se connecter.
+  if (token) await page.route('**/api/**', route => route.continue({ headers: { ...route.request().headers(), Authorization: `Bearer ${token}` } }));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 160)); });
   page.on('pageerror', e => errors.push(`PAGEERROR ${String(e).slice(0, 160)}`));
-  await page.goto(`${base}/`, { waitUntil: 'networkidle' }); await page.waitForTimeout(1500);
+  page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url().replace(base, '')}`); });
+  await page.goto(token ? `${base}/` : `${base}/?demo=1`, { waitUntil: 'networkidle' }); await page.waitForTimeout(1500);
   for (const view of VIEWS) {
     await page.evaluate(v => (document.querySelector(`.primary-nav [data-view="${v}"]`) || document.querySelector(`[data-view="${v}"]`))?.click(), view);
     await page.waitForTimeout(1200);
@@ -82,27 +86,29 @@ const { chromium } = loadPlaywright();
 const { app, base } = await boot();
 const browser = await chromium.launch();
 if (out) await mkdir(out, { recursive: true });
-for (const [token, who] of [['lawyer', 'avocat'], ['alice', 'client']]) {
-  if (wanted.has('identifiers')) {
+for (const [token, who] of [['lawyer', 'avocat'], ['alice', 'client'], [null, 'aperçu']]) {
+  const consoleSeen = new Set();
+  const reportConsole = (mode, errors) => { for (const e of errors) if (!consoleSeen.has(e)) { consoleSeen.add(e); note(mode, who, 'console', e); } };
+  if (wanted.has('identifiers') && token) {
     const errors = await walk(browser, base, token, DESK, async (page, view) => {
       const text = await page.evaluate(() => document.querySelector('#main-content')?.innerText || '');
       const raw = [...new Set(text.replace(/[\w.-]+@[\w.-]+/gu, '').match(/\b(?:alice|lawyer)\b/gu) || [])];
       if (raw.length) note('identifiers', who, view, `identifiant brut à l'écran : ${raw.join(', ')}`);
       if (out) await page.screenshot({ path: path.join(out, `${who}-${view}.png`), fullPage: true, animations: 'disabled' });
     });
-    for (const e of errors) note('identifiers', who, 'console', e);
+    reportConsole('identifiers', errors);
   }
   if (wanted.has('phone')) {
-    await walk(browser, base, token, PHONE, async (page, view) => {
+    reportConsole('phone', await walk(browser, base, token, PHONE, async (page, view) => {
       const r = await page.evaluate(() => ({ hscroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         wide: [...document.querySelectorAll('#main-content *')].filter(e => e.getBoundingClientRect().right > window.innerWidth + 1 && e.getClientRects().length && !e.closest('.table-wrap, .widget-rail, .case-pills, [data-scroll]')).slice(0, 4).map(e => `${e.tagName.toLowerCase()}.${String(e.className).split(' ')[0]}:${Math.round(e.getBoundingClientRect().right)}`) }));
       if (r.hscroll > 0) note('phone', who, view, `défilement horizontal de ${r.hscroll} px`);
       if (r.wide.length) note('phone', who, view, `plus large que l'écran : ${r.wide.join(' ')}`);
       if (out) await page.screenshot({ path: path.join(out, `${who}-${view}-phone.png`), fullPage: true, animations: 'disabled' });
-    });
+    }));
   }
   if (wanted.has('a11y')) {
-    await walk(browser, base, token, DESK, async (page, view) => {
+    reportConsole('a11y', await walk(browser, base, token, DESK, async (page, view) => {
       const a = await page.evaluate(() => {
         const name = e => (e.getAttribute('aria-label') || e.getAttribute('title') || e.textContent || '').trim() || (e.getAttribute('aria-labelledby') ? document.getElementById(e.getAttribute('aria-labelledby'))?.textContent?.trim() : '') || (e.querySelector('img[alt]')?.alt || '');
         const vis = e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && e.getAttribute('aria-hidden') !== 'true';
@@ -118,7 +124,7 @@ for (const [token, who] of [['lawyer', 'avocat'], ['alice', 'client']]) {
         if (Array.isArray(v) && v.length) note('a11y', who, view, `${k} : ${[...new Set(v)].slice(0, 6).join(', ')}`);
         if (k === 'h1' && v !== 1) note('a11y', who, view, `${v} h1`);
       }
-    });
+    }));
   }
   if (wanted.has('keyboard')) {
     for (const [label, options] of [['bureau', DESK], ['téléphone', PHONE]]) {

@@ -162,6 +162,14 @@ Corrigé (D-042) :
 
 Non modifié, à décider : tarif avocat affiché dans `demande.html` (zone réservée), vide des sections « L'aperçu n'appelle aucun service » dans Réglages/Appels/Journal en mode aperçu (choix antérieur : rien d'inventé).
 
+## Lot 13 — page d'accueil complète, FR/EN (30 novembre 2026)
+
+Décision D-050. Écran avant connexion seulement; parcours de connexion et d'inscription inchangés :
+- `signedOut()` : `.front` → `.front-nav` (logo, ancres, `.front-langs` avec `data-action="front-lang"`, bouton `data-action="front-login"`), `.front-hero` (promesse D-049 + carte `.login-card`), `.front-screens` (captures `/screenshots/wide-accueil.png` et `narrow-accueil.png` dans des cadres CSS, `.front-trust`), `.front-guide` (robot `guideRobot('large')`, citation `GUIDE_TEXT`, bouton `data-action="guide-open"`), `.front-features` (deux groupes `.front-grid` de `.front-card` avec `.front-state live|key|soon`), `.front-integrations` (`.front-logos`), `.front-apps` (`.front-app-list` + capture `narrow-demande.png`), `.front-steps`, `.front-plans` (`.front-plan-grid`, prix de `lib/pricing.mjs`), `.front-firms`, `.front-faq`, `.front-footer`. Textes dans `FRONT_TEXT.fr` et `FRONT_TEXT.en`; `state.frontLang` (mémoire de page).
+- Dock d'aide avant connexion : `dockActive()` inclut `signedout`; `guideHtml()` et `helpMenuHtml()` renvoient `frontGuideHtml()` / `frontHelpMenuHtml()` dans ce mode. `render()` arme une fois `showGuide(false)` après 2 s sur ordinateur (`desktop()`), jamais sur téléphone.
+- CSS : `body.signed-out .topbar, body.signed-out .page-footer` masqués (la page a sa barre et son pied); la règle du lot 10 ne masque plus `.help-dock` avant connexion; bloc « Lot 13 » (grilles 4 → 2 → 1 colonnes à 1100, 600 px; liens d'ancre masqués sous 960 px).
+- Tests : 441/441 (trois tests « lot 13 », test du lot 12 remplacé). Captures : `/mnt/project-files/dashboard/lot13/`.
+
 ## Lot 12 — page d'accueil du portail (30 novembre 2026)
 
 Décision D-049. Écran avant connexion seulement :

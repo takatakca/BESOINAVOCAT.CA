@@ -9,7 +9,7 @@
 //                  double, sauts de niveau de titre, plus d'un h1;
 //   keyboard     — tabulation : focus sur un élément invisible, hors écran ou masqué, ou sans anneau de focus visible;
 //   pages        — lot 83 : pages autonomes (/avocat, /avocats, /aide, /securite, /forfaits, textes publics), a11y, contraste
-//                  sur toute la page, défilement horizontal, erreurs de console (bureau et téléphone);
+//                  sur toute la page, défilement horizontal, erreurs de console (bureau et téléphone); lot 85 : clavier;
 //   contrast     — texte visible dont le contraste avec son fond est sous WCAG AA (4,5:1, ou 3:1 pour le grand texte),
 //                  lot 40, fond calculé en remontant jusqu'au premier ancêtre opaque (bureau 1440 px);
 //                  QA_CONTRAST_MIN=7 impose un autre seuil (AAA) pour voir ce qui s'en approche.
@@ -199,6 +199,18 @@ if (wanted.has('pages')) {
         if (low.length) note('pages', `${who} ${label}`, route, `contraste : ${low.slice(0, 6).join(' | ')}`);
         const hscroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         if (hscroll > 0) note('pages', `${who} ${label}`, route, `défilement horizontal de ${hscroll} px`);
+        // Clavier : chaque élément atteint par Tab est visible, à l'écran et porte un anneau de focus.
+        await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
+        const seen = []; const bad = [];
+        for (let i = 0; i < 60; i++) {
+          await page.keyboard.press('Tab'); await page.waitForTimeout(20);
+          const d = await page.evaluate(() => { const e = document.activeElement; if (!e || e === document.body) return null; const b = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+            return { key: `${e.tagName.toLowerCase()}.${String(e.className).split(' ')[0]}[${(e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 20)}]`, ok: b.width > 0 && b.height > 0 && b.right > 0 && b.left < window.innerWidth && !e.closest('[aria-hidden="true"], [hidden]'),
+              ring: !e.matches(':focus-visible') || (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) || cs.boxShadow !== 'none' }; });
+          if (!d || (seen.includes(d.key) && seen.length > 3)) break; seen.push(d.key);
+          if (!d.ok) bad.push(`invisible ${d.key}`); else if (!d.ring) bad.push(`sans anneau ${d.key}`);
+        }
+        if (bad.length) note('pages', `${who} ${label}`, route, `clavier : ${[...new Set(bad)].slice(0, 6).join(', ')}`);
         for (const e of new Set(errors)) note('pages', `${who} ${label}`, route, e);
         await page.close();
       }

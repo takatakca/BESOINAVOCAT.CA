@@ -669,3 +669,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 06:05 UTC — Dashboard — DÉBUT ET PR lot 83 : accessibilité (contraste des en-têtes marine, forfaits, champ de fichiers) + mode « pages » de tools/qa-sweep.mjs. Fichiers : public/avocat.css, avocats.css, demandes.css, forfaits.css, app.js, tools/qa-sweep.mjs, test/accessibility-contrast.test.mjs.
 - 2026-12-01 06:20 UTC — Dashboard — FUSION lot 83 : PR #207 fusionnée (ddc8b39), en ligne 05:31 UTC.
 - 2026-12-01 06:35 UTC — Dashboard — DÉBUT ET PR lot 84 : en-têtes HSTS, COOP, CORP, Origin-Agent-Cluster sur toutes les réponses. Fichiers : server.mjs, test/security-headers.test.mjs.
+- 2026-12-01 06:45 UTC — Dashboard — FUSION lot 84 : PR #208 fusionnée (c7ec590), en ligne (en-têtes vérifiés en production).
+- 2026-12-01 06:50 UTC — Dashboard — DÉBUT ET PR lot 85 : parcours au clavier (Tab) de toutes les pages dans le mode « pages » de tools/qa-sweep.mjs. Fichiers : tools/qa-sweep.mjs, test/qa-keyboard-pages.test.mjs.

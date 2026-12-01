@@ -42,7 +42,9 @@ test('lot 52: a person opens a help request, the support team answers from its q
     const queue = await req('/api/support', 'agent');
     assert.equal(queue.json.agent, true);
     assert.deepEqual(queue.json.queue.map(t => t.id), [ticket.id, normal.json.ticket.id], 'urgent first');
-    assert.deepEqual(queue.json.counts, { open: 2, urgent: 1, awaiting: 2 });
+    const { oldestWaitingSince, ...counts } = queue.json.counts; // lot 100
+    assert.deepEqual(counts, { open: 2, urgent: 1, awaiting: 2 });
+    assert.match(oldestWaitingSince, /^\d{4}-\d{2}-\d{2}T/u);
     assert.equal(queue.json.queue[0].requester, 'client-fictif');
 
     assert.equal((await req(`/api/support/${ticket.id}`, 'autre')).status, 404, 'another person sees nothing');

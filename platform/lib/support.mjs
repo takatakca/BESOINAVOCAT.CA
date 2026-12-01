@@ -59,7 +59,13 @@ export function createSupport({ db, audit, isAgent = () => false, memberOf = () 
     return { id: row.id, reference: row.reference, caseId: row.caseId, category: row.category, categoryLabel: CATEGORIES[row.category], title: row.title,
       status: row.status, statusLabel: STATUSES[row.status], priority: row.priority, createdAt: row.createdAt, updatedAt: row.updatedAt,
       awaitingTeam: !last || last.fromTeam === 0, mine: row.subject === viewer.subject, rating: ratingOf(row.id),
-      ...(agent(viewer) ? { requester: row.subject, requesterInfo: requesterInfo(row) } : {}) };
+      ...(agent(viewer) ? { requester: row.subject, requesterInfo: requesterInfo(row), waitingSince: !last || last.fromTeam === 0 ? waitingSince(row) : null } : {}) };
+  };
+  // Lot 100 : pour l'équipe seulement, depuis quand la personne attend une réponse (son premier message après la
+  // dernière réponse de l'équipe; les notes internes ne comptent pas comme une réponse). Jamais montré à la personne.
+  const waitingSince = row => {
+    const team = sql('SELECT MAX(seq) AS s FROM support_messages WHERE ticketId=? AND internal=0 AND fromTeam=1').get(row.id)?.s ?? -1;
+    return sql('SELECT MIN(at) AS at FROM support_messages WHERE ticketId=? AND internal=0 AND fromTeam=0 AND seq>?').get(row.id, team)?.at ?? row.createdAt;
   };
   const ratingOf = id => { const r = sql('SELECT rating, comment, at FROM support_ratings WHERE ticketId=?').get(id); return r ? { rating: r.rating, label: RATINGS[r.rating], comment: r.comment, at: r.at } : null; };
   const find = (user, id) => {
@@ -75,7 +81,8 @@ export function createSupport({ db, audit, isAgent = () => false, memberOf = () 
     const result = { categories: CATEGORIES, statuses: STATUSES, agent: agent(user), tickets: mine };
     if (agent(user)) {
       result.queue = sql(`SELECT * FROM support_tickets WHERE tenantId=? AND status!='resolu' ORDER BY priority='urgente' DESC, updatedAt ASC LIMIT 100`).all(user.tenantId).map(r => publicTicket(r, user));
-      result.counts = { open: result.queue.length, urgent: result.queue.filter(t => t.priority === 'urgente').length, awaiting: result.queue.filter(t => t.awaitingTeam).length };
+      result.counts = { open: result.queue.length, urgent: result.queue.filter(t => t.priority === 'urgente').length, awaiting: result.queue.filter(t => t.awaitingTeam).length,
+        oldestWaitingSince: result.queue.map(t => t.waitingSince).filter(Boolean).sort()[0] ?? null };
       const since = new Date(clock() - 30 * 86_400_000).toISOString();
       const tally = Object.fromEntries(Object.keys(RATINGS).map(k => [k, 0]));
       for (const r of sql('SELECT rating, COUNT(*) AS n FROM support_ratings WHERE tenantId=? AND at>? GROUP BY rating').all(user.tenantId, since)) tally[r.rating] = r.n;

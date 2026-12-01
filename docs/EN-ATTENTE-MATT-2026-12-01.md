@@ -44,9 +44,11 @@ n'est supprimé qu'après la vérification, et l'hébergement MochaHost reste (z
 - Fait : le portail lit la clé partagée Amazon sous `BESOINAVOCAT_AMAZON_SHARED_SECRET`, le seul nom posé en
   production par Matt (`_SHARED_KEY` retiré de Coolify, plus lu). Membre (195 $/an, 24,70 $/mois) et Premium (63,70 $/mois, choix de Matt) sont « Ready to
   Submit » dans la console Amazon, 14 jours gratuits.
-- **Geste de Matt :** écrire dans le fil, mot pour mot, « oui, copie AppstoreAuthenticationKey.pem vers
-  BESOINAVOCAT\AMAZON et montre son contenu ». La session du PC refuse de lire ce fichier de clé (pourtant public) sur
-  une demande générale. Ensuite Claude l'ajoute dans `mobile/modules/amazon-iap/android/src/amazon/assets/` et rend la
-  vérification de la CI stricte.
+- **Geste de Matt :** copier lui-même `AppstoreAuthenticationKey.pem` (dossier Téléchargements, le plus récent) vers
+  `BESOINAVOCAT\AMAZON` avec l'Explorateur. La session du PC a refusé la copie (sécurité de Claude Code), et c'est
+  voulu de ne pas la contourner. Règle de Matt (1er décembre 2026) : le contenu de ce fichier n'est jamais affiché,
+  ni dans une session, ni dans un rapport, ni dans un commit. Il n'entre donc PAS dans le dépôt (`mobile/.gitignore`
+  ignore `*.pem`, vérifié avec `git check-ignore`) : `SIGNER.bat` le trouve dans `BESOINAVOCAT\AMAZON` et l'ajoute
+  à l'APK Amazon sur le PC, juste avant la signature (la CI vérifie ce chemin avec une fausse clé jetable).
 - **Gestes de Matt après :** signer le nouvel APK sur le PC (SIGNER.bat), puis dire oui à l'envoi des abonnements
   (Submit IAP) et de l'app à Amazon.

@@ -82,7 +82,7 @@ jobs:
           if [ -f modules/amazon-iap/android/src/amazon/assets/AppstoreAuthenticationKey.pem ]; then
             unzip -l ../out/BesoinAvocat-amazon-test.apk | grep -q 'assets/AppstoreAuthenticationKey.pem'
           else
-            echo '::warning::AppstoreAuthenticationKey.pem is not in modules/amazon-iap yet: Amazon purchases will not work in this APK.'
+            echo '::notice::This test APK has no Amazon key on purpose: the key stays on the owner PC and SIGNER.bat adds it to the Amazon APK there.'
           fi
           "$AAPT2" dump xmltree --file AndroidManifest.xml ../out/BesoinAvocat-native-test.apk > /tmp/play-manifest.txt
           if grep -q 'com.amazon' /tmp/play-manifest.txt; then echo 'The Google Play build must not contain Amazon purchase'; exit 1; fi
@@ -133,10 +133,23 @@ jobs:
           $bin = "$env:JAVA_HOME\bin"
           & "$bin\keytool.exe" -genkeypair -keystore signing.keystore -alias my-key-alias -keyalg RSA -keysize 2048 -validity 2 -storepass testpass123 -keypass testpass123 -dname CN=test
           Set-Content signing-key-info.txt "Key store file: signing.keystore`nKey store password: testpass123`nKey alias: my-key-alias`nKey password: testpass123"
+          # Throwaway stand-in for the Amazon public key, which stays on the owner's PC and is never in the repo.
+          New-Item -ItemType Directory -Force AMAZON | Out-Null
+          Set-Content AMAZON\AppstoreAuthenticationKey.pem ("-----BEGIN PUBLIC KEY-----`n" + ('A' * 392) + "`n-----END PUBLIC KEY-----")
           powershell -NoProfile -ExecutionPolicy Bypass -File .\SIGNER.ps1
           if ($LASTEXITCODE -ne 0) { throw 'SIGNER.ps1 failed' }
           if (-not (Test-Path BesoinAvocat-v2-google-play.aab) -or -not (Test-Path BesoinAvocat-v2-amazon.apk)) { throw 'signed files missing' }
           & "$bin\jarsigner.exe" -verify BesoinAvocat-v2-google-play.aab
+          if ($LASTEXITCODE -ne 0) { throw 'the signed .aab does not verify' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $apk = [IO.Compression.ZipFile]::OpenRead((Resolve-Path BesoinAvocat-v2-amazon.apk))
+          try { $entry = $apk.GetEntry('assets/AppstoreAuthenticationKey.pem') } finally { $apk.Dispose() }
+          if (-not $entry) { throw 'the Amazon .apk is missing assets/AppstoreAuthenticationKey.pem' }
+          $aabZip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path BesoinAvocat-v2-google-play.aab))
+          try { $leak = $aabZip.Entries | Where-Object { $_.Name -eq 'AppstoreAuthenticationKey.pem' } } finally { $aabZip.Dispose() }
+          if ($leak) { throw 'the Google Play .aab must not carry the Amazon key' }
+          & "$bin\java.exe" -jar apksigner.jar verify BesoinAvocat-v2-amazon.apk
+          if ($LASTEXITCODE -ne 0) { throw 'the signed Amazon .apk does not verify' }
 
   ios:
     needs: check

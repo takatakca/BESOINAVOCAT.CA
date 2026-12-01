@@ -163,8 +163,12 @@ que les durées qu'Amazon lui rend comme offertes, donc Premium au mois seulemen
   page « Shared Key » des réglages du compte), **posée en production par le propriétaire le 1er décembre 2026**. C'est
   le seul nom lu; `BESOINAVOCAT_AMAZON_SHARED_KEY` a été retiré de Coolify et n'est plus lu. Facultatif :
   `BESOINAVOCAT_AMAZON_RVS_SANDBOX=true` pour accepter les achats faits avec l'App Tester d'Amazon.
-- L'APK pour Amazon est construit avec `-PbesoinavocatStore=amazon` (SDK Amazon, récepteur, clé publique
-  `AppstoreAuthenticationKey.pem` de l'app). L'AAB pour Google Play n'a ni le SDK ni le bouton d'achat (CI : `mobile.yml`).
+- L'APK pour Amazon est construit avec `-PbesoinavocatStore=amazon` (SDK Amazon, récepteur). L'AAB pour Google Play
+  n'a ni le SDK ni le bouton d'achat (CI : `mobile.yml`).
+- La clé publique de l'app `AppstoreAuthenticationKey.pem` n'est jamais dans le dépôt (règle de Matt, `*.pem` ignoré) :
+  elle reste sur le PC dans `BESOINAVOCAT\AMAZON`, et `mobile/store-kit/SIGNER.ps1` l'ajoute dans `assets/` de l'APK
+  Amazon juste avant la signature, sans en afficher le contenu. La CI rejoue cette étape avec une fausse clé jetable
+  et vérifie qu'elle est dans l'APK Amazon et absente de l'AAB Google Play.
 
 ## 5. Ce qui n'est pas fait (volontairement)
 

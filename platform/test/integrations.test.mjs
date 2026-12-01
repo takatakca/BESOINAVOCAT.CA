@@ -53,7 +53,7 @@ function fixture(t, extra = {}) {
   const clock = () => time;
   const communications = createCommunications({ db: store.db, access: store.access, audit: store.audit, clock });
   const fake = providers();
-  const env = { APP_ORIGIN: ORIGIN, [`${base}INTEGRATIONS_KEY_FILE`]: keyFile, ...credentials, ...extra };
+  const env = { APP_ORIGIN: ORIGIN, BESOINAVOCAT_ALLOW_SANDBOX_CONNECTORS: 'true', [`${base}INTEGRATIONS_KEY_FILE`]: keyFile, ...credentials, ...extra };
   const make = (overrides = {}) => createIntegrations({ db: store.db, access: store.access, audit: store.audit, config: integrationConfiguration({ ...env, ...overrides }), fetch: fake.fetch, clock });
   t.after(() => { store.close(); assert.equal(dirname(dir), resolve(tmpdir())); assert.ok(basename(dir).startsWith('ba-integrations-')); rmSync(dir, { recursive: true, force: true }); });
   const appointment = (kind = 'video') => communications.schedule(users.lawyer, caseId, { kind, title: 'Consultation synthétique', scheduledAt: '2026-11-03T15:00:00Z' }, randomUUID());
@@ -552,4 +552,12 @@ test('D-048: a missing key file is created once when credentials exist, and an e
   writeFileSync(open, randomBytes(32), { mode: 0o644 });
   chmodSync(open, 0o644);
   assert.equal(f.make({ [`${base}INTEGRATIONS_KEY_FILE`]: open }).list(users.lawyer).engine.reason, 'key_invalid');
+});
+
+test('lot 109: DocuSign demo and QuickBooks sandbox stay off unless explicitly allowed; production turns them on', () => {
+  const keys = { APP_ORIGIN: 'https://portail.example.test', BESOINAVOCAT_DOCUSIGN_CLIENT_ID: 'ds-client', BESOINAVOCAT_DOCUSIGN_CLIENT_SECRET: 'ds-secret-value', BESOINAVOCAT_QUICKBOOKS_CLIENT_ID: 'qb-client', BESOINAVOCAT_QUICKBOOKS_CLIENT_SECRET: 'qb-secret-value' };
+  assert.deepEqual(Object.keys(integrationConfiguration(keys).oauth), []);
+  assert.deepEqual(Object.keys(integrationConfiguration({ ...keys, BESOINAVOCAT_DOCUSIGN_ENVIRONMENT: 'demo', BESOINAVOCAT_QUICKBOOKS_ENVIRONMENT: 'sandbox' }).oauth), []);
+  assert.deepEqual(Object.keys(integrationConfiguration({ ...keys, BESOINAVOCAT_DOCUSIGN_ENVIRONMENT: 'production', BESOINAVOCAT_QUICKBOOKS_ENVIRONMENT: 'production' }).oauth).sort(), ['docusign', 'quickbooks']);
+  assert.deepEqual(Object.keys(integrationConfiguration({ ...keys, BESOINAVOCAT_ALLOW_SANDBOX_CONNECTORS: 'true' }).oauth).sort(), ['docusign', 'quickbooks']);
 });

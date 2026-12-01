@@ -103,6 +103,11 @@ export function integrationConfiguration(env = process.env) {
   for (const [id, prefix] of Object.entries(ENV_PREFIX)) {
     const clientId = setting(env, `BESOINAVOCAT_${prefix}_CLIENT_ID`, 4, 512), clientSecret = setting(env, `BESOINAVOCAT_${prefix}_CLIENT_SECRET`);
     const definition = oauthDefinition(id, env);
+    // Lot 109 : rien en bac à sable devant les clients (demande du propriétaire, 1er décembre). DocuSign « demo » et QuickBooks
+    // « sandbox » ne touchent que des comptes d'essai : le connecteur reste éteint tant que l'environnement n'est pas « production »,
+    // sauf BESOINAVOCAT_ALLOW_SANDBOX_CONNECTORS=true (tests et poste de développement seulement).
+    const sandbox = (id === 'docusign' && (env.BESOINAVOCAT_DOCUSIGN_ENVIRONMENT || 'demo') !== 'production') || (id === 'quickbooks' && (env.BESOINAVOCAT_QUICKBOOKS_ENVIRONMENT || 'sandbox') !== 'production');
+    if (sandbox && env.BESOINAVOCAT_ALLOW_SANDBOX_CONNECTORS !== 'true') continue;
     if (clientId && clientSecret && definition) oauth[id] = Object.freeze({ ...definition, clientId, clientSecret });
   }
   const webhooks = Object.freeze({ zoom: setting(env, 'BESOINAVOCAT_ZOOM_WEBHOOK_SECRET'), stripe: setting(env, 'BESOINAVOCAT_STRIPE_WEBHOOK_SECRET'),

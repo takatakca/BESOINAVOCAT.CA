@@ -837,7 +837,7 @@ test('lot 18 (replaces lot 11): the preview Réglages shows the account-settings
 // logo, mentions, robot guide et pop-up, captures, choix de langue FR/EN, fonctions, intégrations, applications,
 // forfaits, avocats. Rien d'inventé : pas de chiffres d'usage, pas d'avis, pas de nom d'avocat. Le parcours de
 // connexion et d'inscription (lot 12 et avant) ne change pas.
-const FRONT_HEALTH = { status: 'ok', loginConfigured: true, emailCodeConfigured: true, clientSignup: true, googleSignIn: true, lawyerSpace: { url: './avocat', trialDays: 14 } };
+const FRONT_HEALTH = { connectors: { zoom: true, microsoft365: true, clio: true, quickbooks: true }, status: 'ok', loginConfigured: true, emailCodeConfigured: true, clientSignup: true, googleSignIn: true, lawyerSpace: { url: './avocat', trialDays: 14 } };
 test('lot 13: the signed-out front page shows the logo, the promise, the sign-in card, screenshots, the guide, every feature group, integrations, apps, plans, the firms band, a FAQ and a footer', () => {
   const h = harness();
   h.ui.state.mode = 'signedout'; h.ui.state.health = { ...FRONT_HEALTH };
@@ -1306,4 +1306,13 @@ test('lot 108: an integration in activation appears on the front page, as live, 
   const html = h.main();
   assert.match(html, /<strong>Google Agenda<\/strong><span class="front-state live">En ligne<\/span>/u);
   assert.doesNotMatch(html, /<strong>DocuSign<\/strong>/u, 'not configured, so not shown');
+});
+
+test('lot 109: a connector the server does not announce (sandbox, missing keys) is not on the front page', () => {
+  const h = harness();
+  h.ui.state.mode = 'signedout'; h.ui.state.health = { ...FRONT_HEALTH, connectors: { zoom: true } };
+  h.ui.render();
+  const html = h.main();
+  assert.match(html, /<strong>Zoom<\/strong><span class="front-state live">En ligne<\/span>/u);
+  for (const name of ['QuickBooks Online', 'Clio Manage', 'Outlook · Microsoft 365', 'DocuSign']) assert.doesNotMatch(html, new RegExp(`<strong>${name}</strong>`, 'u'), name);
 });

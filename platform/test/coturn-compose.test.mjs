@@ -16,7 +16,7 @@ test('coturn refuses to relay toward private, loopback and metadata addresses', 
   for (const range of ['10.0.0.0-10.255.255.255', '127.0.0.0-127.255.255.255', '169.254.0.0-169.254.255.255', '172.16.0.0-172.31.255.255', '192.168.0.0-192.168.255.255']) {
     assert.ok(compose.includes(`--denied-peer-ip=${range}`), range);
   }
-  assert.match(compose, /--no-loopback-peers/);
+  assert.doesNotMatch(compose, /--no-loopback-peers/); // coturn 4.6 refuse cette option et refuse déjà la boucle locale par défaut
   assert.match(compose, /--no-cli/);
 });
 

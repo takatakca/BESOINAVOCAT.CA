@@ -13,6 +13,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 76 (2026-12-01) : la personne cliente voit quand le numéro du Barreau de son avocat n'est pas encore vérifié
+
+- Dans « Votre avocat », à côté de « Membre du Barreau vérifié par BesoinAvocat » (lot 58), un avocat du dossier dont le numéro n'est pas encore vérifié porte « Numéro du Barreau pas encore vérifié par BesoinAvocat ». Rien n'est dit de plus (ni « introuvable », ni le numéro).
+- API : people[].barVerified vaut false pour un avocat du dossier avec un espace avocat actif et non vérifié; absent sinon.
+- Fichiers : lib/store.mjs, public/app.js, public/styles.css, test/bar-verification.test.mjs, test/bar-rejected-block.test.mjs. Capture : /mnt/project-files/dashboard/lot76/.
+
 ## Lot 75 (2026-12-01) : l'avocat est avisé du résultat de la vérification du Barreau; en-tête téléphone
 
 - Quand l'équipe marque un numéro « Vérifié » ou « Introuvable », l'avocat reçoit un avis direct (courriel confirmé + appareils inscrits, lien vers /avocat). Le numéro n'est jamais écrit dans le courriel. « Annuler » n'envoie rien.

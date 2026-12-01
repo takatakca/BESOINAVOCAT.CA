@@ -651,3 +651,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 03:45 UTC — Dashboard — DÉBUT ET PR lot 74 : numéro du Barreau « rejected » → 403 BAR_REJECTED pour rejoindre/accepter/dossiers prêts; état de vérification dans l'espace avocat; plus aucun attribut style dans avocat.js. Fichiers : server.mjs, public/avocat.js, public/avocat.css, test/bar-rejected-block.test.mjs.
 - 2026-12-01 03:50 UTC — Dashboard — FUSION lot 74 : PR #198 fusionnée (914fba8).
 - 2026-12-01 04:05 UTC — Dashboard — DÉBUT ET PR lot 75 : avis bar_verified / bar_rejected à l'avocat (notifyPerson), en-tête /avocat sur deux lignes sur téléphone. Fichiers : lib/notifications.mjs, server.mjs, public/avocat.css, test/bar-check-notice.test.mjs.
+- 2026-12-01 03:50 UTC — Dashboard — FUSION lot 75 : PR #199 fusionnée (cc2a695), en ligne 03:49 UTC.
+- 2026-12-01 04:10 UTC — Dashboard — DÉBUT ET PR lot 76 : people[].barVerified=false pour l'avocat non vérifié; « Numéro du Barreau pas encore vérifié par BesoinAvocat » dans la carte « Votre avocat ». Fichiers : lib/store.mjs, public/app.js, public/styles.css, tests.

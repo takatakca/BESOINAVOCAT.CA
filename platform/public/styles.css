@@ -1928,6 +1928,7 @@ tr.is-revealed { outline-offset: -2px; }
 /* Lot 58 : avocat vérifié au Barreau */
 .bar-verified { display: inline-flex; align-items: center; gap: .35rem; margin-left: .5rem; padding: .1rem .55rem; border-radius: 999px; background: #e8f3ec; color: #1f5d3a; font-size: .82rem; font-weight: 600; }
 .bar-verified svg { width: 14px; height: 14px; }
+.bar-pending { display: flex; width: fit-content; align-items: center; margin: .4rem 0 0; padding: .2rem .6rem; border-radius: 10px; background: var(--amber-bg); color: var(--amber); font-size: .82rem; font-weight: 600; }
 .security-list li .tile-actions { margin-left: auto; flex-wrap: wrap; }
 
 /* Lot 59 : avertissement anti-fraude sous un message reçu */

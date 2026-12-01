@@ -28,7 +28,7 @@ test('lot 58: support verifies a lawyer’s Barreau number; the dossier shows ba
     const invite = await req(`/api/cases/${caseId}/invitations`, 'client', 'POST', {});
     assert.equal((await req('/api/lawyer/join', 'avocate', 'POST', { code: invite.json.code })).status, 200);
     const before = await req(`/api/cases/${caseId}`, 'client');
-    assert.equal(Object.values(before.json.people).find(p => p.name === 'Me Avocate Fictive').barVerified, undefined);
+    assert.equal(Object.values(before.json.people).find(p => p.name === 'Me Avocate Fictive').barVerified, false, 'lot 76: the client sees the number is not verified yet');
 
     assert.equal((await req('/api/support/lawyers', 'client')).status, 404, 'a client never sees the queue');
     assert.equal((await req('/api/support/lawyers', 'avocate')).status, 404);

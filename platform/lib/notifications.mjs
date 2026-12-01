@@ -93,6 +93,22 @@ export function createNotifications({ db, audit, config = notificationConfigurat
     return response.status >= 200 && response.status < 300 ? { ok: true, detail: id ? `id ${id}` : '' } : { ok: false, detail: `http ${response.status}` };
   }
 
+  // Lot 69 : l'ancienne adresse confirmée est prévenue quand l'adresse des avis change ou est retirée (même si les avis
+  // étaient en pause). La nouvelle adresse n'y est jamais écrite en entier. Jamais bloquant.
+  const maskEmail = email => { const [name, domain] = String(email).split('@'); return `${name.slice(0, 1)}•••@${domain || ''}`; };
+  async function warnOldAddress(user, old, next) {
+    if (!config.configured || !old || old.status !== 'verified' || (next && old.email === next)) return false;
+    const lines = [next
+      ? `L’adresse qui reçoit les avis de votre compte BesoinAvocat vient d’être remplacée par ${maskEmail(next)}. Cette adresse-ci (${old.email}) ne recevra plus d’avis.`
+      : `L’adresse ${old.email} a été retirée des avis de votre compte BesoinAvocat. Vous ne recevrez plus d’avis par courriel.`,
+    'Si c’était vous, rien à faire. Sinon, ouvrez le portail, Réglages, « Sécurité de mon compte », touchez « Déconnecter mes autres appareils », puis écrivez au service à la clientèle (catégorie « Sécurité »).'];
+    try {
+      const result = await deliver(old.email, 'BesoinAvocat · L’adresse de vos avis a changé', lines);
+      record({ tenantId: user.tenantId, subject: user.subject }, null, 'email_changed', result.ok ? 'sent' : 'failed', result.detail);
+      return result.ok;
+    } catch { return false; }
+  }
+
   // Recipients of a case event, with their role re-read now. Never the person who caused the event.
   function recipients(actor, caseId, kind, sender) {
     return caseAudience(db, actor, caseId, kind, sender).map(subject => sql("SELECT * FROM notification_contacts WHERE tenantId=? AND subject=? AND status='verified' AND paused=0").get(actor.tenantId, subject)).filter(Boolean);
@@ -146,6 +162,7 @@ export function createNotifications({ db, audit, config = notificationConfigurat
       const codes = sql("SELECT COUNT(*) AS n FROM notification_log WHERE tenantId=? AND subject=? AND kind='verification' AND at>?").get(user.tenantId, user.subject, time - 3600000).n;
       if (codes >= MAX_CODES_PER_HOUR) throw new HttpError(429, 'TOO_MANY_CODES', 'Trop de codes envoyés. Réessayez dans une heure.');
       const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+      const previous = contact(user);
       const at = iso();
       sql(`INSERT INTO notification_contacts (tenantId,subject,email,status,paused,codeHash,codeExpiresAt,attempts,consentAt,verifiedAt,updatedAt) VALUES (?,?,?,'pending',0,?,?,0,?,NULL,?)
         ON CONFLICT(tenantId,subject) DO UPDATE SET email=excluded.email, status='pending', paused=0, codeHash=excluded.codeHash, codeExpiresAt=excluded.codeExpiresAt, attempts=0, consentAt=excluded.consentAt, verifiedAt=NULL, updatedAt=excluded.updatedAt`)
@@ -153,6 +170,7 @@ export function createNotifications({ db, audit, config = notificationConfigurat
       const result = await deliver(email, 'BesoinAvocat · Code de confirmation', [`Votre code de confirmation : ${code}`, 'Saisissez-le dans Réglages, « Courriels d’avis ». Il expire dans 15 minutes. Si vous n’avez rien demandé, ignorez ce message.']);
       record({ tenantId: user.tenantId, subject: user.subject }, null, 'verification', result.ok ? 'sent' : 'failed', result.detail);
       audit(user, null, 'notifications.email_registered', null, { sent: result.ok });
+      await warnOldAddress(user, previous, email);
       if (!result.ok) throw new HttpError(502, 'EMAIL_NOT_SENT', 'Le code n’a pas pu être envoyé. Vérifiez l’adresse, puis réessayez.');
       return { contact: publicContact(contact(user)) };
     },
@@ -181,9 +199,11 @@ export function createNotifications({ db, audit, config = notificationConfigurat
       audit(user, null, value.paused ? 'notifications.paused' : 'notifications.resumed', null, {});
       return { contact: publicContact(contact(user)) };
     },
-    remove(user) {
+    async remove(user) {
+      const previous = contact(user);
       const changes = sql('DELETE FROM notification_contacts WHERE tenantId=? AND subject=?').run(user.tenantId, user.subject).changes;
       if (changes) audit(user, null, 'notifications.email_removed', null, {});
+      if (changes) await warnOldAddress(user, previous, null);
       return { removed: changes > 0, contact: null };
     },
     caseEvent,

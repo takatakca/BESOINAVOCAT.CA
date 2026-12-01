@@ -811,7 +811,7 @@ export function createApp({
       if (path === '/api/notifications/push/subscribe') return json(res, 200, push.subscribe(user, await readJson(req, 4096)));
       if (path === '/api/notifications/push/unsubscribe') return json(res, 200, push.unsubscribe(user, await readJson(req, 4096)));
       if (path === '/api/notifications/push/test') { fields(await readJson(req, 128, { allowEmpty: true }), []); return json(res, 200, await push.test(user)); }
-      if (path === '/api/notifications/remove') { fields(await readJson(req, 128, { allowEmpty: true }), []); return json(res, 200, notifications.remove(user)); }
+      if (path === '/api/notifications/remove') { fields(await readJson(req, 128, { allowEmpty: true }), []); return json(res, 200, await notifications.remove(user)); }
       throw new HttpError(404, 'NOT_FOUND', 'Ressource introuvable.');
     }
     // The person's own private calendar link (lib/calendar-feed.mjs).

@@ -707,3 +707,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 15:00 UTC — Dashboard — DÉBUT ET PR lot 102 : index auteur pour messages et temps (copie de mes renseignements). Fichiers : lib/store.mjs, test/export-indexes.test.mjs.
 - 2026-12-01 15:15 UTC — Dashboard — FUSION lot 102 : PR #226 fusionnée (e633d1c), déploiement demandé.
 - 2026-12-01 15:25 UTC — Dashboard — DÉBUT ET PR lot 103 : avis aux membres du dossier quand l'avocat change de nom. Fichiers : lib/notifications.mjs, lib/lawyer-accounts.mjs, server.mjs, test/lawyer-renamed-notice.test.mjs.
+- 2026-12-01 15:40 UTC — Dashboard — FUSION lot 103 : PR #227 fusionnée (041e273), déployée.
+- 2026-12-01 15:50 UTC — Dashboard — DÉBUT ET PR lot 104 : changements de nom d'avocat dans « Sécurité de mon compte ». Fichiers : server.mjs, lib/security-activity.mjs, public/live.js, test/lawyer-renamed-activity.test.mjs.

@@ -66,7 +66,14 @@ export function createSecurityActivity({ db, names = () => ({}), devices = () =>
       const barOf = subject => { if (!hasBar) return null; const row = sql('SELECT barVerifiedAt FROM lawyer_accounts WHERE tenantId=? AND subject=? AND active=1').get(user.tenantId, subject); return row ? Boolean(row.barVerifiedAt) : null; };
       const arrivals = joined.map(r => ({ at: r.createdAt, caseId: r.caseId, caseTitle: r.title, barVerified: barOf(r.subject),
         who: joinedNames[r.subject] || ({ owner: 'Responsable du dossier', lawyer: 'Avocat', client: 'Personne cliente' })[r.role] || 'Ancien membre du dossier' }));
-      return { since, mine, alerts, arrivals, devices: devices(user) };
+      // Lot 104 : un avocat de mes dossiers a changé le nom affiché (ancien et nouveau nom, 30 jours).
+      const renames = sql(`SELECT a.createdAt, a.caseId, a.details, c.title FROM audit_events a${by('audit_action_time')}
+        JOIN members m ON m.tenantId=a.tenantId AND m.caseId=a.caseId AND m.subject=?
+        JOIN cases c ON c.tenantId=a.tenantId AND c.id=a.caseId
+        WHERE a.tenantId=? AND a.subject!=? AND a.createdAt>? AND a.action='lawyer.renamed' ORDER BY a.createdAt DESC LIMIT 40`)
+        .all(user.subject, user.tenantId, user.subject, since)
+        .map(r => { let d = {}; try { d = JSON.parse(r.details || '{}'); } catch { d = {}; } return { at: r.createdAt, caseId: r.caseId, caseTitle: r.title, from: typeof d.from === 'string' ? d.from : null, to: typeof d.to === 'string' ? d.to : null }; });
+      return { since, mine, alerts, arrivals, renames, devices: devices(user) };
     },
   };
 }

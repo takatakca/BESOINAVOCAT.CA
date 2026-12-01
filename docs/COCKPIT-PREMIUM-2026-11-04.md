@@ -13,6 +13,13 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 104 (2026-12-01) : changements de nom visibles dans « Sécurité de mon compte »
+
+- `server.mjs` : un vrai changement de nom d'avocat (lot 103) est inscrit dans chaque dossier (`lawyer.renamed`, ancien et nouveau nom, que les membres voyaient déjà).
+- `lib/security-activity.mjs` : `renames` (30 jours), pour les autres membres seulement; ni l'avocat ni une personne hors du dossier ne les voit.
+- `public/live.js` : section « Changements de nom dans vos dossiers » sous les arrivées : « Me Nouveau Nom · s’appelait Me Ancien Nom · dossier · date », avec le conseil de ne rien payer hors du portail et de signaler.
+- Test : `test/lawyer-renamed-activity.test.mjs`.
+
 ## Lot 103 (2026-12-01) : avis aux clients quand l'avocat change de nom
 
 - `lib/notifications.mjs` : avis `lawyer_renamed` (« Le nom de l’avocat de votre dossier a changé »), aux autres membres de chacun des dossiers de l'avocat, jamais à l'avocat. Le courriel ne nomme ni le dossier ni l'avocat; il dit que la vérification du Barreau sera refaite et de ne rien payer ni transmettre hors du portail si le changement surprend.

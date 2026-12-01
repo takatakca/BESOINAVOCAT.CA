@@ -723,3 +723,11 @@ test('lot 60: the public « Votre sécurité » page lists only protections that
   assert.match(app, /href="\/securite"/u);
   assert.match(live, /href="\/securite"/u);
 });
+
+test('lot 61: the video room chat names people, never a raw account identifier; the support queue shows who wrote', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(live, /m\.authorSubject \|\| 'Auteur non précisé'/u);
+  assert.match(live, /function chatAuthor\(subject\)/u);
+  assert.match(live, /class="support-who"/u);
+});

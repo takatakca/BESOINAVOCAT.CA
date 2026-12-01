@@ -103,3 +103,17 @@ test('lot 55: a team answer notifies the person; a « sécurité » request noti
   assert.deepEqual(await notifications.direct(agent, ['personne'], 'support_answered'), { sent: 0 }, 'deduplicated for 10 minutes');
   assert.deepEqual(await notifications.direct(agent, ['personne'], 'message_posted'), { sent: 0 }, 'only direct kinds go through direct()');
 });
+
+test('lot 61: the team sees who wrote (name, client or lawyer, account email); the person never sees that block', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { createSupport } = await import('../lib/support.mjs');
+  const db = new DatabaseSync(':memory:');
+  const support = createSupport({ db, audit: () => {}, isAgent: u => u.subject === 'agent', who: (tenantId, subject) => (subject === 'personne' ? { name: 'Personne Fictive', kind: 'Client', email: 'p@example.test' } : null) });
+  const person = { tenantId: 't1', subject: 'personne' }, agent = { tenantId: 't1', subject: 'agent' };
+  const made = support.create(person, { category: 'acces', title: 'Connexion', body: 'Je ne reçois pas le code' }).ticket;
+  assert.equal(made.requesterInfo, undefined);
+  assert.equal(support.overview(person).tickets[0].requesterInfo, undefined);
+  assert.deepEqual(support.overview(agent).queue[0].requesterInfo, { name: 'Personne Fictive', kind: 'Client', email: 'p@example.test' });
+  const broken = createSupport({ db, audit: () => {}, isAgent: () => true, who: () => { throw new Error('x'); } });
+  assert.equal(broken.overview(agent).queue[0].requesterInfo, null, 'a lookup failure never breaks the queue');
+});

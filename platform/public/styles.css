@@ -1936,3 +1936,11 @@ tr.is-revealed { outline-offset: -2px; }
 
 /* Lot 61 : qui écrit, dans la file de soutien */
 .support-who { display: block; color: var(--muted, #5b6170); }
+
+/* Lot 64 : réponses rapides du service à la clientèle */
+.support-faq { margin: 0 0 1rem; padding: .75rem .9rem; border: 1px solid var(--line, #e4e0d6); border-radius: 12px; background: var(--surface-2, #faf8f2); }
+.support-faq-title { margin: 0 0 .4rem; font-weight: 700; }
+.support-faq details { border-top: 1px solid var(--line, #e4e0d6); padding: .45rem 0; }
+.support-faq details:first-of-type { border-top: 0; }
+.support-faq summary { cursor: pointer; font-weight: 600; }
+.support-faq details p { margin: .35rem 0 0; }

@@ -731,3 +731,13 @@ test('lot 61: the video room chat names people, never a raw account identifier; 
   assert.match(live, /function chatAuthor\(subject\)/u);
   assert.match(live, /class="support-who"/u);
 });
+
+test('lot 64: quick answers appear above the help request form, taken from the public help page', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
+  const aide = await readFile(new URL('../public/aide.html', import.meta.url), 'utf8');
+  assert.match(live, /\$\{SUPPORT_FAQ\}<form data-live-form="support-create"/u);
+  assert.match(live, /Réponses rapides/u);
+  assert.ok(aide.includes('« Ajouter avec provenance »') && live.includes('« Ajouter avec provenance »'), 'same wording as /aide');
+  assert.match(live, /<a href="\/securite">Votre sécurité<\/a>/u);
+});

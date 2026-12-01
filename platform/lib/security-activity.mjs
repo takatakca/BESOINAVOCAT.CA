@@ -22,6 +22,7 @@ const MINE = Object.freeze({
   'invitation.accepted': 'Invitation à un dossier acceptée',
   'support.ticket.created': 'Demande d’aide envoyée',
   'security.new_device': 'Connexion depuis un nouvel appareil',
+  'security.sign_out_others': 'Autres appareils déconnectés',
 });
 const ALERTS = ['call.verification.invalid', 'call.verification.blocked'];
 const DAY = 86_400_000;

@@ -145,7 +145,7 @@ async function readGrant(config, subject, extraGrants) {
   } finally { await handle?.close(); }
 }
 
-export function createBrowserSessions({ config = browserSessionConfiguration(), fetchImpl = fetch, now = Date.now, extraGrants = null } = {}) {
+export function createBrowserSessions({ config = browserSessionConfiguration(), fetchImpl = fetch, now = Date.now, extraGrants = null, sessionCutoff = null } = {}) {
   const settings = normalizeConfiguration(config);
   let sessions = null;
   try { if (settings) sessions = createSessionStore(settings); } catch { /* fail closed; no private paths or provider details logged */ }
@@ -217,7 +217,7 @@ export function createBrowserSessions({ config = browserSessionConfiguration(), 
     const identity = await readGrant(settings, subject, extraGrants);
     if (expiresAt <= now()) throw unauthenticated();
     const token = randomBytes(32).toString('base64url');
-    sessions.set(hash(token), { accessToken, subject, tenantId: identity.tenantId, expiresAt }, now(), reservation);
+    sessions.set(hash(token), { accessToken, subject, tenantId: identity.tenantId, expiresAt, issuedAt: now() }, now(), reservation);
     return Object.freeze({ identity, expiresAt,
       setCookie: `${BROWSER_SESSION_COOKIE}=${token}; ${COOKIE_ATTRIBUTES}; Max-Age=${Math.max(0, Math.floor((expiresAt - now()) / 1000))}` });
   }
@@ -311,6 +311,9 @@ export function createBrowserSessions({ config = browserSessionConfiguration(), 
     const key = token ? hash(token) : null;
     const session = key ? sessions.get(key, now()) : null;
     if (!session) throw unauthenticated();
+    // Lot 65 : « Déconnecter mes autres appareils ». Une session ouverte avant la coupure est refusée, sauf celle qui l'a demandée.
+    const cut = typeof sessionCutoff === 'function' ? sessionCutoff(session.tenantId, session.subject) : null;
+    if (cut && (Number(session.issuedAt) || 0) <= cut.cutoff && key !== cut.keepKey) { sessions.delete(key); throw unauthenticated(); }
     const reservation = sessions.reserveResolve(now());
     try {
       const subject = await verifiedSubject(session.accessToken);
@@ -326,6 +329,9 @@ export function createBrowserSessions({ config = browserSessionConfiguration(), 
     } finally { sessions.release(reservation); }
   }
 
+  // Empreinte du jeton de cette session (jamais le jeton) : sert à garder la session qui déconnecte les autres.
+  function sessionKey(cookieHeader) { const token = cookieToken(cookieHeader); return token ? hash(token) : null; }
+
   function logout(cookieHeader) {
     const token = cookieToken(cookieHeader);
     if (token && sessions) sessions.delete(hash(token));
@@ -334,7 +340,7 @@ export function createBrowserSessions({ config = browserSessionConfiguration(), 
 
   return Object.freeze({ configured: Boolean(settings && sessions), emailCodeConfigured: Boolean(settings && sessions && settings.emailCodeEnabled),
     googleConfigured: Boolean(settings && sessions && settings.googleEnabled), clearFlowCookie,
-    login, requestEmailCode, verifyEmailCode, googleStart, googleCallback, resolve, logout,
+    login, requestEmailCode, verifyEmailCode, googleStart, googleCallback, resolve, logout, sessionKey,
     assertMutation: req => assertBrowserMutation(req, settings?.appOrigin),
     clear: () => sessions?.close() });
 }

@@ -138,7 +138,8 @@
     const sessionVersion = state.sessionVersion;
     const method = options.method || 'GET';
     const headers = { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers, ...(!['GET', 'HEAD'].includes(method) ? { 'X-Requested-With': 'XMLHttpRequest' } : {}) };
-    const response = await fetch(path, { cache: 'no-store', ...options, credentials: 'same-origin', headers });
+    const { rateRetried, ...fetchOptions } = options;
+    const response = await fetch(path, { cache: 'no-store', ...fetchOptions, credentials: 'same-origin', headers });
     if (sessionVersion !== state.sessionVersion) throw new Error('Cette réponse appartient à une session fermée.');
     if (response.status === 401) {
       const authAttempt = path.startsWith('/api/auth/');
@@ -146,6 +147,14 @@
       const error = new Error(path === '/api/auth/email/verify' ? 'Code non valide ou expiré. Vérifiez le code reçu pour ce portail.' : authAttempt ? 'Connexion non valide. Vérifiez votre adresse courriel et votre code.' : 'La session a expiré. Reconnectez-vous.');
       error.status = 401;
       throw error;
+    }
+    // Lot 65 : plafond de requêtes du compte (lot 63). Une lecture refusée est relancée une seule fois après la pause
+    // demandée par le serveur (au plus 5 s), sans rien afficher; une écriture n'est jamais relancée toute seule.
+    if (response.status === 429 && ['GET', 'HEAD'].includes(method) && !options.rateRetried) {
+      const seconds = Math.min(5, Math.max(1, Number(response.headers.get('Retry-After')) || 2));
+      await new Promise(done => window.setTimeout(done, seconds * 1000));
+      if (sessionVersion !== state.sessionVersion) throw new Error('Cette réponse appartient à une session fermée.');
+      return api(path, { ...options, rateRetried: true });
     }
     if (options.asBlob && response.ok) {
       const blob = await response.blob();

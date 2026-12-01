@@ -13,6 +13,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 67 (2026-12-01) : avis quand le numéro de téléphone du compte change
+
+- Comme une banque : quand une personne enregistre, change ou retire le numéro où son avocat peut la joindre, elle reçoit aussitôt un avis « Le numéro de téléphone de votre compte a changé » (courriel confirmé et appareils inscrits). Le numéro lui-même n'est jamais écrit dans l'avis. Si ce n'était pas elle, l'avis la guide vers « Déconnecter mes autres appareils » et le service à la clientèle.
+- La copie automatique du numéro depuis le formulaire de demande n'envoie pas d'avis.
+- L'avis « Nouvelle connexion » ne parle plus de mot de passe (le portail se connecte par code ou Google) : il renvoie lui aussi à « Déconnecter mes autres appareils ».
+
 ## Lot 66 (2026-12-01) : « Signaler ce message »
 
 - Sous chaque message reçu dans les Échanges d'un dossier (jamais sous les siens), un lien discret « Signaler ce message ». Il ouvre une demande au service à la clientèle déjà classée « Sécurité » (donc en tête de file), avec le sujet « Message suspect » et le message recopié (auteur, heure, texte, au plus 1 500 caractères).

@@ -185,6 +185,12 @@ Pas d'app développeur à créer : Notarius ouvre son API par entente de partena
 
 Documentation : [API CanLII](https://github.com/canlii/API_documentation/blob/master/EN.md).
 
+### Amazon — paiements intégrés Appstore (réceptions)
+
+1. L'application BesoinAvocat vend ses abonnements dans l'Amazon Appstore par l'API de paiements intégrés (IAP) d'Amazon — exigé depuis le rejet de l'Appstore du 1er décembre 2026 (paiements numériques sans l'API IAP d'Amazon).
+2. La « Shared Key » du compte développeur (Groupe TAKATAK / Quadro Holdings Ltée, valide pour tout le compte) sert à valider les reçus côté serveur. Phrase exacte d'Amazon : « The shared key is unique to your developer account. Utilize it to validate transactions outside of your app. »
+3. Variable : `BESOINAVOCAT_AMAZON_SHARED_SECRET` — posée dans Coolify (production) le 1er décembre 2026. La clé ne s'écrit jamais dans le dépôt.
+
 ## Vérifier avec un vrai compte (à faire après la configuration)
 
 Les tests du dépôt ne prouvent rien sur les vrais comptes. Pour chaque fournisseur configuré, l'avocat de test vérifie :

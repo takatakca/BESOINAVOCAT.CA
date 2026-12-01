@@ -13,6 +13,11 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 82 (2026-12-01) : demande « Mes renseignements » depuis le portail
+
+- Nouvelle catégorie du service à la clientèle : « Mes renseignements personnels » (copie, correction, suppression du compte ou de certaines données). Dans « Sécurité de mon compte », section « Vos renseignements » : un bouton ouvre la demande déjà remplie (catégorie, sujet, texte à garder ou effacer). La demande part du compte déjà vérifié; la réponse arrive dans le service à la clientèle. Lien vers /suppression-compte (ce qui est supprimé et gardé), texte légal inchangé.
+- Fichiers : lib/support.mjs, public/live.js, test/privacy-request.test.mjs. Captures : /mnt/project-files/dashboard/lot82/.
+
 ## Lot 81 (2026-12-01) : avis de service aussi dans l'espace avocat
 
 - L'avis publié par l'équipe (lot 80) s'affiche en encadré en haut de /avocat, masquable pour la session.

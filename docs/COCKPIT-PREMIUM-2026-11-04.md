@@ -13,6 +13,11 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 66 (2026-12-01) : « Signaler ce message »
+
+- Sous chaque message reçu dans les Échanges d'un dossier (jamais sous les siens), un lien discret « Signaler ce message ». Il ouvre une demande au service à la clientèle déjà classée « Sécurité » (donc en tête de file), avec le sujet « Message suspect » et le message recopié (auteur, heure, texte, au plus 1 500 caractères).
+- La personne relit, complète « Pourquoi il me semble suspect » et envoie elle-même : rien ne part sans son clic. Sans cette copie, l'équipe ne verrait que le numéro du dossier.
+
 ## Lot 65 (2026-12-01) : « Déconnecter mes autres appareils »
 
 - Dans Réglages, « Sécurité de mon compte », sous la liste des appareils : un bouton « Déconnecter mes autres appareils ». Le premier clic demande « Confirmer », le second ferme toutes les autres sessions ouvertes dans un navigateur. L'appareil qui fait la demande reste connecté; les autres devront entrer un nouveau code. La ligne « Autres appareils déconnectés » s'ajoute au journal de sécurité.

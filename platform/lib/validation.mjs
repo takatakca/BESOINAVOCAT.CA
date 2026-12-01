@@ -54,6 +54,25 @@ export function checkFileContent(mimeType, bytes) {
   if (check && !check(b)) throw invalid('Le contenu du fichier ne correspond pas à son type. Vérifiez le fichier et réessayez.');
 }
 
+// Lot 86 : un nom de fichier ne peut pas déguiser un programme. Les extensions qui s'exécutent d'un double-clic
+// (Windows, macOS, Linux, Android), les pages web, les documents Office à macros et les raccourcis sont refusés, même
+// quand le contenu est du texte. Les caractères invisibles qui inversent le sens d'écriture (« fdp.exe » affiché
+// « exe.pdf ») sont aussi refusés.
+const DANGEROUS_EXTENSIONS = new Set(['exe', 'com', 'bat', 'cmd', 'scr', 'pif', 'msi', 'msp', 'mst', 'cpl', 'scf', 'lnk', 'url', 'reg', 'inf', 'hta',
+  'vbs', 'vbe', 'js', 'jse', 'mjs', 'wsf', 'wsh', 'ws', 'ps1', 'psm1', 'psd1', 'msc', 'gadget', 'application', 'appref-ms', 'jar', 'jnlp',
+  'html', 'htm', 'xhtml', 'shtml', 'svg', 'svgz', 'xsl', 'mht', 'mhtml', 'swf',
+  'docm', 'dotm', 'xlsm', 'xltm', 'xlam', 'pptm', 'potm', 'ppam', 'ppsm', 'sldm',
+  'app', 'command', 'tool', 'pkg', 'mpkg', 'dmg', 'workflow', 'sh', 'bash', 'zsh', 'csh', 'run', 'bin', 'elf', 'deb', 'rpm', 'apk', 'ipa',
+  'iso', 'img', 'vhd', 'vhdx', 'library-ms', 'settingcontent-ms', 'chm', 'hlp', 'diagcab', 'py', 'pyw']);
+const BIDI_CONTROLS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
+export function checkFileName(name) {
+  if (typeof name !== 'string') throw invalid('Nom du fichier invalide.');
+  if (BIDI_CONTROLS.test(name)) throw invalid('Le nom du fichier contient des caractères invisibles qui en cachent l’extension. Renommez le fichier et réessayez.');
+  const extension = /\.([^.\s]+)\s*$/u.exec(name)?.[1]?.toLowerCase();
+  if (extension && DANGEROUS_EXTENSIONS.has(extension)) throw invalid(`Les fichiers « .${extension} » sont refusés pour protéger les personnes du dossier. Envoyez plutôt un PDF, une image ou un document Word ou Excel.`);
+  return name;
+}
+
 export function invalid(message = 'Les données transmises sont invalides.') {
   return new HttpError(400, 'INVALID_INPUT', message);
 }
@@ -97,6 +116,7 @@ export function documentMetadata(body, { withContent = false } = {}) {
     ['name', 'mimeType', ...(withContent ? ['contentBase64'] : []), 'sourceType', 'reviewStatus']);
   const name = text(body.name, 'Nom du fichier', 240).trim();
   if (/[\\/:<>"|?*]/u.test(name) || /^\.+$/u.test(name) || name.endsWith('.')) throw invalid('Nom du fichier invalide.');
+  checkFileName(name);
   if (!MIME_TYPES.has(body.mimeType)) throw invalid('Type de fichier non pris en charge.');
   if (!['original', 'declaration', 'analyse', 'ocr'].includes(body.sourceType)) throw invalid('Provenance invalide.');
   if (!['a_verifier', 'controle_visuel'].includes(body.reviewStatus)) throw invalid('État de lecture invalide.');

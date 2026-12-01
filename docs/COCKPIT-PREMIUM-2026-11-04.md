@@ -13,6 +13,13 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 98 (2026-12-01) : copie de mes renseignements, au plus 5 par jour
+
+- `lib/personal-export.mjs` : `EXPORTS_PER_DAY = 5` et `recentCount(user)`, lu dans le journal d'activité (`privacy.exported` des dernières 24 h), donc exact même après un redémarrage.
+- `GET /api/me/export` : la sixième copie en 24 h reçoit 429 `EXPORT_LIMIT` avec `Retry-After: 3600`. Une session volée ne peut pas aspirer un compte en boucle, et la requête lourde ne peut pas ralentir le portail. Les autres personnes ne sont pas touchées.
+- `public/live.js` : le bouton « Télécharger mes renseignements » passe par l'API (fichier créé dans le navigateur), pour qu'un refus s'affiche en clair au lieu d'un fichier d'erreur; pas de nouvel essai automatique.
+- Tests : `test/export-daily-limit.test.mjs`, `test/personal-export.test.mjs` mis à jour.
+
 ## Lot 97 (2026-12-01) : relais de déploiement sans erreurs visibles
 
 - Mesure du lot 95 pendant le relais Coolify : quelques 503 (« draining »), puis un 502 et un 504. Le proxy Traefik envoie encore des requêtes à l'ancien conteneur jusqu'à sa sortie; un 503 de santé ne faisait qu'ajouter des erreurs visibles.

@@ -446,8 +446,9 @@ export function createApp({
       res.setHeader('Cache-Control', 'public, max-age=3600');
       return json(res, 200, assetLinks);
     }
-    if (path === '/api/health' && method === 'GET' && draining) return json(res, 503, { status: 'draining' });
-    if (path === '/api/health' && method === 'GET') return json(res, 200, { status: 'ok', mode: 'production', identityConfigured, loginConfigured, emailCodeConfigured, intakeConfigured: intake.configured, apiKeysConfigured: apiKeys.configured, lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays }, clientSignup: emailCodeConfigured || googleConfigured, googleSignIn: googleConfigured, connectorsReady: integrations.engineReady(), connectors: integrations.configuredProviders() });
+    // Lot 97 : pendant le relais, /api/health répond toujours 200 (le proxy de Coolify ne s'en sert pas pour retirer
+    // l'ancien conteneur; un 503 ne faisait qu'ajouter des erreurs visibles). `draining: true` le signale.
+    if (path === '/api/health' && method === 'GET') return json(res, 200, { status: 'ok', ...(draining ? { draining: true } : {}), mode: 'production', identityConfigured, loginConfigured, emailCodeConfigured, intakeConfigured: intake.configured, apiKeysConfigured: apiKeys.configured, lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays }, clientSignup: emailCodeConfigured || googleConfigured, googleSignIn: googleConfigured, connectorsReady: integrations.engineReady(), connectors: integrations.configuredProviders() });
     // Annuaire public : nom du cabinet, ville et palier seulement — jamais une coordonnée (lib/firms-directory.mjs).
     if (path === '/api/firms' && method === 'GET') return json(res, 200, firmsDirectory.publicDirectory());
     // Public price grid (lib/pricing.mjs): no account state, readable before sign-in.
@@ -1281,8 +1282,8 @@ export function createApp({
   }
 
   // Lot 94 : mise en ligne sans coupure. À l'arrêt (SIGTERM de Coolify), le serveur continue de répondre quelques
-  // secondes pendant que le nouveau conteneur prend le relais : /api/health répond 503 « draining » et chaque réponse
-  // ferme sa connexion, puis le serveur se ferme. Évite le 502 vu juste après une bascule.
+  // secondes pendant que le nouveau conteneur prend le relais : chaque réponse ferme sa connexion, puis le serveur se
+  // ferme. Évite le 502 vu juste après une bascule.
   let draining = false;
   const app = createServer({ maxHeaderSize: 16384, requestTimeout: 30000, headersTimeout: 15000 }, (req, res) => {
     securityHeaders(res, req.url || '');
@@ -1303,7 +1304,9 @@ export function createApp({
     }, Math.max(0, ms));
   });
   app.isDraining = () => draining;
-  app.keepAliveTimeout = 5000;
+  // Lot 97 : une connexion inactive reste ouverte plus longtemps que chez le proxy (Traefik garde les siennes 90 s).
+  // Sinon le serveur la ferme au moment où le proxy y envoie une requête, ce qui donne un 502 sans raison apparente.
+  app.keepAliveTimeout = 95_000;
   app.maxRequestsPerSocket = 100;
   const dispose = () => { intake.clear(); accounts.clear(); browserSessions.clear(); store.close(); };
   app.on('close', dispose);

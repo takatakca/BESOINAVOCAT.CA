@@ -162,3 +162,14 @@ Après installation complète, le volume `/data` contiendra les bases SQLite (mo
 Archive vérifiable des données clients, à lancer depuis le dépôt sur le poste opérateur ou dans le conteneur :
 `python platform/tools/backup-corpus.py create --database /data/platform.sqlite --blobs /data/blobs --intake /data/intake.sqlite --output <archive-privee>.zip`.
 `--intake` ajoute la base des demandes publiques (chemin de `BESOINAVOCAT_INTAKE_DB_PATH`) à la même archive, sous `intake.sqlite`, avec son empreinte et ses décomptes dans le manifeste (version 2). `verify` et `restore` la contrôlent comme le reste; la restauration la dépose à côté de `platform.sqlite`. Sans `--intake`, les demandes ne sont pas sauvegardées. Les clés (session, connecteurs, pièces) et les grants ne sont jamais dans l'archive : les copier à part, dans un coffre privé. Avant d'y placer des dossiers juridiques réels, noter où se trouve physiquement le serveur : un hébergement hors Québec demande une évaluation des facteurs relatifs à la vie privée (Loi 25).
+
+## Relais sans erreur (proposé, pas appliqué)
+
+Depuis le lot 97, le portail finit ses requêtes avant de s'arrêter (SIGTERM, `BESOINAVOCAT_DRAIN_MS`, 5 s par défaut), garde `/api/health` à 200 pendant ce temps et garde les connexions 95 s. Il peut rester un 502 ou un 504 isolé pendant le relais, car Traefik envoie encore une requête à l'ancien conteneur. Pour l'éviter, on peut ajouter dans Coolify (Configuration, « Container Labels ») un nouvel essai Traefik :
+
+```
+traefik.http.middlewares.portail-retry.retry.attempts=3
+traefik.http.middlewares.portail-retry.retry.initialinterval=200ms
+```
+
+puis ajouter `portail-retry` à la liste `middlewares` du routeur https existant. **À faire seulement avec l'accord de Matt**, car c'est un réglage Coolify; vérifier ensuite `/api/health` une fois par seconde pendant un redéploiement.

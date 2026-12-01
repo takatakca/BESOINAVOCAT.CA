@@ -13,6 +13,14 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 97 (2026-12-01) : relais de déploiement sans erreurs visibles
+
+- Mesure du lot 95 pendant le relais Coolify : quelques 503 (« draining »), puis un 502 et un 504. Le proxy Traefik envoie encore des requêtes à l'ancien conteneur jusqu'à sa sortie; un 503 de santé ne faisait qu'ajouter des erreurs visibles.
+- `server.mjs` : pendant le relais, `/api/health` répond toujours 200 avec `draining: true` (et `Connection: close`), pour que le proxy ne voie pas d'erreur et ferme proprement les connexions.
+- `app.keepAliveTimeout = 95_000` : le serveur garde les connexions ouvertes plus longtemps que Traefik (90 s), ce qui évite les 502 causés par une connexion fermée côté serveur au moment où le proxy l'utilise.
+- Proposé (non appliqué, réglage Coolify à faire seulement avec l'accord de Matt) : un intergiciel de nouvel essai Traefik, voir `docs/COOLIFY.md`, « Relais sans erreur ».
+- Test : `test/graceful-drain.test.mjs`.
+
 ## Lot 96 (2026-12-01) : notes internes de l'équipe de soutien
 
 - `lib/support.mjs` : colonne `internal` ajoutée à `support_messages` (ALTER au démarrage, valeur 0 par défaut). L'équipe coche « Note interne » sous sa réponse : la note reste dans la demande pour l'équipe, la personne ne la voit jamais, n'est pas avisée, l'état de la demande ne change pas et elle reste « À répondre ». Une personne qui demande ne peut pas écrire de note interne (404).

@@ -1,4 +1,4 @@
-// Lot 94 : à l'arrêt, le serveur continue de répondre pendant le délai de relais, /api/health dit « draining » (503)
+// Lot 94 : à l'arrêt, le serveur continue de répondre pendant le délai de relais, /api/health dit draining: true (200, lot 97)
 // et chaque réponse ferme sa connexion; ensuite il se ferme.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,8 +18,11 @@ test('lot 94: drain keeps answering for the delay, health says draining, then th
   const closed = app.drain(300);
   assert.equal(app.isDraining(), true);
   const health = await fetch(base + '/api/health');
-  assert.equal(health.status, 503);
-  assert.deepEqual(await health.json(), { status: 'draining' });
+  assert.equal(health.status, 200, 'lot 97: no visible error while draining');
+  const body = await health.json();
+  assert.equal(body.status, 'ok');
+  assert.equal(body.draining, true);
+  assert.equal(health.headers.get('connection'), 'close');
   const page = await fetch(base + '/');
   assert.equal(page.status, 200, 'pages still served while draining');
   assert.equal(page.headers.get('connection'), 'close');
@@ -33,4 +36,9 @@ test('lot 94: SIGTERM drains for 5 s by default (BESOINAVOCAT_DRAIN_MS), SIGINT 
   const src = await readFile(new URL('../server.mjs', import.meta.url), 'utf8');
   assert.match(src, /app\.drain\(signal === 'SIGTERM' \? drainMs : 0\)\.then\(\(\) => process\.exit\(0\)\)/u);
   assert.match(src, /process\.env\.BESOINAVOCAT_DRAIN_MS\) : 5000;/u);
+});
+
+test('lot 97: idle connections outlive the proxy’s (Traefik keeps its own 90 s)', async () => {
+  const src = await readFile(new URL('../server.mjs', import.meta.url), 'utf8');
+  assert.match(src, /app\.keepAliveTimeout = 95_000;/u);
 });

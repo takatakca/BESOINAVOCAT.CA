@@ -144,16 +144,15 @@ Stripe ne changent pas. Code : `platform/lib/billing-amazon.mjs` (portail), `mob
 | `ca.besoinavocat.membre.annuel` | Membre, par année | 195,00 $ | 14 jours |
 | `ca.besoinavocat.membre.mensuel` | Membre, par mois | 24,70 $ | 14 jours |
 | `ca.besoinavocat.premium.mensuel` | Premium, par mois | 63,70 $ | 14 jours |
-| `ca.besoinavocat.premium.semestriel` | Premium, tous les 6 mois | 253,50 $ | 14 jours |
+| `ca.besoinavocat.premium.semestriel` | Premium, tous les 6 mois | 253,50 $ : **non offert** (choix du propriétaire), reconnu par le portail seulement | n/a |
 | `ca.besoinavocat.premium.annuel` | Premium, par année | 507,00 $ : **impossible chez Amazon** (plafond 399,99 $ CAD par période), non créé dans la console | n/a |
 
 Console Amazon (1er décembre 2026) : abonnement parent `ca.besoinavocat.membre` (annuel 195 $ et mensuel 24,70 $) et
-`ca.besoinavocat.premium` (mensuel 63,70 $ et six mois 253,50 $), essai gratuit 14 jours sur chaque durée, prix des
-autres pays calculés par Amazon à partir du prix CAD. Les deux sont « Ready to Submit » : la soumission (Submit IAP)
-attend le oui du propriétaire. Premium tous les 6 mois est l'option recommandée sur la carte de décision; si le
-propriétaire choisit autre chose (399,99 $ par année, ou mensuel seulement), on retire ou remplace la durée dans la
-console avant la soumission. Le portail reconnaît les cinq SKU; l'app n'affiche que les durées qu'Amazon lui rend
-comme offertes.
+`ca.besoinavocat.premium` (**mensuel 63,70 $ seulement** : choix du propriétaire du 1er décembre 2026 à 21:44 UTC, puisque
+507 $ par année dépasse le plafond d'Amazon). Essai gratuit 14 jours sur chaque durée; prix des autres pays calculés
+par Amazon à partir du prix CAD. Les deux sont « Ready to Submit » : la soumission (Submit IAP) attend le oui du
+propriétaire. Le portail reconnaît encore les cinq SKU (sans effet tant qu'Amazon ne les vend pas); l'app n'affiche
+que les durées qu'Amazon lui rend comme offertes, donc Premium au mois seulement.
 
 - L'app achète, puis envoie `{ userId, receiptId }` à `POST /api/billing/amazon`. Le portail vérifie le reçu auprès du
   Receipt Verification Service d'Amazon et l'inscrit dans `billing_subscriptions` (`amzn_…`). L'app ne confirme

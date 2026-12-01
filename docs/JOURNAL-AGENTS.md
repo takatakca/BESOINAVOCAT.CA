@@ -661,3 +661,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 04:50 UTC — Dashboard — DÉBUT ET PR lot 79 : /api/security/activity 334 ms → 2 ms (index audit_subject_action, audit_action_time, INDEXED BY). Fichiers : lib/store.mjs, lib/security-activity.mjs, test/audit-indexes.test.mjs.
 - 2026-12-01 04:52 UTC — Dashboard — FUSION lot 79 : PR #203 fusionnée (6d9092d), en ligne 04:33 UTC.
 - 2026-12-01 05:10 UTC — Dashboard — DÉBUT ET PR lot 80 : avis de service publié par l'équipe (support_announcements, /api/announcement, bandeau #announcement-banner). Fichiers : lib/support.mjs, server.mjs, public/index.html, public/app.js, public/live.js, public/styles.css, tools/backup-corpus.py, test/support-announcement.test.mjs.
+- 2026-12-01 05:13 UTC — Dashboard — FUSION lot 80 : PR #204 fusionnée (6c40023).
+- 2026-12-01 05:25 UTC — Dashboard — DÉBUT ET PR lot 81 : avis de service dans l'espace avocat. Fichiers : public/avocat.js, public/avocat.css, test/support-announcement.test.mjs.

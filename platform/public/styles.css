@@ -1546,7 +1546,6 @@ body.signed-out .app-shell { min-height: 100vh; }
 .help-item { text-decoration: none; color: inherit; }
 /* Fonctionnalités */
 .front-features, .front-integrations, .front-apps, .front-plans, .front-faq { padding-top: clamp(48px, 7vh, 88px); }
-.front-legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .front-state { display: inline-flex; align-items: center; gap: 6px; padding: 1px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 650; letter-spacing: .02em; white-space: nowrap; background: var(--sunken); color: var(--muted); }
 .front-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .front-state.live { background: var(--green-pale, #e6f3ec); color: var(--green-dark, #17603b); }

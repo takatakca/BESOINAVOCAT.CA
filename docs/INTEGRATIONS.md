@@ -288,3 +288,10 @@ Directive du propriétaire : chaque client du portail (avocat, cabinet) relie **
 Adresse de rappel unique, à inscrire chez chaque fournisseur : `https://portail.besoinavocat.ca/integrations/callback`. Réceptions : `https://portail.besoinavocat.ca/api/webhooks/{zoom,stripe,docusign,twilio}` et `https://portail.besoinavocat.ca/api/mimt/webhook`.
 
 Déploiement : le déploiement automatique du portail est désactivé; après la fusion, le technicien ajoute les variables dans Coolify et relance le déploiement à la main (`docs/COOLIFY.md`).
+
+## Lot 109 (1er décembre 2026) : aucun bac à sable devant les clients
+
+DocuSign et QuickBooks restent éteints tant que `BESOINAVOCAT_DOCUSIGN_ENVIRONMENT=production` et
+`BESOINAVOCAT_QUICKBOOKS_ENVIRONMENT=production` ne sont pas posés dans Coolify avec des clés de production.
+Les valeurs `demo` / `sandbox` ne servent plus qu'aux tests (`BESOINAVOCAT_ALLOW_SANDBOX_CONNECTORS=true`, jamais en production).
+La page d'accueil n'affiche une intégration que si `/api/health` l'annonce dans `connectors`.

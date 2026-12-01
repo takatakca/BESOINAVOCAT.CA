@@ -39,7 +39,7 @@ function fixture(t, extra = {}) {
   on('POST https://account-d.docusign.com/oauth/token', () => ({ body: { access_token: `ds-access-${++issued}`, refresh_token: 'ds-refresh', token_type: 'Bearer', expires_in: 3600 } }));
   on('GET https://account-d.docusign.com/oauth/userinfo', () => ({ body: { sub: 'ds-user', email: 'avocate@example.test',
     accounts: [{ account_id: '99999999-2222-4333-8444-555555555555', is_default: false, base_uri: 'https://evil.example.test' }, { account_id: ACCOUNT, is_default: true, base_uri: 'https://demo.docusign.net' }] } }));
-  const env = { APP_ORIGIN: ORIGIN, BESOINAVOCAT_INTEGRATIONS_KEY_FILE: keyFile, BESOINAVOCAT_DOCUSIGN_CLIENT_ID: 'ds-client', BESOINAVOCAT_DOCUSIGN_CLIENT_SECRET: 'ds-secret-value',
+  const env = { APP_ORIGIN: ORIGIN, BESOINAVOCAT_ALLOW_SANDBOX_CONNECTORS: 'true', BESOINAVOCAT_INTEGRATIONS_KEY_FILE: keyFile, BESOINAVOCAT_DOCUSIGN_CLIENT_ID: 'ds-client', BESOINAVOCAT_DOCUSIGN_CLIENT_SECRET: 'ds-secret-value',
     BESOINAVOCAT_DOCUSIGN_CONNECT_HMAC_KEY: 'docusign-hmac-key', ...extra };
   const integrations = createIntegrations({ db: store.db, access: store.access, audit: store.audit, config: integrationConfiguration(env), fetch });
   const signatures = createSignatures({ db: store.db, access: store.access, audit: store.audit, store, docusign: integrations.docusign });

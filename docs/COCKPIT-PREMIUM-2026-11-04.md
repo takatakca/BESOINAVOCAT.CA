@@ -13,6 +13,13 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 86 (2026-12-01) : noms de fichiers piégés refusés
+
+- `lib/validation.mjs` : `checkFileName(name)` refuse un nom qui se termine par une extension qui s'exécute d'un double-clic (.exe, .bat, .cmd, .scr, .js, .vbs, .ps1, .sh, .apk, .dmg, .iso, .lnk, .url…), une page web (.html, .svg, .mht…) ou un document Office à macros (.docm, .xlsm, .pptm…), même quand le contenu est du simple texte. Il refuse aussi les caractères invisibles qui inversent le sens d'écriture (« facture‮fdp.exe » affiché comme un PDF).
+- Appelé dans `documentMetadata` (les deux routes d'envoi) et dans `store.addDocument` (toutes les pièces, y compris celles produites par le portail).
+- Le message dit quoi envoyer à la place (PDF, image, Word, Excel).
+- Test : `test/dangerous-file-names.test.mjs`.
+
 ## Lot 85 (2026-12-01) : parcours au clavier de toutes les pages
 
 - `tools/qa-sweep.mjs`, mode « pages » : sur chaque page (/avocat, /avocats, /securite, /aide, /aide/zoom, /forfaits, /confidentialite, /conditions, /suppression-compte), en avocat et en client, ordinateur et téléphone, la touche Tab est pressée jusqu'à 60 fois. Chaque élément qui reçoit le focus doit être visible, dans l'écran, et montrer un anneau de focus. Sinon : constat « clavier : invisible … » ou « clavier : sans anneau … », et la CI échoue.

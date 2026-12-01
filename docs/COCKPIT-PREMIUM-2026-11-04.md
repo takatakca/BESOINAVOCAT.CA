@@ -13,6 +13,13 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 89 (2026-12-01) : personne ne peut se faire passer pour BesoinAvocat
+
+- `lib/validation.mjs`, `displayName()` : un nom de personne (inscription client, Google, Réglages, profil avocat) ne peut pas reprendre la marque (BesoinAvocat, Besoin-Avocat, B.e.s.o.i.n, besoinav0cat, TAKATAK) ni un titre d'équipe (Service à la clientèle, Support, Équipe, Sécurité, Admin, Modération…). Les caractères d'inversion du sens d'écriture sont refusés. Un cabinet peut s'appeler « Services juridiques … » mais pas reprendre la marque.
+- Une inscription Google sans nom reprend le début du courriel; si ce début imite l'équipe (« support@… »), le nom devient « Client ».
+- Les noms déjà enregistrés ne changent pas.
+- Test : `test/impersonation-names.test.mjs`.
+
 ## Lot 88 (2026-12-01) : fichiers du portail revalidés au lieu d'être retéléchargés
 
 - `server.mjs` : le lot 28 ne revalidait (ETag + `no-cache`, réponse 304 sans corps) que app.js, live.js, styles.css et quelques autres. Avant ce lot, avocat.js, avocat.css, avocats.js, forfaits.css, aide.css, les polices, le logo et les icônes étaient servis en `no-store` et retéléchargés à chaque visite. Ils sont maintenant revalidés aussi. La page de demande publique (demande.*, demandes.*) et toutes les pages HTML gardent `no-store`.

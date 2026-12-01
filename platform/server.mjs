@@ -22,6 +22,7 @@ import { createDocumentRequests } from './lib/document-requests.mjs';
 import { createDeadlines } from './lib/deadlines.mjs';
 import { createCallVerification } from './lib/call-verification.mjs';
 import { createSupport } from './lib/support.mjs';
+import { createLoginDevices } from './lib/login-devices.mjs';
 import { createSecurityActivity } from './lib/security-activity.mjs';
 import { calendarFeedConfiguration, createCalendarFeed } from './lib/calendar-feed.mjs';
 import { createSignatures } from './lib/signatures.mjs';
@@ -304,7 +305,14 @@ export function createApp({
   const documentRequests = createDocumentRequests({ db: store.db, access: store.access, audit: store.audit, clock });
   const deadlines = createDeadlines({ db: store.db, access: store.access, audit: store.audit, clock });
   
-  const securityActivity = createSecurityActivity({ db: store.db, names: store.names, clock });
+  // Lot 57 : avis « Nouvelle connexion » (lib/login-devices.mjs). L'avis part vers la personne elle-même.
+  const loginDevices = createLoginDevices({ db: store.db, audit: store.audit, clock, onNewDevice: (user, label) => notifyNewDevice(user, label) });
+  function notifyNewDevice(user) {
+    void notifications.direct(user, [user.subject], 'new_device', { includeActor: true }).catch(error => console.warn(`notification new_device: ${error.message}`));
+    const notice = NOTICE_KINDS.new_device;
+    if (push.ready()) void push.notify(user.tenantId, [user.subject], { kind: 'new_device', title: notice.subject, body: notice.body, url: '/#securite' }).catch(error => console.warn(`push new_device: ${error.message}`));
+  }
+  const securityActivity = createSecurityActivity({ db: store.db, names: store.names, clock, devices: user => loginDevices.list(user) });
   // Service à la clientèle (lib/support.mjs, lot 52) : l'équipe = réviseurs des demandes + BESOINAVOCAT_SUPPORT_AGENTS.
   const supportAgents = new Set(reviewerDirectory(env.BESOINAVOCAT_SUPPORT_AGENTS).map(entry => entry.subject));
   const support = createSupport({ db: store.db, audit: store.audit, clock,
@@ -825,7 +833,10 @@ export function createApp({
       throw new HttpError(404, 'NOT_FOUND', 'Ressource introuvable.');
     }
     if ([...url.searchParams.keys()].some(k => !((path.endsWith('/search') && k === 'q') || (path.endsWith('/pages') && ['offset','limit'].includes(k)) || (path.endsWith('/messages') && k === 'after'))) || [...url.searchParams.keys()].some(k => url.searchParams.getAll(k).length > 1)) throw invalid('Paramètre URL non autorisé.');
-    if (path === '/api/me' && method === 'GET') return json(res, 200, { user });
+    if (path === '/api/me' && method === 'GET') {
+      try { loginDevices.seen(user, req.headers['user-agent']); } catch (error) { console.warn(`login device: ${error.message}`); }
+      return json(res, 200, { user });
+    }
     // Demande guidée en attente (fiche) : déposée après la preuve du courriel, transformée en premier dossier ensuite.
     if (path === '/api/client/demande' || path === '/api/client/demande/dossier' || path === '/api/client/demande/effacer') {
       if (!clients.has(user)) throw new HttpError(404, 'NOT_A_CLIENT', 'Aucun compte client pour cette session.');

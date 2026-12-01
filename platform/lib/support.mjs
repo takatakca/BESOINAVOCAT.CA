@@ -7,6 +7,8 @@ import { HttpError, fields, identifier, invalid, text } from './validation.mjs';
 // promis. Une demande « sécurité » (appel suspect, accès douteux) est marquée urgente et passe en tête de file.
 export const CATEGORIES = Object.freeze({ securite: 'Sécurité ou appel suspect', acces: 'Connexion et accès', dossier: 'Mon dossier', paiement: 'Forfait et paiement', technique: 'Problème technique', autre: 'Autre question' });
 export const STATUSES = Object.freeze({ ouvert: 'Ouverte', en_cours: 'En cours', resolu: 'Résolue' });
+// Lot 68 : après une demande résolue, la personne dit si c'est réglé (comme l'avis après une course).
+export const RATINGS = Object.freeze({ regle: 'Oui, c’est réglé', partiel: 'En partie', non_regle: 'Non, pas réglé' });
 const MAX_OPEN_PER_PERSON = 5;
 const MAX_PER_DAY = 10;
 const missing = () => new HttpError(404, 'NOT_FOUND', 'Demande d’aide introuvable.');
@@ -25,6 +27,10 @@ export function createSupport({ db, audit, isAgent = () => false, memberOf = () 
       seq INTEGER PRIMARY KEY AUTOINCREMENT, ticketId TEXT NOT NULL, tenantId TEXT NOT NULL, authorSubject TEXT NOT NULL,
       fromTeam INTEGER NOT NULL CHECK(fromTeam IN (0,1)), body TEXT NOT NULL, at TEXT NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS support_ratings (
+      ticketId TEXT PRIMARY KEY, tenantId TEXT NOT NULL, subject TEXT NOT NULL, rating TEXT NOT NULL CHECK(rating IN ('regle','partiel','non_regle')),
+      comment TEXT, at TEXT NOT NULL
+    ) STRICT;
     CREATE TRIGGER IF NOT EXISTS support_messages_no_update BEFORE UPDATE ON support_messages BEGIN SELECT RAISE(ABORT, 'append-only'); END;
     CREATE TRIGGER IF NOT EXISTS support_messages_no_delete BEFORE DELETE ON support_messages BEGIN SELECT RAISE(ABORT, 'append-only'); END;
   `);
@@ -41,8 +47,10 @@ export function createSupport({ db, audit, isAgent = () => false, memberOf = () 
     const last = sql('SELECT fromTeam, at FROM support_messages WHERE ticketId=? ORDER BY seq DESC LIMIT 1').get(row.id);
     return { id: row.id, reference: row.reference, caseId: row.caseId, category: row.category, categoryLabel: CATEGORIES[row.category], title: row.title,
       status: row.status, statusLabel: STATUSES[row.status], priority: row.priority, createdAt: row.createdAt, updatedAt: row.updatedAt,
-      awaitingTeam: !last || last.fromTeam === 0, mine: row.subject === viewer.subject, ...(agent(viewer) ? { requester: row.subject, requesterInfo: requesterInfo(row) } : {}) };
+      awaitingTeam: !last || last.fromTeam === 0, mine: row.subject === viewer.subject, rating: ratingOf(row.id),
+      ...(agent(viewer) ? { requester: row.subject, requesterInfo: requesterInfo(row) } : {}) };
   };
+  const ratingOf = id => { const r = sql('SELECT rating, comment, at FROM support_ratings WHERE ticketId=?').get(id); return r ? { rating: r.rating, label: RATINGS[r.rating], comment: r.comment, at: r.at } : null; };
   const find = (user, id) => {
     identifier(id);
     const row = sql('SELECT * FROM support_tickets WHERE id=? AND tenantId=?').get(id, user.tenantId);
@@ -57,6 +65,10 @@ export function createSupport({ db, audit, isAgent = () => false, memberOf = () 
     if (agent(user)) {
       result.queue = sql(`SELECT * FROM support_tickets WHERE tenantId=? AND status!='resolu' ORDER BY priority='urgente' DESC, updatedAt ASC LIMIT 100`).all(user.tenantId).map(r => publicTicket(r, user));
       result.counts = { open: result.queue.length, urgent: result.queue.filter(t => t.priority === 'urgente').length, awaiting: result.queue.filter(t => t.awaitingTeam).length };
+      const since = new Date(clock() - 30 * 86_400_000).toISOString();
+      const tally = Object.fromEntries(Object.keys(RATINGS).map(k => [k, 0]));
+      for (const r of sql('SELECT rating, COUNT(*) AS n FROM support_ratings WHERE tenantId=? AND at>? GROUP BY rating').all(user.tenantId, since)) tally[r.rating] = r.n;
+      result.satisfaction = tally;
     }
     return result;
   }
@@ -123,5 +135,26 @@ export function createSupport({ db, audit, isAgent = () => false, memberOf = () 
     return get(user, id);
   }
 
-  return { overview, create, get, reply, setStatus, isAgent: agent };
+  // Lot 68 : seule la personne qui a fait la demande note, et seulement une demande résolue. Elle peut changer d'avis.
+  function rate(user, id, input) {
+    const row = find(user, id);
+    if (row.subject !== user.subject) throw new HttpError(403, 'FORBIDDEN', 'Seule la personne qui a fait la demande peut la noter.');
+    if (row.status !== 'resolu') throw new HttpError(409, 'NOT_RESOLVED', 'La demande doit être résolue avant d’être notée.');
+    const value = fields(input, ['rating', 'comment'], ['rating']);
+    if (!Object.hasOwn(RATINGS, value.rating)) throw invalid('Réponse inconnue.');
+    const comment = value.comment === undefined || value.comment === null ? null : text(value.comment, 'Commentaire', 500, { multiline: true }).trim() || null;
+    const ratedAt = now();
+    sql('INSERT INTO support_ratings (ticketId,tenantId,subject,rating,comment,at) VALUES (?,?,?,?,?,?) ON CONFLICT(ticketId) DO UPDATE SET rating=excluded.rating, comment=excluded.comment, at=excluded.at')
+      .run(row.id, row.tenantId, user.subject, value.rating, comment, ratedAt);
+    audit(user, row.caseId, 'support.ticket.rated', row.id, { rating: value.rating });
+    // « Non, pas réglé » rouvre la demande : l'équipe la revoit en tête de ses à-répondre.
+    if (value.rating === 'non_regle') tx(() => {
+      const at = now();
+      sql("UPDATE support_tickets SET status='ouvert', updatedAt=? WHERE id=?").run(at, row.id);
+      sql('INSERT INTO support_messages (ticketId,tenantId,authorSubject,fromTeam,body,at) VALUES (?,?,?,?,?,?)').run(row.id, row.tenantId, user.subject, 0, `Pas réglé${comment ? ` : ${comment}` : '.'}`, at);
+    });
+    return get(user, id);
+  }
+
+  return { overview, create, get, reply, setStatus, rate, isAgent: agent };
 }

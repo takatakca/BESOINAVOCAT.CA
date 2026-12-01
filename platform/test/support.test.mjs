@@ -117,3 +117,40 @@ test('lot 61: the team sees who wrote (name, client or lawyer, account email); t
   const broken = createSupport({ db, audit: () => {}, isAgent: () => true, who: () => { throw new Error('x'); } });
   assert.equal(broken.overview(agent).queue[0].requesterInfo, null, 'a lookup failure never breaks the queue');
 });
+
+test('lot 68: after a resolved request the person says if it is settled; « pas réglé » reopens it for the team', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { createSupport, RATINGS } = await import('../lib/support.mjs');
+  const db = new DatabaseSync(':memory:');
+  const audits = [];
+  const support = createSupport({ db, audit: (u, c, action, t, d) => audits.push([action, d?.rating]), isAgent: u => u.subject === 'agent', clock: () => Date.UTC(2026, 11, 1, 2) });
+  const person = { tenantId: 't1', subject: 'personne' }, agent = { tenantId: 't1', subject: 'agent' }, other = { tenantId: 't1', subject: 'autre' };
+  assert.deepEqual(Object.keys(RATINGS), ['regle', 'partiel', 'non_regle']);
+  const t = support.create(person, { category: 'technique', title: 'Écran', body: 'Bonjour' }).ticket;
+  assert.throws(() => support.rate(person, t.id, { rating: 'regle' }), e => e.status === 409, 'only a resolved request is rated');
+  support.reply(agent, t.id, { body: 'C’est corrigé.' });
+  support.setStatus(agent, t.id, { status: 'resolu' });
+  assert.throws(() => support.rate(agent, t.id, { rating: 'regle' }), e => e.status === 403, 'the team never rates for the person');
+  assert.throws(() => support.rate(other, t.id, { rating: 'regle' }), e => e.status === 404);
+  assert.throws(() => support.rate(person, t.id, { rating: 'super' }), e => e.status === 400);
+  const rated = support.rate(person, t.id, { rating: 'partiel', comment: '  Presque  ' });
+  assert.deepEqual({ rating: rated.ticket.rating.rating, comment: rated.ticket.rating.comment, status: rated.ticket.status }, { rating: 'partiel', comment: 'Presque', status: 'resolu' });
+  assert.deepEqual(support.overview(agent).satisfaction, { regle: 0, partiel: 1, non_regle: 0 });
+  const again = support.rate(person, t.id, { rating: 'non_regle', comment: 'Toujours bloqué' });
+  assert.equal(again.ticket.status, 'ouvert');
+  assert.equal(again.ticket.awaitingTeam, true, 'back in the team’s to-answer list');
+  assert.equal(again.messages.at(-1).body, 'Pas réglé : Toujours bloqué');
+  assert.deepEqual(support.overview(agent).satisfaction, { regle: 0, partiel: 0, non_regle: 1 }, 'one answer per request, the latest counts');
+  assert.equal(support.overview(person).satisfaction, undefined, 'only the team sees the tally');
+  assert.deepEqual(audits.filter(a => a[0] === 'support.ticket.rated').map(a => a[1]), ['partiel', 'non_regle']);
+});
+
+test('lot 68: the thread asks « Votre demande est-elle réglée ? » to the person only, and the route exists', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
+  const server = await readFile(new URL('../server.mjs', import.meta.url), 'utf8');
+  assert.match(live, /const ask = t\.mine && t\.status === 'resolu' \?/u);
+  assert.match(live, /Votre demande est-elle réglée \?/u);
+  assert.match(live, /data-live-action="support-rate"/u);
+  assert.match(server, /supportRoute\[2\] === '\/rating' && method === 'POST'\) return json\(res, 200, support\.rate\(/u);
+});

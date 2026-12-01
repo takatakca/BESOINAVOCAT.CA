@@ -532,7 +532,14 @@
     const rows = messages.map(m => `<li class="support-msg${m.fromTeam ? ' from-team' : ''}"><p class="support-meta">${esc(m.fromTeam ? 'Service à la clientèle' : m.mine ? 'Vous' : (team && t.requesterInfo?.name) || 'Personne qui demande')} · ${esc(when(m.at))}</p><p>${esc(m.body)}</p></li>`).join('');
     const status = team && t.status !== 'en_cours' && t.status !== 'resolu' ? `<button type="button" class="button secondary small" data-live-action="support-status" data-id="${esc(t.id)}" data-status="en_cours">Prendre en charge</button>` : '';
     const close = t.status === 'resolu' ? `<button type="button" class="button secondary small" data-live-action="support-status" data-id="${esc(t.id)}" data-status="ouvert">Rouvrir</button>` : `<button type="button" class="button secondary small" data-live-action="support-status" data-id="${esc(t.id)}" data-status="resolu">Marquer comme résolue</button>`;
-    return `<div class="support-thread"><ol class="support-msgs">${rows}</ol>
+    // Lot 68 : « Votre demande est-elle réglée ? » après une demande résolue (la personne seulement); l'équipe voit la réponse.
+    const RATE = { regle: 'Oui, c’est réglé', partiel: 'En partie', non_regle: 'Non, pas réglé' };
+    const rating = t.rating ? `<p class="support-rating-done">${icon('check')}Votre avis : <strong>${esc(t.rating.label)}</strong>${t.rating.comment ? ` · « ${esc(t.rating.comment)} »` : ''}</p>` : '';
+    const ask = t.mine && t.status === 'resolu' ? `<div class="support-rating"><p><strong>Votre demande est-elle réglée ?</strong> Votre réponse aide l’équipe à s’améliorer.</p>${rating}
+      <div class="field"><label for="sp-rate-${esc(t.id)}">Un commentaire (facultatif)</label><input id="sp-rate-${esc(t.id)}" maxlength="500"${t.rating?.comment ? ` value="${esc(t.rating.comment)}"` : ''}></div>
+      <div class="tile-actions">${Object.entries(RATE).map(([k, v]) => `<button type="button" class="button ${t.rating?.rating === k ? '' : 'secondary '}small" data-live-action="support-rate" data-id="${esc(t.id)}" data-rating="${k}" aria-pressed="${t.rating?.rating === k}">${esc(v)}</button>`).join('')}</div>
+      <p class="table-subtext">« Non, pas réglé » rouvre la demande et la renvoie à l’équipe.</p></div>` : team && t.rating ? `<p class="support-rating-done">${icon('info')}Avis de la personne : <strong>${esc(t.rating.label)}</strong>${t.rating.comment ? ` · « ${esc(t.rating.comment)} »` : ''}</p>` : '';
+    return `<div class="support-thread"><ol class="support-msgs">${rows}</ol>${ask}
       <form data-live-form="support-reply" data-id="${esc(t.id)}" class="live-form"><div class="field"><label for="sp-reply-${esc(t.id)}">${team && !t.mine ? 'Réponse de l’équipe' : 'Ajouter un message'}</label><textarea id="sp-reply-${esc(t.id)}" name="body" rows="3" maxlength="4000" required></textarea></div>
       <p class="form-error" role="alert" hidden></p><div class="form-actions">${status}${close}<button class="button small" type="submit">${icon('message')}Envoyer</button></div></form></div>`;
   }
@@ -582,7 +589,7 @@
     let queue = '';
     if (o.agent) {
       const c = o.counts;
-      queue = `<div class="support-queue"><h3>File de soutien</h3><p class="table-subtext">${c.open} demande${c.open > 1 ? 's' : ''} ouverte${c.open > 1 ? 's' : ''} · ${c.urgent} urgente${c.urgent > 1 ? 's' : ''} · ${c.awaiting} à répondre. Les urgentes passent en premier, puis les plus anciennes.</p>${(await list(o.queue.filter(t => !t.mine), true)) || empty('Aucune demande en attente.')}</div>`;
+      queue = `<div class="support-queue"><h3>File de soutien</h3><p class="table-subtext">${c.open} demande${c.open > 1 ? 's' : ''} ouverte${c.open > 1 ? 's' : ''} · ${c.urgent} urgente${c.urgent > 1 ? 's' : ''} · ${c.awaiting} à répondre. Les urgentes passent en premier, puis les plus anciennes.</p>${o.satisfaction ? `<p class="table-subtext">Avis des 30 derniers jours : ${o.satisfaction.regle} réglée${o.satisfaction.regle > 1 ? 's' : ''} · ${o.satisfaction.partiel} en partie · ${o.satisfaction.non_regle} pas réglée${o.satisfaction.non_regle > 1 ? 's' : ''}.</p>` : ''}${(await list(o.queue.filter(t => !t.mine), true)) || empty('Aucune demande en attente.')}</div>`;
     }
     node.innerHTML = `${head}<div class="panel-body">${compose}${mine || (support.compose ? '' : empty('Aucune demande pour l’instant.'))}${queue}</div>`;
   }
@@ -1044,6 +1051,12 @@
     else if (action === 'support-compose') { support.compose = !support.compose; support.preset = null; support.title = ''; support.draft = ''; repaint('support'); if (support.compose) setTimeout(() => document.getElementById('sp-cat')?.focus(), 0); }
     else if (action === 'support-thread') { support.open = support.open === id ? null : id; repaint('support'); }
     else if (action === 'bar-check') { await post(`/api/support/lawyers/${encodeURIComponent(id)}/bar`, { result: button.dataset.result }); bridge.notify(button.dataset.result === 'verified' ? 'Avocat marqué comme vérifié.' : button.dataset.result === 'rejected' ? 'Avocat marqué comme introuvable au Barreau.' : 'Vérification annulée.'); repaint('lawyer-verify'); }
+    else if (action === 'support-rate') {
+      const comment = String(document.getElementById(`sp-rate-${id}`)?.value || '').trim();
+      await post(`/api/support/${encodeURIComponent(id)}/rating`, { rating: button.dataset.rating, ...(comment ? { comment } : {}) });
+      bridge.notify(button.dataset.rating === 'non_regle' ? 'Merci. La demande est rouverte : l’équipe la reprend.' : 'Merci pour votre avis.');
+      repaint('support');
+    }
     else if (action === 'support-status') { await post(`/api/support/${encodeURIComponent(id)}/status`, { status: button.dataset.status }); bridge.notify(button.dataset.status === 'resolu' ? 'Demande marquée comme résolue.' : button.dataset.status === 'en_cours' ? 'Demande prise en charge.' : 'Demande rouverte.'); repaint('support'); }
     else if (action === 'verify-qr') { verifyQr = !verifyQr; repaint('call-verify'); }
     else if (action === 'journal-verify') {

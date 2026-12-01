@@ -42,6 +42,7 @@ import { createCaseIntake, sanitizeFiche } from './lib/case-intake.mjs';
 import { createAuditSeal } from './lib/audit-seal.mjs';
 import { createDocumentGenerator } from './lib/document-generator.mjs';
 import { createCaseTimeline } from './lib/case-timeline.mjs';
+import { createAssistant, assistantConfiguration } from './lib/assistant.mjs';
 import { bordereau, exhibitName, readme, safeFileName, writeZip } from './lib/court-package.mjs';
 import { HttpError, fields, text, displayName, invalid, identifier, caseInput, documentInput, documentHeaderInput, readJson, readRawBody, MAX_DOCUMENT_JSON_BYTES, MAX_DOCUMENT_BYTES, CASE_STORAGE_QUOTA_BYTES } from './lib/validation.mjs';
 
@@ -291,6 +292,7 @@ export function createApp({
   notificationFetch = globalThis.fetch,
   pushFetch = globalThis.fetch,
   researchFetch = globalThis.fetch,
+  assistantFetch = globalThis.fetch,
   clock = Date.now,
 } = {}) {
   const config = identityConfiguration(env);
@@ -420,6 +422,7 @@ export function createApp({
   };
   const canliiKey = typeof env.BESOINAVOCAT_CANLII_API_KEY === 'string' && /^[\x21-\x7e]{8,4096}$/u.test(env.BESOINAVOCAT_CANLII_API_KEY) ? env.BESOINAVOCAT_CANLII_API_KEY : null;
   const canlii = createCanlii({ db: store.db, config: { apiKey: canliiKey }, fetch: researchFetch, clock });
+  const assistant = createAssistant({ db: store.db, config: assistantConfiguration(env), fetch: assistantFetch, clock });
   const clio = createClio({ db: store.db, access: store.access, audit: store.audit, clio: integrations.clio, clock });
   const signatures = createSignatures({ db: store.db, access: store.access, audit: store.audit, store, docusign: integrations.docusign, clock });
   const calendarFeed = createCalendarFeed({ db: store.db, audit: store.audit, config: calendarFeedConfiguration(env), clock });
@@ -448,7 +451,7 @@ export function createApp({
     }
     // Lot 97 : pendant le relais, /api/health répond toujours 200 (le proxy de Coolify ne s'en sert pas pour retirer
     // l'ancien conteneur; un 503 ne faisait qu'ajouter des erreurs visibles). `draining: true` le signale.
-    if (path === '/api/health' && method === 'GET') return json(res, 200, { status: 'ok', ...(draining ? { draining: true } : {}), mode: 'production', identityConfigured, loginConfigured, emailCodeConfigured, intakeConfigured: intake.configured, apiKeysConfigured: apiKeys.configured, lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays }, clientSignup: emailCodeConfigured || googleConfigured, googleSignIn: googleConfigured, connectorsReady: integrations.engineReady(), connectors: integrations.configuredProviders() });
+    if (path === '/api/health' && method === 'GET') return json(res, 200, { status: 'ok', ...(draining ? { draining: true } : {}), mode: 'production', identityConfigured, loginConfigured, emailCodeConfigured, intakeConfigured: intake.configured, apiKeysConfigured: apiKeys.configured, assistantConfigured: assistant.configured(), lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays }, clientSignup: emailCodeConfigured || googleConfigured, googleSignIn: googleConfigured, connectorsReady: integrations.engineReady(), connectors: integrations.configuredProviders() });
     // Annuaire public : nom du cabinet, ville et palier seulement — jamais une coordonnée (lib/firms-directory.mjs).
     if (path === '/api/firms' && method === 'GET') return json(res, 200, firmsDirectory.publicDirectory());
     // Public price grid (lib/pricing.mjs): no account state, readable before sign-in.
@@ -997,6 +1000,7 @@ export function createApp({
       throw new HttpError(404, 'NOT_FOUND', 'Ressource introuvable.');
     }
     if ([...url.searchParams.keys()].some(k => !((path.endsWith('/search') && k === 'q') || (path.endsWith('/pages') && ['offset','limit'].includes(k)) || (path.endsWith('/messages') && k === 'after'))) || [...url.searchParams.keys()].some(k => url.searchParams.getAll(k).length > 1)) throw invalid('Paramètre URL non autorisé.');
+    if (path === '/api/assistant' && method === 'POST') return json(res, 200, await assistant.ask(user, await readJson(req, 4096)));
     if (path === '/api/me' && method === 'GET') {
       try { loginDevices.seen(user, req.headers['user-agent']); } catch (error) { console.warn(`login device: ${error.message}`); }
       return json(res, 200, { user });
@@ -1041,7 +1045,7 @@ export function createApp({
       if (integration[2] === 'connect') billing.checkPlugin(user, integration[1]);
       return json(res, 200, integration[2] === 'connect' ? integrations.connect(user, integration[1]) : await integrations.disconnect(user, integration[1]));
     }
-    if (path === '/api/capabilities' && method === 'GET') return json(res, 200, { intakeReview: intake.isReviewer(user), lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays, account: accounts.has(user) }, clientAccount: clients.has(user), caseMatching: { domains: matching.domains }, ai: false, structuredSearch: true, telephony: telephony.overview(user), video: { builtIn: true }, documentGeneration: true, documentRequests: true, deadlines: true, calendarFeed: calendarFeed.configured(), signatures: signatures.ready(), emailNotices: notifications.configured(), canlii: canlii.configured(), clio: clio.ready(), auditSeal: true, payments: false, lawyerSubscription: membershipConfiguration(env).configured, lawyerAccessFree, lawyerAccessEnforced, billing: { configured: billing.configured(), enforced: billing.enforced() }, addons: publicAddonCatalog(), communications: { appointments: true, manualServerTimer: true, providers: COMMUNICATION_PROVIDERS, billingEnabled: false }, integrations: { engineReady: integrations.engineReady() }, maxDocumentBytes: MAX_DOCUMENT_BYTES, caseStorageQuotaBytes: CASE_STORAGE_QUOTA_BYTES, pageCitations: true });
+    if (path === '/api/capabilities' && method === 'GET') return json(res, 200, { intakeReview: intake.isReviewer(user), lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays, account: accounts.has(user) }, clientAccount: clients.has(user), caseMatching: { domains: matching.domains }, ai: assistant.configured(), structuredSearch: true, telephony: telephony.overview(user), video: { builtIn: true }, documentGeneration: true, documentRequests: true, deadlines: true, calendarFeed: calendarFeed.configured(), signatures: signatures.ready(), emailNotices: notifications.configured(), canlii: canlii.configured(), clio: clio.ready(), auditSeal: true, payments: false, lawyerSubscription: membershipConfiguration(env).configured, lawyerAccessFree, lawyerAccessEnforced, billing: { configured: billing.configured(), enforced: billing.enforced() }, addons: publicAddonCatalog(), communications: { appointments: true, manualServerTimer: true, providers: COMMUNICATION_PROVIDERS, billingEnabled: false }, integrations: { engineReady: integrations.engineReady() }, maxDocumentBytes: MAX_DOCUMENT_BYTES, caseStorageQuotaBytes: CASE_STORAGE_QUOTA_BYTES, pageCitations: true });
     // Annuaire des clients de l'avocat ou du responsable (lot 17b) : les personnes clientes de ses dossiers, jamais au-delà.
     if (path === '/api/clients') {
       if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Méthode non autorisée.');

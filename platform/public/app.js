@@ -126,7 +126,7 @@
     state.pageRequest += 1;
     state.caseLoading = false;
     state.mode = 'signedout'; state.user = null; state.cases = []; state.detail = null;
-    state.selectedId = null; state.capabilities = null; state.integrations = null; state.clients = null; state.clientsLoading = false; state.timeline = null; state.timelineCase = null; state.timelineFilter = ''; state.searchResults = null; state.searchQuery = ''; state.searchMeta = null; state.overview = {}; state.overviewLoading = false;
+    state.selectedId = null; state.capabilities = null; state.assistant = null; state.integrations = null; state.clients = null; state.clientsLoading = false; state.timeline = null; state.timelineCase = null; state.timelineFilter = ''; state.searchResults = null; state.searchQuery = ''; state.searchMeta = null; state.overview = {}; state.overviewLoading = false;
     state.uploads = []; state.ready = null; state.readyAt = 0; state.readyLoading = false;
     if (dialog.open) dialog.close();
     window.BAWorkspace?.reset();
@@ -268,7 +268,7 @@
       const symbol = { internal_chat: 'message', zoom: 'video', phone: 'phone' };
       return `<div class="connection-panel"><h3>Services complémentaires</h3>${addons.map(item => `<div class="integration-row"><span>${icon(symbol[item.id] || 'layers')}${esc(item.label)}</span><span class="badge">${esc(status[item.availability] || 'À vérifier')}</span></div><p class="addon-description">${esc(item.description)}</p>`).join('')}<p class="addon-description">Tarifs des options payantes à définir. Aucun achat ni connexion fournisseur depuis cette liste.</p></div>`;
     }
-    return `<div class="connection-panel"><h3>Services complémentaires</h3><div class="integration-row"><span>${icon('spark')}Assistant IA</span><span class="badge">À connecter</span></div><div class="integration-row"><span>${icon('credit')}Crédits et paiements</span><span class="badge">À connecter</span></div><div class="integration-row"><span>${icon('phone')}Appels et voix</span><span class="badge">À connecter</span></div></div>`;
+    return `<div class="connection-panel"><h3>Services complémentaires</h3><div class="integration-row"><span>${icon('credit')}Crédits et paiements</span><span class="badge">À connecter</span></div><div class="integration-row"><span>${icon('phone')}Appels et voix</span><span class="badge">À connecter</span></div></div>`;
   }
   function principles() {
     return `<div class="note-panel"><div class="note-icon">${icon('layers')}</div><h2>Des pièces.<br>Une provenance.</h2><p>Un dossier lisible permet de retrouver le document et de comprendre ce qu’il établit.</p><ol class="principles"><li><span>01</span><span><strong>Garder la source</strong><br>Original, déclaration, analyse ou OCR.</span></li><li><span>02</span><span><strong>Conserver les versions</strong><br>Un doublon n’est pas une nouvelle perte.</span></li><li><span>03</span><span><strong>Rendre les limites visibles</strong><br>Une extraction reste à contrôler.</span></li></ol></div>`;
@@ -823,7 +823,9 @@
     ['docusign', 'DocuSign', 'signature', 'oauth', 'implemented'], ['clio', 'Clio Manage (Canada)', 'practice', 'oauth', 'implemented'], ['canlii', 'CanLII', 'research', 'platform', 'platform'],
     ['twilio', 'Twilio · SMS', 'telephony', 'platform', 'platform'], ['stripe', 'Stripe', 'payments', 'platform', 'platform'], ['notarius', 'Notarius · ConsignO Cloud', 'signature', 'partnership', 'planned'], ['quickbooks', 'QuickBooks Online', 'accounting', 'oauth', 'connect_only'],
   ].map(([id, label, category, connectionType, status]) => ({ id, label, category, connectionType, status, state: 'demo', routine: 'Aperçu : aucun compte réel n’est relié.' }));
-  function cockpitProviders() { return state.demo ? DEMO_PROVIDERS : Array.isArray(state.integrations?.providers) ? state.integrations.providers : null; }
+  // Lot 106 : seuls les services réellement offerts sur ce serveur sont listés (rien de « bientôt » ni « à configurer »).
+  function usableIntegrations(data) { return data && Array.isArray(data.providers) ? { ...data, providers: data.providers.filter(provider => !['planned', 'not_configured'].includes(provider.state)) } : data; }
+  function cockpitProviders() { return state.demo ? DEMO_PROVIDERS.filter(provider => !['planned', 'not_configured'].includes(provider.state)) : Array.isArray(state.integrations?.providers) ? state.integrations.providers : null; }
 
   // Status lights reflect only what the portal knows. Unknown is never shown as green.
   function statusLights() {
@@ -1009,7 +1011,7 @@
     }
     return items;
   }
-  // Every value is computed from data already loaded; null means « bientôt » (not connected yet).
+  // Every value is computed from data already loaded; an instrument without a real value is left out (lot 106).
   function instruments() {
     const docs = state.detail?.documents || [];
     const lights = Object.fromEntries(statusLights().map(light => [light.id, light]));
@@ -1023,10 +1025,10 @@
       { panel: 'rendezvous', glyph: 'calendar', label: 'Prochain rendez-vous', value: !communicationReady() ? 'inconnu' : next ? date(next.scheduledAt, true) : 'aucun' },
       { panel: 'messages', glyph: 'message', label: 'Messages', value: state.detail ? String((state.detail.messages || []).length) : '—' },
       { panel: 'etat', tone: lights.connexion.tone, label: 'Connexion', value: lights.connexion.state },
-      { panel: 'demandes', glyph: 'inbox', label: readyChip() ? 'Dossiers prêts' : 'Nouvelles demandes', value: intakeReviewer() ? window.BALive?.intakeCount?.() ?? null : readyChip() && state.ready && !state.ready.error ? String(state.ready.total) : null },
+      { panel: 'demandes', glyph: 'inbox', label: readyChip() ? 'Dossiers prêts' : 'Nouvelles demandes', value: intakeReviewer() ? window.BALive?.intakeCount?.() ?? '…' : readyChip() && state.ready && !state.ready.error ? String(state.ready.total) : null },
       { panel: 'echeances', glyph: 'calendar', label: 'Échéances · 7 jours', value: state.demo ? null : window.BALive?.deadlineWeek?.() ?? null },
       { action: 'mimt-board', glyph: 'phone', label: 'Téléphonie MIMT', value: mimtBadge() },
-    ];
+    ].filter(item => item.value !== null); // lot 106 : un instrument sans valeur réelle n'est pas affiché (plus de « bientôt »)
   }
   function chip(item) {
     const lead = item.tone ? `<i class="chip-dot" data-tone="${esc(item.tone)}" aria-hidden="true"></i>` : `<span class="chip-icon">${icon(item.glyph)}</span>`;
@@ -1048,8 +1050,8 @@
     if (panel === 'etat') return drawerRows(statusLights().map(light => `<li><i class="chip-dot" data-tone="${esc(light.tone)}" aria-hidden="true"></i><span class="queue-text"><strong>${esc(light.label)} : ${esc(light.state)}</strong><small>${esc({ connexion: 'Vert seulement quand le serveur a vérifié la session.', courriel: 'La configuration ne prouve pas la livraison des courriels.', sauvegarde: 'Le serveur n’expose aucun état de sauvegarde.' }[light.id])}</small></span></li>`), '');
     if (panel === 'demandes' && intakeReviewer() && window.BALive) return '<div data-live="intake-counts" aria-live="polite"></div>';
     if (panel === 'demandes' && readyChip()) { if (!state.ready) { void loadReadyCases(); return '<p class="drawer-empty">Chargement des dossiers prêts…</p>'; } const { body } = readyCasesBody(8); return `${body}<div class="tile-actions"><a class="button small" href="/avocat">Ouvrir l’espace avocat ${icon('arrow')}</a></div>`; }
-    if (panel === 'demandes') return '<p class="drawer-empty"><span class="badge neutral">bientôt</span> Les demandes reçues par la page publique ne sont pas encore reliées au portail. Aucun chiffre n’est affiché tant qu’elles ne le sont pas.</p>';
-    if (panel === 'echeances') return !state.demo && window.BALive ? '<div data-live="deadline-week" aria-live="polite"></div>' : `<p class="drawer-empty"><span class="badge neutral">bientôt</span> Les échéances se lisent dans un dossier réel, après connexion. Rendez-vous à 7 jours dans ce dossier : ${communicationReady() ? upcoming().length : 'inconnu'}.</p>`;
+    if (panel === 'demandes') return '<p class="drawer-empty">Les nouvelles demandes sont réservées à l’équipe qui les examine, et les dossiers prêts à l’espace avocat.</p>';
+    if (panel === 'echeances') return !state.demo && window.BALive ? '<div data-live="deadline-week" aria-live="polite"></div>' : `<p class="drawer-empty">Les échéances se lisent dans un dossier réel, après connexion. Rendez-vous à 7 jours dans ce dossier : ${communicationReady() ? upcoming().length : 'inconnu'}.</p>`;
     return '';
   }
   function cockpitDrawer() {
@@ -1138,8 +1140,7 @@
   }
   const PROVIDER_STATES = { ...Object.fromEntries(Object.entries(INTEGRATION_STATES).map(([key, [label, tone]]) => [key, { label, tone }])), demo: { label: 'Aperçu', tone: 'neutral' } };
   function providerState(provider) {
-    if (provider.state === 'not_configured' && provider.status === 'planned') return { label: 'Bientôt', tone: 'neutral' };
-    if (provider.state === 'planned') return { label: 'Bientôt', tone: 'neutral' };
+    if (provider.state === 'planned' || (provider.state === 'not_configured' && provider.status === 'planned')) return { label: 'Non offert', tone: 'neutral' };
     return PROVIDER_STATES[provider.state] || { label: 'À vérifier', tone: 'neutral' };
   }
   function cockpitIntegrations() {
@@ -1206,7 +1207,7 @@
   function wsContext() {
     const next = upcoming(30).sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt)).slice(0, 3);
     const meetings = next.length ? `<ul class="ws-meetings">${next.map(item => `<li><span class="ws-meeting-icon">${icon(item.kind === 'video' ? 'video' : 'phone')}</span><span><strong>${esc(item.title)}</strong><small><time datetime="${esc(item.scheduledAt)}">${esc(date(item.scheduledAt, true))}</time></small></span></li>`).join('')}</ul>` : '<p class="ws-empty">Aucun rendez-vous planifié dans les 30 prochains jours.</p>';
-    return `<aside class="ws-pane ws-context" aria-label="Guide, appels et rendez-vous"><section class="ws-card ws-guide ws-glow" aria-labelledby="ws-guide-title"><div class="ws-guide-top">${guideRobot('small')}<div><span class="eyebrow">GUIDE</span><h2 id="ws-guide-title">Le guide BesoinAvocat</h2></div></div><p class="ws-guide-quote">${esc(GUIDE_TEXT)}</p><button type="button" class="ws-ask" data-action="guide-open">${icon('spark')}<span>Demander au guide</span><span class="badge neutral">IA bientôt</span></button><p class="ws-fine">${esc(GUIDE_DISCLAIMER)}</p></section><section class="ws-card" aria-labelledby="ws-call-title"><h2 id="ws-call-title" class="ws-card-title">Joindre un avocat</h2><button type="button" class="ws-call" ${state.detail ? 'data-view="live"' : 'data-action="mimt-board" aria-haspopup="dialog"'}><span class="ws-call-icon">${icon('phone')}</span><span><strong>Appeler · Téléphonie MIMT</strong><small>Appels par MIMT et vidéo du dossier</small></span><span class="badge neutral">${esc(mimtBadge())}</span></button><button type="button" class="ws-call team" data-view="equipe"><span class="ws-call-icon">${icon('team')}</span><span><strong>Équipe · appel de groupe</strong><small>Le premier avocat qui accepte répond</small></span><span class="badge neutral">${esc(mimtBadge())}</span></button><p class="ws-fine">${mimtConnected() ? 'Heures et durées attestées par MIMT, versées au journal du dossier.' : 'Aucun appel n’est lancé tant que la clé MIMT Connect n’est pas configurée sur le serveur.'}</p></section><section class="ws-card" aria-labelledby="ws-meet-title"><div class="ws-card-row"><h2 id="ws-meet-title" class="ws-card-title">À venir</h2><button type="button" class="text-button" data-view="communications">Tout voir ${icon('arrow')}</button></div>${meetings}</section></aside>`;
+    return `<aside class="ws-pane ws-context" aria-label="Guide, appels et rendez-vous"><section class="ws-card ws-guide ws-glow" aria-labelledby="ws-guide-title"><div class="ws-guide-top">${guideRobot('small')}<div><span class="eyebrow">GUIDE</span><h2 id="ws-guide-title">Le guide BesoinAvocat</h2></div></div><p class="ws-guide-quote">${esc(GUIDE_TEXT)}</p><button type="button" class="ws-ask" data-action="guide-open">${icon('spark')}<span>Demander au guide</span>${assistantReady() ? '<span class="badge teal">IA</span>' : ''}</button><p class="ws-fine">${esc(GUIDE_DISCLAIMER)}</p></section><section class="ws-card" aria-labelledby="ws-call-title"><h2 id="ws-call-title" class="ws-card-title">Joindre un avocat</h2><button type="button" class="ws-call" ${state.detail ? 'data-view="live"' : 'data-action="mimt-board" aria-haspopup="dialog"'}><span class="ws-call-icon">${icon('phone')}</span><span><strong>Appeler · Téléphonie MIMT</strong><small>Appels par MIMT et vidéo du dossier</small></span><span class="badge neutral">${esc(mimtBadge())}</span></button><button type="button" class="ws-call team" data-view="equipe"><span class="ws-call-icon">${icon('team')}</span><span><strong>Équipe · appel de groupe</strong><small>Le premier avocat qui accepte répond</small></span><span class="badge neutral">${esc(mimtBadge())}</span></button><p class="ws-fine">${mimtConnected() ? 'Heures et durées attestées par MIMT, versées au journal du dossier.' : 'Aucun appel n’est lancé tant que la clé MIMT Connect n’est pas configurée sur le serveur.'}</p></section><section class="ws-card" aria-labelledby="ws-meet-title"><div class="ws-card-row"><h2 id="ws-meet-title" class="ws-card-title">À venir</h2><button type="button" class="text-button" data-view="communications">Tout voir ${icon('arrow')}</button></div>${meetings}</section></aside>`;
   }
   // The CSP forbids style attributes; custom properties are set through the CSSOM after rendering instead.
   function paintWorkspace(root) {
@@ -1368,8 +1369,8 @@
       actions = `<button type="button" class="button secondary" data-action="cockpit-modal-close">Fermer</button><button type="button" class="button secondary" data-action="integration-disconnect" data-id="${id}"${ready ? '' : ' disabled'}>Déconnecter</button>`;
       note = provider.connection?.account ? `<p class="integration-account">${icon('check')}<span>Compte relié : ${esc(provider.connection.account)}</span></p>` : '';
     } else if (provider.state === 'demo') note = '<p class="callout">Aperçu : aucune connexion réelle n’est possible ici.</p>';
-    else if (provider.state === 'not_configured') note = `<p class="callout">Bientôt : l’accès développeur de ce service n’est pas encore configuré sur le serveur.</p>`;
-    else if (s.label === 'Bientôt') note = '<p class="callout">Bientôt : cette intégration n’est pas encore réalisée.</p>';
+    else if (provider.state === 'not_configured') note = `<p class="callout">Ce service n’est pas offert sur ce serveur.</p>`;
+    else if (s.label === 'Non offert') note = '<p class="callout">Ce service n’est pas offert sur ce serveur.</p>';
     return `<div class="dialog-header"><div class="modal-title"><span class="tile-icon">${icon(INTEGRATION_ICONS[provider.category] || 'layers')}</span><div><h2 id="cockpit-modal-title">${esc(provider.label)}</h2><span class="badge ${esc(s.tone)}">${esc(s.label)}</span></div></div><button class="icon-button" type="button" data-action="cockpit-modal-close" aria-label="Fermer la fenêtre">${icon('close')}</button></div><div class="dialog-body"><p id="cockpit-modal-desc">${esc(provider.routine || '')}</p><div class="share-grid"><section><h3>Ce qui est partagé</h3><ul>${copy.shared.map(line => `<li>${esc(line)}</li>`).join('')}</ul></section><section><h3>Ce qui ne l’est jamais</h3><ul>${copy.never.map(line => `<li>${esc(line)}</li>`).join('')}</ul></section></div><p class="table-subtext">Les jetons d’accès restent chiffrés sur le serveur et ne sont jamais affichés. Vous pouvez déconnecter le service à tout moment.</p>${note}<div class="form-actions">${actions}</div></div>`;
   }
   function openIntegrationModal(id, trigger = null) {
@@ -1472,6 +1473,32 @@
   // ---------- « Besoin d'aide ? » button and the BesoinAvocat guide ----------
   // The guide only points to existing features. No AI service is called and nothing leaves the page.
   const GUIDE_TEXT = '« Je suis là pour vous aider et vous guider. Pas vous conseiller, mais bien vous guider à préparer votre dossier pour votre avocat. »';
+  // Lot 106 : l'assistant du guide répond aux questions sur le portail (POST /api/assistant). Seule la question part;
+  // rien du dossier. Sans clé sur le serveur, le guide garde ses raccourcis et n'affiche aucune promesse.
+  function assistantReady() { return !state.demo && state.capabilities?.ai === true; }
+  function assistantHtml() {
+    if (!assistantReady()) return '<p class="guide-badge"><span class="badge neutral">Aucun conseil juridique</span></p>';
+    const a = state.assistant || {};
+    const answer = a.answer ? `<div class="assistant-answer" role="status"><strong>Réponse du guide</strong><p>${esc(a.answer)}</p><small>Réponse automatique, sans conseil juridique. Pour votre dossier, écrivez à votre avocat.</small></div>` : '';
+    const error = a.error ? `<p class="assistant-error" role="alert">${esc(a.error)}</p>` : '';
+    return `<form id="assistant-form" class="assistant-form"><label for="assistant-question">Poser une question sur le portail</label><textarea id="assistant-question" name="question" rows="3" maxlength="800" required placeholder="Ex. : comment ajouter une pièce à mon dossier ?">${esc(a.question || '')}</textarea><button type="submit" class="button small"${a.busy ? ' disabled' : ''}>${a.busy ? 'Le guide réfléchit…' : 'Demander au guide'}</button><small>Seule votre question est envoyée, sans aucune donnée de votre dossier.</small></form>${error}${answer}`;
+  }
+  async function submitAssistant(form) {
+    const question = String(new FormData(form).get('question') || '').trim();
+    if (!question || state.assistant?.busy) return;
+    const sessionVersion = state.sessionVersion;
+    state.assistant = { question, busy: true }; render();
+    try {
+      const data = await api('/api/assistant', { method: 'POST', body: JSON.stringify({ question }) });
+      if (sessionVersion !== state.sessionVersion) return;
+      state.assistant = { question: '', answer: String(data.answer || '') };
+    } catch (error) {
+      if (sessionVersion !== state.sessionVersion) return;
+      state.assistant = { question, error: error.message || 'Le guide ne répond pas pour l’instant.' };
+    }
+    render();
+    document.getElementById?.('assistant-question')?.focus?.();
+  }
   const GUIDE_DISCLAIMER = 'BesoinAvocat n’est pas un cabinet d’avocats et ne donne aucun conseil juridique. Les décisions se prennent avec votre avocat.';
   // Session memory only (no browser storage). Lot 13 : autoShown marque l'ouverture d'accueil, une seule fois, sur ordinateur, avant connexion.
   const guideMemory = { autoShown: false, open: false };
@@ -1496,7 +1523,7 @@
     if (state.mode === 'signedout') return frontGuideHtml();
     const upload = canMutate() && state.selectedId ? 'data-action="upload"' : 'data-view="documents"';
     const action = (attrs, glyph, label, sub) => `<li><button type="button" class="guide-action" ${attrs}><span class="queue-icon">${icon(glyph)}</span><span><strong>${esc(label)}</strong><small>${esc(sub)}</small></span></button></li>`;
-    return `<div class="guide-head"><span class="eyebrow">GUIDE BESOINAVOCAT</span><button type="button" class="icon-button" data-action="guide-close" aria-label="Réduire le guide">${icon('close')}</button></div><div class="guide-hero">${guideRobot()}<div><h2 id="guide-title" class="sr-only">Guide BesoinAvocat</h2><p class="guide-quote">${esc(GUIDE_TEXT)}</p></div></div><p class="guide-badge"><span class="badge neutral">Assistant IA : réponses automatiques bientôt — aucun conseil juridique</span></p><ul class="guide-actions">${action('data-action="tutorial-start"', 'compass', 'Préparer mon dossier', 'Visite guidée, étape par étape')}${action(upload, 'upload', 'Ajouter une pièce', state.demo ? 'Aperçu : ajout désactivé' : 'Un document, une photo, avec sa provenance')}${action('data-view="messages"', 'message', 'Écrire mes questions pour l’avocat', 'Dans les échanges du dossier')}${action('data-view="communications"', 'calendar', 'Voir les rendez-vous', 'Du dossier sélectionné')}</ul><p class="guide-disclaimer">${icon('info')}<span>${esc(GUIDE_DISCLAIMER)}</span></p>`;
+    return `<div class="guide-head"><span class="eyebrow">GUIDE BESOINAVOCAT</span><button type="button" class="icon-button" data-action="guide-close" aria-label="Réduire le guide">${icon('close')}</button></div><div class="guide-hero">${guideRobot()}<div><h2 id="guide-title" class="sr-only">Guide BesoinAvocat</h2><p class="guide-quote">${esc(GUIDE_TEXT)}</p></div></div>${assistantHtml()}<ul class="guide-actions">${action('data-action="tutorial-start"', 'compass', 'Préparer mon dossier', 'Visite guidée, étape par étape')}${action(upload, 'upload', 'Ajouter une pièce', state.demo ? 'Aperçu : ajout désactivé' : 'Un document, une photo, avec sa provenance')}${action('data-view="messages"', 'message', 'Écrire mes questions pour l’avocat', 'Dans les échanges du dossier')}${action('data-view="communications"', 'calendar', 'Voir les rendez-vous', 'Du dossier sélectionné')}</ul><p class="guide-disclaimer">${icon('info')}<span>${esc(GUIDE_DISCLAIMER)}</span></p>`;
   }
   // Lot 13 : avant connexion, le guide accueille la personne et mène aux bons endroits de la page. Aucun appel réseau.
   function frontGuideHtml() {
@@ -2009,7 +2036,7 @@
     try {
       const data = await api('/api/integrations');
       if (sessionVersion !== state.sessionVersion) return;
-      state.integrations = data; state.busy = false; render();
+      state.integrations = usableIntegrations(data); state.busy = false; render();
       if (!quiet) notify('La liste des intégrations a été actualisée.');
     } catch (error) { if (sessionVersion === state.sessionVersion) notify(error.message, true); }
     finally { state.busy = false; if (trigger?.isConnected) trigger.disabled = false; }
@@ -2031,7 +2058,7 @@
     try {
       const result = await api(`/api/integrations/${encodeURIComponent(id)}/disconnect`, { method: 'POST', body: '{}' });
       if (sessionVersion !== state.sessionVersion) return;
-      state.integrations = await api('/api/integrations');
+      state.integrations = usableIntegrations(await api('/api/integrations'));
       state.busy = false; render();
       notify(result.revocation === 'revoked' ? 'Service déconnecté, et autorisation retirée chez le fournisseur.' : 'Service déconnecté. Retirez aussi l’autorisation dans les réglages de votre compte chez le fournisseur.');
     } catch (error) { if (sessionVersion === state.sessionVersion) notify(error.message, true); }
@@ -2651,6 +2678,7 @@
     else if (form.id === 'ready-accept-form') void submitAcceptReady(form);
     else if (['case-form', 'upload-form', 'message-form', 'time-form', 'case-profile-form'].includes(form.id)) void submitMutation(form);
     else if (form.id === 'call-form') void submitCall(form);
+    else if (form.id === 'assistant-form') void submitAssistant(form);
     else if (form.id === 'cockpit-search-form') document.querySelector?.('#cockpit-search-results .search-hit, #cockpit-search-results .search-fulltext')?.focus();
   });
   document.addEventListener('change', (event) => {
@@ -2736,8 +2764,9 @@
     if (!me.user?.active) throw new Error('Cette identité ne dispose pas d’un accès actif.');
     state.user = me.user;
     state.capabilities = await api('/api/capabilities');
+    { const badge = document.getElementById?.('ia-badge'); if (badge) badge.hidden = !assistantReady(); }
     // An older server without connectors still opens the workspace.
-    state.integrations = await api('/api/integrations').catch(error => { if (error.status === 401) throw error; return null; });
+    state.integrations = usableIntegrations(await api('/api/integrations').catch(error => { if (error.status === 401) throw error; return null; }));
     state.cases = (await api('/api/cases')).cases || [];
     // Lot 80 : avis de service publié par l'équipe (panne, entretien, fraude qui circule). Jamais bloquant.
     state.announcement = await api('/api/announcement').then(result => result.announcement || null).catch(error => { if (error.status === 401) throw error; return null; });

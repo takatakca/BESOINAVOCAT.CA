@@ -39,7 +39,7 @@
   const staff = () => Boolean(bridge?.staff?.());
   function notConnected(overview) {
     // Lot 45 : les noms de variables du serveur ne s'affichent qu'à l'avocat ou au responsable.
-    if (!staff()) return `<div class="callout">${icon('info')}<p><strong>Appels téléphoniques bientôt ouverts</strong>Les appels avec votre avocat passeront par la téléphonie MIMT dès son ouverture. En attendant, écrivez-lui dans Échanges.</p></div>`;
+    if (!staff()) return `<div class="callout">${icon('info')}<p><strong>Joindre votre avocat</strong>Écrivez-lui dans Échanges ou proposez un appel vidéo depuis le dossier.</p></div>`;
     const missing = overview?.missing?.length ? ` Variables à renseigner dans Coolify : ${overview.missing.join(', ')}.` : '';
     return `<div class="callout">${icon('info')}<p><strong>Téléphonie MIMT à raccorder</strong>La clé MIMT Connect et le secret de webhook ne sont pas encore configurés sur le serveur. Aucun appel n’est lancé ni simulé.${esc(missing)}</p></div>`;
   }
@@ -731,7 +731,7 @@
     const head = `<div class="panel-heading"><div><h2>Abonnement à la plateforme</h2><p>Pour les avocats. Payé chez Stripe; BesoinAvocat ne voit jamais votre carte.</p></div></div>`;
     if (o.accessFree) { node.innerHTML = `${head}<div class="panel-body"><div class="callout">${icon('info')}<p><strong>Accès avocat gratuit pour le moment</strong>Aucun abonnement n’est demandé, même après l’essai. Vous serez avisé avant tout changement.</p></div></div>`; return; }
     const gridCards = (o.grid || []).map(p => `<div class="live-card"><h3>${esc(p.label)}</h3><p class="live-big mono">${esc(money(p.amount, 'CAD'))}</p><p class="table-subtext">par ${esc(INTERVAL[p.interval] || p.interval)}, taxes en sus · ${esc(p.tagline)}</p></div>`).join('');
-    if (!o.configured) { node.innerHTML = `${head}<div class="panel-body"><div class="callout">${icon('info')}<p><strong>Paiement en ligne bientôt ouvert</strong>${o.trialDays} jours gratuits à l’inscription, puis l’un des deux forfaits ci-dessous. Rien n’est limité tant que le paiement n’est pas ouvert.</p></div><div class="live-grid">${gridCards}</div></div>`; return; }
+    if (!o.configured) { node.innerHTML = `${head}<div class="panel-body"><div class="callout">${icon('info')}<p><strong>Aucun paiement demandé pour l’instant</strong>${o.trialDays} jours gratuits à l’inscription, puis l’un des deux forfaits ci-dessous. Rien n’est limité tant que le paiement n’est pas ouvert.</p></div><div class="live-grid">${gridCards}</div></div>`; return; }
     const m = o.membership, [tone, label] = MEMBERSHIP_STATUS[m.status] || ['off', m.status];
     const status = `<p>${pill(tone, label)}${m.plan ? ` Forfait ${{ yearly: 'annuel', weekly: 'hebdomadaire', monthly: 'mensuel', trial: 'd’essai' }[m.plan] || esc(m.plan)}` : ''}${m.trial && !m.trial.expired && Number.isFinite(m.trial.daysLeft) ? ` · ${m.trial.daysLeft} jour${m.trial.daysLeft > 1 ? 's' : ''} d’essai restant${m.trial.daysLeft > 1 ? 's' : ''}` : ''}${m.trial?.expired ? ' · essai terminé, choisissez un forfait pour continuer' : ''}${m.currentPeriodEnd ? ` · ${m.cancelAtPeriodEnd ? 'se termine' : 'renouvellement'} le ${esc(when(m.currentPeriodEnd))}` : ''}</p>`;
     const manage = m.canManage ? `<button type="button" class="button secondary small" data-live-action="membership-portal">Gérer mon abonnement chez Stripe</button>` : '';
@@ -750,7 +750,7 @@
     node.hidden = false;
     const p = o.pricing, plans = p.client.plans, byId = id => plans.find(x => x.id === id), canPay = o.configured;
     const head = `<div class="panel-heading"><div><h2>Mon forfait</h2><p>Payé chez Stripe; BesoinAvocat ne voit jamais votre carte. Prix en dollars canadiens, taxes en sus. <a href="/forfaits" target="_blank" rel="noopener">Voir les forfaits</a></p></div></div>`;
-    const soon = canPay ? '' : `<div class="callout">${icon('info')}<p><strong>Paiement en ligne bientôt ouvert</strong>Rien n’est limité pour l’instant : profitez de toutes les fonctions.</p></div>`;
+    const soon = canPay ? '' : `<div class="callout">${icon('info')}<p><strong>Aucun paiement demandé pour l’instant</strong>Rien n’est limité pour l’instant : profitez de toutes les fonctions.</p></div>`;
     const test = o.mode === 'test' ? '<p class="table-subtext">Mode test de Stripe : aucun vrai paiement.</p>' : '';
     let plan = '';
     if (o.kind === 'client') {
@@ -858,7 +858,7 @@
     if (bridge.isDemo()) { node.innerHTML = demo('Courriels d’avis'); return; }
     const o = await api('/api/notifications');
     const head = `<div class="panel-heading"><div><h2>Courriels d’avis</h2><p>Un courriel bref quand quelque chose vous attend dans le portail. Jamais de nom, de titre de dossier ni de contenu.</p></div></div>`;
-    if (!o.configured) { node.innerHTML = `${head}<div class="panel-body"><div class="callout">${icon('info')}<p><strong>Courriels d’avis à activer</strong>${staff() ? `Variables à renseigner dans Coolify : ${esc(o.missing.join(', '))}.` : 'Les avis par courriel seront offerts bientôt. Vous retrouvez tout dans votre tableau de bord en attendant.'}</p></div></div>`; return; }
+    if (!o.configured) { node.innerHTML = `${head}<div class="panel-body"><div class="callout">${icon('info')}<p><strong>Vos avis</strong>${staff() ? `Variables à renseigner dans Coolify : ${esc(o.missing.join(', '))}.` : 'Vous retrouvez tous vos avis dans votre tableau de bord.'}</p></div></div>`; return; }
     const c = o.contact;
     const register = `<form data-live-form="notice-email" class="live-form"><div class="field"><label for="nt-email">Adresse courriel pour les avis</label><input id="nt-email" name="email" type="email" maxlength="254" autocomplete="email" required></div>
       <label class="check"><input type="checkbox" name="consent" required> J’accepte de recevoir à cette adresse des avis de BesoinAvocat sur mes dossiers. Je peux les suspendre ou retirer l’adresse en tout temps.</label>
@@ -924,7 +924,7 @@
     if (bridge.isDemo()) { node.innerHTML = demo('Abonnement agenda'); return; }
     const o = await api('/api/calendar-feed');
     const head = `<div class="panel-heading"><div><h2>Abonnement agenda</h2><p>Vos échéances et rendez-vous dans Outlook, Google Agenda ou Apple Calendrier, mis à jour automatiquement.</p></div></div>`;
-    if (!o.enabled) { node.innerHTML = `${head}<div class="panel-body"><div class="callout">${icon('info')}<p><strong>Abonnement agenda à activer</strong>${staff() ? `Variables à renseigner dans Coolify : ${esc(o.missing.join(', '))}.` : 'L’abonnement agenda sera offert bientôt.'} En attendant, chaque dossier offre l’export .ics de ses échéances.</p></div></div>`; return; }
+    if (!o.enabled) { node.innerHTML = `${head}<div class="panel-body"><div class="callout">${icon('info')}<p><strong>Échéances dans votre agenda</strong>${staff() ? `Abonnement agenda à activer : variables à renseigner dans Coolify : ${esc(o.missing.join(', '))}. ` : ''}Chaque dossier offre l’export .ics de ses échéances.</p></div></div>`; return; }
     const select = `<label class="field-inline">Détail <select id="feed-detail">${o.details.map(d => `<option value="${esc(d)}"${(o.feed?.detail || 'discreet') === d ? ' selected' : ''}>${esc(FEED_DETAIL[d] || d)}</option>`).join('')}</select></label>`;
     const fresh = feedLink ? `<div class="callout success">${icon('check')}<p><strong>Votre lien privé</strong>Copiez-le maintenant : il ne sera plus affiché. Collez-le dans votre agenda (« Ajouter un agenda par URL » ou « S’abonner »).</p></div>
       <p><input class="mono" id="feed-url" type="text" readonly value="${esc(feedLink.url)}" aria-label="Lien privé de l’agenda"></p>

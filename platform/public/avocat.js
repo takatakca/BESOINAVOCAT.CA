@@ -55,7 +55,7 @@
     var disabled = state.busy ? ' disabled' : '';
     var hero = '<div class="lawyer-hero"><span class="lawyer-trial-pill">14 jours gratuits · puis 3 600 $ par année</span><h1>Votre espace avocat sur BesoinAvocat.</h1><p>Les personnes préparent leur dossier sur la plateforme : domaine de droit, résumé, pièces. Vous voyez les dossiers prêts dans vos domaines de pratique, vous acceptez ceux qui vous conviennent, puis les conditions du mandat se conviennent entre vous et votre client, dans le dossier. Essayez la plateforme pendant 14 jours sans rien payer : la carte est demandée à l’inscription, puis l’abonnement annuel (3 600 $) démarre automatiquement à la fin de l’essai, sauf si vous l’annulez avant. Au mois, c’est 450 $.</p></div>';
     if (!emailCode) {
-      return hero + '<section class="panel lawyer-split"><div><h2>Inscription bientôt disponible</h2><p>' + esc(state.health === null ? 'Le service du portail n’est pas joignable depuis cette page.' : 'La connexion par code courriel n’est pas encore activée sur ce portail. L’inscription des avocats s’ouvre dès qu’elle le sera.') + '</p><p class="lawyer-help">Vous avez déjà un compte ? <a href="./">Connectez-vous depuis l’espace de travail</a>.</p></div></section>';
+      return hero + '<section class="panel lawyer-split"><div><h2>Inscription momentanément indisponible</h2><p>' + esc(state.health === null ? 'Le service du portail n’est pas joignable depuis cette page.' : 'La connexion par code courriel n’est pas encore activée sur ce portail. L’inscription des avocats s’ouvre dès qu’elle le sera.') + '</p><p class="lawyer-help">Vous avez déjà un compte ? <a href="./">Connectez-vous depuis l’espace de travail</a>.</p></div></section>';
     }
     var signup, login;
     if (state.step === 'signup-code') {
@@ -91,7 +91,7 @@
           return '<div class="plan"><strong>' + esc(money(p.amountCents, p.currency)) + '</strong><small>par ' + (p.intervalCount > 1 ? p.intervalCount + ' ' : '') + esc({ week: 'semaine', month: 'mois', year: 'an', day: 'jour' }[p.interval] || p.interval) + ', taxes en sus · ' + (p.plan === 'yearly' ? 'annuel, payé d’avance' : p.plan === 'weekly' ? 'hebdomadaire' : 'mensuel') + '</small><button type="button" class="button' + (expired || (cardFirst && p.plan === 'yearly') ? '' : ' secondary') + ' small" data-action="checkout" data-plan="' + esc(p.plan) + '">' + (cardFirst ? 'Commencer mes 14 jours gratuits' : expired ? 'Choisir ce forfait' : 'S’abonner dès maintenant') + '</button></div>';
         }).join('') + '</div>' + (o.mode === 'test' ? '<p>Mode test de Stripe : aucun vrai paiement.</p>' : '');
       } else if (expired) {
-        plans = '<div class="callout warning"><p><strong>Paiement bientôt proposé ici</strong>L’abonnement par carte est en cours d’activation chez BesoinAvocat. Vos dossiers restent consultables; écrivez-nous pour poursuivre sans interruption.</p></div>';
+        plans = '<div class="callout warning"><p><strong>Aucun paiement demandé pour l’instant</strong>L’abonnement par carte est en cours d’activation chez BesoinAvocat. Vos dossiers restent consultables; écrivez-nous pour poursuivre sans interruption.</p></div>';
       } else {
         plans = '<p>À la fin de l’essai, un abonnement vous sera proposé ici. Rien ne sera facturé sans votre choix explicite.</p>';
       }

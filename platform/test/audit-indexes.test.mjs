@@ -1,0 +1,28 @@
+// Lot 77 : le journal d'audit est indexé; la liste des dossiers et « Sécurité de mon compte » ne relisent plus tout le journal.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { createStore } from '../lib/store.mjs';
+
+test('lot 77: audit_events and members carry the indexes the hot queries use', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ba-idx-'));
+  const store = createStore({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'b') });
+  try {
+    const names = store.db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name IN ('audit_events','members')").all().map(r => r.name);
+    for (const name of ['audit_case_action', 'audit_case_time', 'audit_subject_time', 'members_subject']) assert.ok(names.includes(name), name);
+    const plan = sql => store.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map(r => r.detail).join(' | ');
+    assert.match(plan("SELECT MAX(createdAt) FROM audit_events WHERE tenantId='t' AND caseId='c' AND subject='s' AND action='case.read'"), /audit_case_action/u);
+    assert.match(plan("SELECT * FROM audit_events WHERE tenantId='t' AND caseId='c' ORDER BY createdAt"), /audit_case/u);
+    assert.match(plan("SELECT action FROM audit_events WHERE tenantId='t' AND subject='s' AND createdAt>'2026' ORDER BY createdAt DESC"), /audit_subject_time/u);
+    assert.doesNotMatch(plan("SELECT * FROM members WHERE tenantId='t' AND subject='s'"), /SCAN members/u);
+    // Many audit rows: listing cases stays fast.
+    const u = { tenantId: 't', subject: 'moi', product: 'besoinavocat', active: true };
+    const ids = Array.from({ length: 20 }, (_, i) => store.createCase(u, { title: `Dossier ${i}`, reference: '' }).id);
+    const ins = store.db.prepare('INSERT INTO audit_events VALUES (?,?,?,?,?,?,?,?)');
+    store.db.exec('BEGIN'); for (let i = 0; i < 60000; i++) ins.run(`e${i}`, 't', i % 5 ? `autre${i % 30}` : 'moi', ids[i % 20], 'case.read', null, new Date(Date.UTC(2026, 10, 1) + i * 1000).toISOString(), '{}'); store.db.exec('COMMIT');
+    const t = performance.now(); store.listCases(u); const ms = performance.now() - t;
+    assert.ok(ms < 200, `listCases took ${Math.round(ms)} ms`);
+  } finally { store.close?.(); await rm(dir, { recursive: true, force: true }); }
+});

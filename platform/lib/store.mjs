@@ -66,6 +66,12 @@ export function createStore({ dbPath, blobDir, blobKey = null }) {
     CREATE INDEX IF NOT EXISTS documents_same_content ON documents(tenantId,caseId,sha256);
     CREATE INDEX IF NOT EXISTS messages_case ON messages(tenantId,caseId,createdAt);
     CREATE INDEX IF NOT EXISTS time_case ON time_entries(tenantId,caseId,createdAt);
+    -- Lot 77 : le journal grossit à chaque ouverture de dossier. Sans index, la liste des dossiers (non-lus) et
+    -- « Sécurité de mon compte » relisaient tout le journal à chaque appel (1,5 s pour 200 000 lignes).
+    CREATE INDEX IF NOT EXISTS audit_case_action ON audit_events(tenantId,caseId,action,subject,createdAt);
+    CREATE INDEX IF NOT EXISTS audit_case_time ON audit_events(tenantId,caseId,createdAt);
+    CREATE INDEX IF NOT EXISTS audit_subject_time ON audit_events(tenantId,subject,createdAt);
+    CREATE INDEX IF NOT EXISTS members_subject ON members(tenantId,subject);
     CREATE TRIGGER IF NOT EXISTS immutable_document_update BEFORE UPDATE ON documents BEGIN SELECT RAISE(ABORT,'document_versions_are_immutable'); END;
     CREATE TRIGGER IF NOT EXISTS immutable_document_delete BEFORE DELETE ON documents BEGIN SELECT RAISE(ABORT,'document_versions_are_immutable'); END;
     CREATE TRIGGER IF NOT EXISTS immutable_audit_update BEFORE UPDATE ON audit_events BEGIN SELECT RAISE(ABORT,'audit_is_append_only'); END;

@@ -324,7 +324,8 @@ export function createApp({
   const communications = createCommunications({ db: store.db, access: store.access, audit: store.audit });
   const integrations = createIntegrations({ db: store.db, access: store.access, audit: store.audit, config: integrationConfiguration(env), fetch: integrationFetch });
   const telephony = createTelephony({ db: store.db, access: store.access, audit: store.audit, store, config: telephonyConfiguration(env), fetch: telephonyFetch, clock });
-  const video = createVideoRooms({ db: store.db, access: store.access, audit: store.audit, iceServers: createIceServers(iceConfiguration(env), clock), clock });
+  const iceServersFor = createIceServers(iceConfiguration(env), clock);
+  const video = createVideoRooms({ db: store.db, access: store.access, audit: store.audit, iceServers: iceServersFor, clock });
   const membership = createMembership({ db: store.db, config: membershipConfiguration(env), fetch: paymentsFetch, clock, teamMembers: teamMembers(env.BESOINAVOCAT_TEAM_MEMBERS), isLawyer: accounts.has, trialDays: accounts.config.trialDays, cardTrial: env.BESOINAVOCAT_CARD_TRIAL !== 'false' });
   // Forfaits des clients, espace et modules d'intégration (lib/billing.mjs, D-041). Limites actives seulement quand
   // le paiement est raccordé; la garde des pièces s'exécute dans la transaction d'ajout.
@@ -858,6 +859,12 @@ export function createApp({
     }
     // Service à la clientèle (lot 52).
     // Lot 58 : vérification du numéro du Barreau des avocats, par l'équipe de soutien seulement.
+    // Lot 110 : l'équipe de soutien vérifie le relais vidéo (TURN) d'un clic, depuis n'importe quel réseau. Identifiants
+    // temporaires (1 h), comme pour un appel; le navigateur ne garde que la réponse « relais obtenu » ou non.
+    if (path === '/api/support/relay-check' && method === 'GET') {
+      if (!support.isAgent(user)) throw new HttpError(404, 'NOT_FOUND', 'Ressource introuvable.');
+      return json(res, 200, await iceServersFor('relay-check'));
+    }
     if (path === '/api/support/lawyers' || path.startsWith('/api/support/lawyers/')) {
       if (!support.isAgent(user)) throw new HttpError(404, 'NOT_FOUND', 'Ressource introuvable.');
       if (path === '/api/support/lawyers' && method === 'GET') return json(res, 200, { lawyers: accounts.barQueue(user) });

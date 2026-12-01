@@ -673,3 +673,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 06:50 UTC — Dashboard — DÉBUT ET PR lot 85 : parcours au clavier (Tab) de toutes les pages dans le mode « pages » de tools/qa-sweep.mjs. Fichiers : tools/qa-sweep.mjs, test/qa-keyboard-pages.test.mjs.
 - 2026-12-01 07:00 UTC — Dashboard — FUSION lot 85 : PR #209 fusionnée (8e90904), outil seulement.
 - 2026-12-01 07:15 UTC — Dashboard — DÉBUT ET PR lot 86 : noms de fichiers piégés refusés (extensions exécutables, pages web, Office à macros, inversion du sens d'écriture). Fichiers : lib/validation.mjs, lib/store.mjs, test/dangerous-file-names.test.mjs.
+- 2026-12-01 07:30 UTC — Dashboard — FUSION lot 86 : PR #210 fusionnée (e30dddd), déploiement demandé.
+- 2026-12-01 07:45 UTC — Dashboard — DÉBUT ET PR lot 87 : liens qui imitent besoinavocat.ca signalés dans les messages reçus. Fichiers : public/app.js, test/lookalike-links.test.mjs.

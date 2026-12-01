@@ -13,6 +13,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 87 (2026-12-01) : liens qui imitent BesoinAvocat
+
+- `public/app.js`, `cautionNote` : chaque lien d'un message reçu est lu par son adresse exacte (`linkHosts`). Seuls besoinavocat.ca et ses sous-domaines passent sans avertissement. Avant ce lot, « besoinavocat.ca.autre-site.com » passait pour sûr.
+- Un lien qui imite l'adresse (besoinavocat.ca.autre-site, besoinavocat.ca@autre-site, besoin-avocat, besoinav0cat, adresse en xn--) reçoit un avertissement plus fort qui nomme le vrai site et conseille de signaler le message. Un lien ordinaire vers un autre site garde l'avertissement doux du lot 59.
+- Test : `test/lookalike-links.test.mjs`.
+
 ## Lot 86 (2026-12-01) : noms de fichiers piégés refusés
 
 - `lib/validation.mjs` : `checkFileName(name)` refuse un nom qui se termine par une extension qui s'exécute d'un double-clic (.exe, .bat, .cmd, .scr, .js, .vbs, .ps1, .sh, .apk, .dmg, .iso, .lnk, .url…), une page web (.html, .svg, .mht…) ou un document Office à macros (.docm, .xlsm, .pptm…), même quand le contenu est du simple texte. Il refuse aussi les caractères invisibles qui inversent le sens d'écriture (« facture‮fdp.exe » affiché comme un PDF).

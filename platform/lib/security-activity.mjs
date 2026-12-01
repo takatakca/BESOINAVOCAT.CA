@@ -33,12 +33,16 @@ export function createSecurityActivity({ db, names = () => ({}), devices = () =>
   const sql = query => db.prepare(query);
   return {
     read(user) {
+      // Lot 79 : sans statistiques, SQLite choisissait de relire tous les événements de chaque dossier (330 ms pour 300 000 lignes).
+      // L'index par action (lib/store.mjs) est imposé quand il existe : 0 ms. Une base sans ces index (tests unitaires) garde le plan par défaut.
+      const indexes = new Set(sql("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='audit_events'").all().map(r => r.name));
+      const by = name => (indexes.has(name) ? ` INDEXED BY ${name}` : '');
       const since = new Date(clock() - 30 * DAY).toISOString();
-      const mine = sql(`SELECT a.action, a.createdAt, a.caseId, a.details, c.title FROM audit_events a LEFT JOIN cases c ON c.tenantId=a.tenantId AND c.id=a.caseId
+      const mine = sql(`SELECT a.action, a.createdAt, a.caseId, a.details, c.title FROM audit_events a${by('audit_subject_action')} LEFT JOIN cases c ON c.tenantId=a.tenantId AND c.id=a.caseId
         WHERE a.tenantId=? AND a.subject=? AND a.createdAt>? AND a.action IN (${Object.keys(MINE).map(() => '?').join(',')}) ORDER BY a.createdAt DESC LIMIT 40`)
         .all(user.tenantId, user.subject, since, ...Object.keys(MINE))
         .map(r => ({ at: r.createdAt, action: r.action, label: MINE[r.action], caseTitle: r.title || null, detail: r.action === 'security.new_device' ? deviceOf(r.details) : null }));
-      const rows = sql(`SELECT a.action, a.createdAt, a.caseId, a.subject, c.title, o.role FROM audit_events a
+      const rows = sql(`SELECT a.action, a.createdAt, a.caseId, a.subject, c.title, o.role FROM audit_events a${by('audit_action_time')}
         JOIN members m ON m.tenantId=a.tenantId AND m.caseId=a.caseId AND m.subject=?
         JOIN cases c ON c.tenantId=a.tenantId AND c.id=a.caseId
         LEFT JOIN members o ON o.tenantId=a.tenantId AND o.caseId=a.caseId AND o.subject=a.subject
@@ -48,7 +52,7 @@ export function createSecurityActivity({ db, names = () => ({}), devices = () =>
       const alerts = rows.map(r => ({ at: r.createdAt, caseId: r.caseId, caseTitle: r.title, blocked: r.action === 'call.verification.blocked',
         who: named[r.subject] || ({ owner: 'Responsable du dossier', lawyer: 'Avocat du dossier', client: 'Personne cliente' })[r.role] || 'Membre du dossier' }));
       // Lot 71 : qui a rejoint mes dossiers par code d'invitation (30 jours). Un membre déjà présent n'est pas une arrivée.
-      const joined = sql(`SELECT a.createdAt, a.caseId, a.subject, a.details, c.title, o.role FROM audit_events a
+      const joined = sql(`SELECT a.createdAt, a.caseId, a.subject, a.details, c.title, o.role FROM audit_events a${by('audit_action_time')}
         JOIN members m ON m.tenantId=a.tenantId AND m.caseId=a.caseId AND m.subject=?
         JOIN cases c ON c.tenantId=a.tenantId AND c.id=a.caseId
         LEFT JOIN members o ON o.tenantId=a.tenantId AND o.caseId=a.caseId AND o.subject=a.subject

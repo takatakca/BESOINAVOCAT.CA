@@ -13,6 +13,11 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 79 (2026-12-01) : « Sécurité de mon compte » rapide sur un gros journal
+
+- Mesure de toutes les routes principales avec 300 000 lignes de journal et 20 000 messages : seule /api/security/activity restait lente (334 ms). SQLite relisait chaque dossier au complet pour trouver quelques actions rares. Deux index par action (audit_subject_action, audit_action_time) imposés par INDEXED BY quand ils existent : 2 ms. L'index audit_subject_time du lot 77 est remplacé.
+- Fichiers : lib/store.mjs, lib/security-activity.mjs, test/audit-indexes.test.mjs.
+
 ## Lot 78 (2026-12-01) : tables d'événements indexées par leur parent
 
 - Revue de tous les index de la base (67 tables). Quatre journaux en ajout seul étaient lus par leur parent sans index : historique d'une échéance, d'une demande de pièce, d'une enveloppe de signature, fil d'une demande d'aide. Index ajoutés : (deadlineId,seq), (requestId,seq), (envelopeRowId,seq), (ticketId,seq).

@@ -7,6 +7,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+
+## Lot 59 (2026-12-01) : avertissement anti-fraude dans les échanges
+
+- Un message reçu (jamais les siens) déclenche un encadré « Prudence » quand il parle de paiement par virement, Interac, cryptomonnaie ou carte-cadeau, d'un mot de passe ou d'un code, ou quand il contient un lien vers un site autre que besoinavocat.ca. L'encadré dit de confirmer avec le code d'appel du dossier ou d'écrire au service à la clientèle.
+- Le texte est lu seulement dans le navigateur. Rien n'est bloqué ni envoyé ailleurs.
+
 ## Lot 58 (2026-12-01) : « Membre du Barreau vérifié »
 
 - L'équipe de soutien (BESOINAVOCAT_SUPPORT_AGENTS et réviseurs) voit dans Réglages le panneau « Vérification des avocats » : nom, numéro de membre, cabinet et état (À vérifier, Vérifié, Introuvable au Barreau, Aucun numéro). Elle compare l'avocat au bottin public du Barreau du Québec (https://www.barreau.qc.ca/fr/trouver-un-avocat/), puis coche. Chaque décision est écrite au journal, et personne ne vérifie son propre numéro.

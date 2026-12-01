@@ -6,6 +6,13 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+
+## Lot 58 (2026-12-01) : « Membre du Barreau vérifié »
+
+- L'équipe de soutien (BESOINAVOCAT_SUPPORT_AGENTS et réviseurs) voit dans Réglages le panneau « Vérification des avocats » : nom, numéro de membre, cabinet et état (À vérifier, Vérifié, Introuvable au Barreau, Aucun numéro). Elle compare l'avocat au bottin public du Barreau du Québec (https://www.barreau.qc.ca/fr/trouver-un-avocat/), puis coche. Chaque décision est écrite au journal, et personne ne vérifie son propre numéro.
+- Sur la fiche « Votre avocat », le client voit « Membre du Barreau vérifié par BesoinAvocat », seulement après cette vérification.
+- Si l'avocat change son numéro, la vérification repart à zéro. L'acceptation des dossiers n'est pas bloquée, puisque cette règle-là appartient au propriétaire.
+
 ## Lot 57 (2026-11-30) : avis « Nouvelle connexion à votre compte »
 
 - À chaque ouverture du portail, le navigateur est reconnu par une empreinte hachée de son identifiant. L'adresse IP n'est jamais gardée.

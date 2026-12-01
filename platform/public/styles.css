@@ -1924,3 +1924,8 @@ tr.is-revealed { outline-offset: -2px; }
 .security-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 7px; flex-shrink: 0; background: #2f7a52; }
 .security-dot[data-tone="late"] { background: var(--wine); }
 .security-ok { display: flex; gap: 8px; align-items: center; color: #17603b; margin: 0 0 10px; }
+
+/* Lot 58 : avocat vérifié au Barreau */
+.bar-verified { display: inline-flex; align-items: center; gap: .35rem; margin-left: .5rem; padding: .1rem .55rem; border-radius: 999px; background: #e8f3ec; color: #1f5d3a; font-size: .82rem; font-weight: 600; }
+.bar-verified svg { width: 14px; height: 14px; }
+.security-list li .tile-actions { margin-left: auto; flex-wrap: wrap; }

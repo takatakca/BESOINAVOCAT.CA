@@ -85,8 +85,10 @@ export function createStore({ dbPath, blobDir, blobKey = null }) {
     const have = accountTables();
     const nameOf = have.length ? `COALESCE(${have.includes('lawyer_accounts') ? 'l.name,' : ''}${have.includes('client_accounts') ? 'c.name,' : ''}NULL) AS name` : 'NULL AS name';
     const joins = `${have.includes('client_accounts') ? ' LEFT JOIN client_accounts c ON c.subject=m.subject AND c.tenantId=m.tenantId' : ''}${have.includes('lawyer_accounts') ? ' LEFT JOIN lawyer_accounts l ON l.subject=m.subject AND l.tenantId=m.tenantId' : ''}`;
-    const rows = sql(`SELECT m.subject, m.role, ${nameOf} FROM members m${joins} WHERE m.tenantId=? AND m.caseId=? ORDER BY m.role, m.subject`).all(tenantId, caseId);
-    return Object.fromEntries(rows.map(r => [r.subject, { role: r.role, name: r.name || null }]));
+    // Lot 58 : un avocat dont le numéro du Barreau a été vérifié par l'équipe porte barVerified (rien d'autre n'est montré).
+    const verified = have.includes('lawyer_accounts') && sql('PRAGMA table_info(lawyer_accounts)').all().some(c => c.name === 'barVerifiedAt') ? ', (l.barVerifiedAt IS NOT NULL) AS barVerified' : '';
+    const rows = sql(`SELECT m.subject, m.role, ${nameOf}${verified} FROM members m${joins} WHERE m.tenantId=? AND m.caseId=? ORDER BY m.role, m.subject`).all(tenantId, caseId);
+    return Object.fromEntries(rows.map(r => [r.subject, { role: r.role, name: r.name || null, ...(['owner', 'lawyer'].includes(r.role) && r.barVerified ? { barVerified: true } : {}) }]));
   }
   // Lot 33 : noms d'un ensemble de personnes hors dossier (console Équipe), même source que people().
   function names(tenantId, subjects) {

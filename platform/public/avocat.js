@@ -150,6 +150,10 @@
     var text = { verified: 'Vérifié par l’équipe BesoinAvocat. Vos clients voient « Membre du Barreau vérifié ».', pending: 'En attente de vérification par l’équipe BesoinAvocat.', rejected: 'Nous n’avons pas pu confirmer ce numéro. Corrigez-le puis enregistrez : il sera vérifié de nouveau.', missing: 'Ajoutez votre numéro : l’équipe le vérifie et vos clients voient « Membre du Barreau vérifié ».' }[status];
     return text ? '<small class="bar-status" data-status="' + esc(status) + '">' + esc(text) + '</small>' : '';
   }
+  // Lot 92 : l'avocat joint le service à la clientèle, l'aide et la page de sécurité depuis son espace, comme le client.
+  function helpCard() {
+    return '<section class="panel trial-card lawyer-help-card"><span class="eyebrow">AIDE ET SÉCURITÉ</span><h2>Une question, un doute ?</h2><p>Écrivez au service à la clientèle depuis le portail et suivez la réponse au même endroit. Un appel ou un message suspect se signale aussi là.</p><div class="lawyer-help-links"><a class="button secondary small" href="./#support">Écrire au service à la clientèle</a><a class="text-button" href="/aide">Centre d’aide</a><a class="text-button" href="/securite">Votre sécurité</a></div></section>';
+  }
   function announcementCallout() {
     var a = state.announcement;
     if (!a || state.announcementHidden === a.id) return '';
@@ -168,7 +172,7 @@
   }
   function signedIn() {
     if (!state.me.account) return activatePanel();
-    return '<div class="lawyer-hero"><span class="eyebrow">ESPACE AVOCAT</span><h1>Bonjour, ' + esc(state.me.account.name) + '.</h1><p>Les dossiers prêts dans vos domaines, vos dossiers, votre essai et vos domaines de pratique.</p></div><div class="lawyer-grid"><div class="lawyer-stack">' + announcementCallout() + barCallout() + readyPanel() + casesPanel() + joinPanel() + profilePanel() + '</div><div class="lawyer-stack">' + trialCard() + '<section class="panel trial-card"><span class="eyebrow">CENTRE DE COMMANDEMENT</span><h2>Travailler dans un dossier</h2><p>Pièces, recherche, échanges, échéances, rendez-vous, appels et visioconférence : tout se passe dans l’espace de travail, dossier par dossier.</p><a class="button" href="./">Ouvrir le centre de commandement</a></section></div></div>';
+    return '<div class="lawyer-hero"><span class="eyebrow">ESPACE AVOCAT</span><h1>Bonjour, ' + esc(state.me.account.name) + '.</h1><p>Les dossiers prêts dans vos domaines, vos dossiers, votre essai et vos domaines de pratique.</p></div><div class="lawyer-grid"><div class="lawyer-stack">' + announcementCallout() + barCallout() + readyPanel() + casesPanel() + joinPanel() + profilePanel() + '</div><div class="lawyer-stack">' + trialCard() + helpCard() + '<section class="panel trial-card"><span class="eyebrow">CENTRE DE COMMANDEMENT</span><h2>Travailler dans un dossier</h2><p>Pièces, recherche, échanges, échéances, rendez-vous, appels et visioconférence : tout se passe dans l’espace de travail, dossier par dossier.</p><a class="button" href="./">Ouvrir le centre de commandement</a></section></div></div>';
   }
 
   function render() {

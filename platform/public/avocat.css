@@ -128,3 +128,7 @@
 /* Lot 83 : contraste AA de la marque sur le fond marine de l'en-tête avocat (les règles claires du portail la rendaient pâle). */
 .lawyer-top .brand-light { color: #c9d3e2; }
 .lawyer-top .brand small { color: #d9b86c; }
+/* Lot 92 : aide et sécurité dans l'espace avocat. */
+.lawyer-help-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; }
+.lawyer-foot-links a { color: var(--ink-2, #3b4556); }
+.lawyer-foot-links span { padding: 0 4px; }

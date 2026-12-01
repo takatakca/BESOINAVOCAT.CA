@@ -13,6 +13,13 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 92 (2026-12-01) : aide et sécurité dans l'espace avocat
+
+- `public/avocat.js`, `helpCard()` : carte « Aide et sécurité » dans la colonne de droite de /avocat : « Écrire au service à la clientèle » (ouvre `./#support`), Centre d'aide, Votre sécurité. Avant ce lot, l'avocat n'avait aucun lien vers le soutien depuis son espace.
+- `public/avocat.html` : pied de page avec Aide, Votre sécurité, Confidentialité, Conditions.
+- Contrôle `qa-sweep pages` : aucun constat. Capture : /mnt/project-files/dashboard/lot92/espace-avocat-aide.png.
+- Test : `test/lawyer-help.test.mjs`.
+
 ## Lot 91 (2026-12-01) : les navigateurs signalent leurs blocages
 
 - La politique de sécurité du contenu (CSP) nomme maintenant `report-uri /api/csp-report` et `report-to csp` (en-tête `Reporting-Endpoints`). Quand un navigateur bloque un script, un style ou une connexion interdite, il l'envoie au portail.

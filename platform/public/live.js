@@ -522,7 +522,7 @@
 
   // ---------- Service à la clientèle (lot 52, lib/support.mjs) ----------
   // Demandes d'aide suivies : la personne écrit, l'équipe répond depuis sa file; aucun délai de réponse n'est promis.
-  const support = { open: null, compose: false, preset: null, title: '', draft: '' };
+  const support = { open: null, compose: false, preset: null, title: '', draft: '', relay: '' };
   const SUPPORT_TONE = { ouvert: 'wait', en_cours: 'live', resolu: 'ok' };
   // Lot 100 : l'équipe voit depuis combien de temps la personne attend (plus de 24 h : pastille rouge). Interne seulement.
   const waitedHours = since => (since ? (Date.now() - Date.parse(since)) / 3_600_000 : 0);
@@ -572,6 +572,28 @@
     node.innerHTML = `<div class="panel-heading"><div><h2>Vérification des avocats</h2><p>${todo ? `${todo} avocat${todo > 1 ? 's' : ''} à vérifier.` : 'Tous les numéros donnés sont traités.'} Comparez le nom et le numéro au <a href="https://www.barreau.qc.ca/fr/trouver-un-avocat/" target="_blank" rel="noopener noreferrer">bottin du Barreau du Québec</a>.</p></div><span class="badge outline">Équipe</span></div>
       <div class="panel-body">${rows}<p class="table-subtext">« Vérifié » affiche « Membre du Barreau vérifié par BesoinAvocat » à ses clients. Un changement de numéro remet la vérification à zéro. Chaque décision est écrite au journal.</p></div>`;
   }
+  // Lot 110 : test du relais vidéo pour l'équipe. Une connexion forcée « relais seulement » doit obtenir au moins un
+  // candidat « relay » du serveur TURN; sinon les appels vidéo entre réseaux stricts échoueront.
+  async function relayCheck() {
+    const o = await api('/api/support/relay-check');
+    if (!o.relay) return { ok: false, text: 'Aucun relais vidéo configuré sur le serveur.' };
+    if (typeof RTCPeerConnection !== 'function') return { ok: false, text: 'Ce navigateur ne permet pas le test.' };
+    const pc = new RTCPeerConnection({ iceServers: o.iceServers, iceTransportPolicy: 'relay' });
+    const found = new Set();
+    try {
+      pc.createDataChannel('test');
+      const done = new Promise(resolve => {
+        const timer = setTimeout(resolve, 10000);
+        pc.onicecandidate = event => {
+          if (!event.candidate) { clearTimeout(timer); resolve(); return; }
+          if (/ typ relay /u.test(event.candidate.candidate)) found.add(/ udp /iu.test(event.candidate.candidate) ? 'UDP' : 'TCP');
+        };
+      });
+      await pc.setLocalDescription(await pc.createOffer());
+      await done;
+    } finally { pc.close(); }
+    return found.size ? { ok: true, text: `Relais vidéo opérationnel (${[...found].sort().join(' et ')}).` } : { ok: false, text: 'Le relais vidéo ne répond pas : vérifiez les ports 3478 et 49160-49200 du serveur.' };
+  }
   async function paintSupport(node) {
     if (bridge.isDemo()) { node.innerHTML = demo('Service à la clientèle'); return; }
     const o = await api('/api/support');
@@ -595,7 +617,7 @@
     let queue = '';
     if (o.agent) {
       const c = o.counts;
-      queue = `<div class="support-queue"><h3>File de soutien</h3><p class="table-subtext">${c.open} demande${c.open > 1 ? 's' : ''} ouverte${c.open > 1 ? 's' : ''} · ${c.urgent} urgente${c.urgent > 1 ? 's' : ''} · ${c.awaiting} à répondre${c.oldestWaitingSince ? ` (la plus ancienne attend ${esc(waited(c.oldestWaitingSince))})` : ''}. Les urgentes passent en premier, puis les plus anciennes.</p>${o.satisfaction ? `<p class="table-subtext">Avis des 30 derniers jours : ${o.satisfaction.regle} réglée${o.satisfaction.regle > 1 ? 's' : ''} · ${o.satisfaction.partiel} en partie · ${o.satisfaction.non_regle} pas réglée${o.satisfaction.non_regle > 1 ? 's' : ''}.</p>` : ''}${(await list(o.queue.filter(t => !t.mine), true)) || empty('Aucune demande en attente.')}</div>${announcementForm(o.announcement)}${browserBlocks(o.browserBlocks)}`;
+      queue = `<div class="support-queue"><h3>File de soutien</h3><p class="table-subtext relay-check"><button type="button" class="button secondary small" data-live-action="relay-check">${icon('video')}Tester le relais vidéo</button> <span data-relay-result role="status">${esc(support.relay || '')}</span></p><p class="table-subtext">${c.open} demande${c.open > 1 ? 's' : ''} ouverte${c.open > 1 ? 's' : ''} · ${c.urgent} urgente${c.urgent > 1 ? 's' : ''} · ${c.awaiting} à répondre${c.oldestWaitingSince ? ` (la plus ancienne attend ${esc(waited(c.oldestWaitingSince))})` : ''}. Les urgentes passent en premier, puis les plus anciennes.</p>${o.satisfaction ? `<p class="table-subtext">Avis des 30 derniers jours : ${o.satisfaction.regle} réglée${o.satisfaction.regle > 1 ? 's' : ''} · ${o.satisfaction.partiel} en partie · ${o.satisfaction.non_regle} pas réglée${o.satisfaction.non_regle > 1 ? 's' : ''}.</p>` : ''}${(await list(o.queue.filter(t => !t.mine), true)) || empty('Aucune demande en attente.')}</div>${announcementForm(o.announcement)}${browserBlocks(o.browserBlocks)}`;
     }
     node.innerHTML = `${head}<div class="panel-body">${compose}${mine || (support.compose ? '' : empty('Aucune demande pour l’instant.'))}${queue}</div>`;
   }
@@ -1084,6 +1106,7 @@
     else if (action === 'support-privacy') { support.compose = true; support.preset = 'confidentialite'; support.title = 'Mes renseignements personnels'; support.draft = 'Je demande (gardez ce qui s’applique) : une copie de mes renseignements; la correction d’un renseignement (lequel ?); la suppression de certaines données (lesquelles ?); la suppression de mon compte.'; bridge.navigate('settings'); setTimeout(() => { document.getElementById('support')?.scrollIntoView?.({ block: 'start' }); document.getElementById('sp-body')?.focus(); }, 400); }
     else if (action === 'support-compose') { support.compose = !support.compose; support.preset = null; support.title = ''; support.draft = ''; repaint('support'); if (support.compose) setTimeout(() => document.getElementById('sp-cat')?.focus(), 0); }
     else if (action === 'support-thread') { support.open = support.open === id ? null : id; repaint('support'); }
+    else if (action === 'relay-check') { button.disabled = true; const out = button.parentElement?.querySelector('[data-relay-result]'); if (out) out.textContent = 'Test en cours…'; const r = await relayCheck().catch(() => ({ ok: false, text: 'Le test n’a pas pu se faire.' })); support.relay = r.text; if (out) out.textContent = r.text; button.disabled = false; }
     else if (action === 'bar-check') { await post(`/api/support/lawyers/${encodeURIComponent(id)}/bar`, { result: button.dataset.result }); bridge.notify(button.dataset.result === 'verified' ? 'Avocat marqué comme vérifié.' : button.dataset.result === 'rejected' ? 'Avocat marqué comme introuvable au Barreau.' : 'Vérification annulée.'); repaint('lawyer-verify'); }
     else if (action === 'support-rate') {
       const comment = String(document.getElementById(`sp-rate-${id}`)?.value || '').trim();

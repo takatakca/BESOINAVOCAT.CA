@@ -2917,7 +2917,7 @@
   async function start() {
     fillIcons();
     window.BAWorkspace?.init(workspaceBridge);
-    window.BALive?.init({ api, esc, icon, notify, navigate, isDemo: () => state.demo, canMutate, caseId: () => state.selectedId, role: () => currentCase()?.role || null, staff: () => isStaff(), documents: () => state.detail?.documents || [], people: () => state.detail?.people || null, profile: () => state.detail?.case?.profile || null, nextMeeting: () => nextMeeting(), intakeReviewer: () => intakeReviewer(), capabilities: () => state.capabilities || null,
+    window.BALive?.init({ api, esc, icon, notify, navigate, cautionNote, isDemo: () => state.demo, canMutate, caseId: () => state.selectedId, role: () => currentCase()?.role || null, staff: () => isStaff(), documents: () => state.detail?.documents || [], people: () => state.detail?.people || null, profile: () => state.detail?.case?.profile || null, nextMeeting: () => nextMeeting(), intakeReviewer: () => intakeReviewer(), capabilities: () => state.capabilities || null,
       refresh: () => render(), reloadCase: async () => { if (state.selectedId) { await refreshDetail(state.selectedId).catch(() => false); render(); } } });
     if (state.demo) { examples = demoData(); state.detail = examples[state.selectedId]; state.mode = 'demo'; render(); return; }
     state.handoff = readHandoffFromLocation();

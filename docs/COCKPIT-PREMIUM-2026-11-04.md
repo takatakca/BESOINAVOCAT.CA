@@ -13,6 +13,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 90 (2026-12-01) : l'équipe de soutien aussi est protégée des liens piégés
+
+- `public/live.js` : dans la file de soutien, chaque message d'une personne qui écrit porte, pour l'équipe, le même avertissement de lien que les messages de dossier (lots 59 et 87). Une adresse qui imite BesoinAvocat est signalée en nommant le vrai site. `cautionNote` passe de app.js à live.js par le pont `BALive.init`.
+- L'aide (/aide et réponses rapides du soutien) dit maintenant quels fichiers sont refusés (lot 86).
+- Test : `test/support-link-caution.test.mjs`.
+
 ## Lot 89 (2026-12-01) : personne ne peut se faire passer pour BesoinAvocat
 
 - `lib/validation.mjs`, `displayName()` : un nom de personne (inscription client, Google, Réglages, profil avocat) ne peut pas reprendre la marque (BesoinAvocat, Besoin-Avocat, B.e.s.o.i.n, besoinav0cat, TAKATAK) ni un titre d'équipe (Service à la clientèle, Support, Équipe, Sécurité, Admin, Modération…). Les caractères d'inversion du sens d'écriture sont refusés. Un cabinet peut s'appeler « Services juridiques … » mais pas reprendre la marque.

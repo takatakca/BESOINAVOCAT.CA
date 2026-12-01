@@ -679,3 +679,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 08:20 UTC — Dashboard — DÉBUT ET PR lot 88 : scripts, styles, polices et icônes du portail revalidés (ETag) et gardés en mémoire. Fichiers : server.mjs, test/asset-revalidation.test.mjs, test/demande.test.mjs (attente de cache seulement).
 - 2026-12-01 08:35 UTC — Dashboard — FUSION lot 88 : PR #212 fusionnée (759902a), déploiement demandé.
 - 2026-12-01 08:50 UTC — Dashboard — DÉBUT ET PR lot 89 : noms qui imitent BesoinAvocat ou son équipe refusés. Fichiers : lib/validation.mjs, lib/client-accounts.mjs, lib/lawyer-accounts.mjs, server.mjs, test/impersonation-names.test.mjs.
+- 2026-12-01 09:05 UTC — Dashboard — FUSION lot 89 : PR #213 fusionnée (0fb0ca7), déploiement demandé.
+- 2026-12-01 09:20 UTC — Dashboard — DÉBUT ET PR lot 90 : avertissement de lien dans la file de soutien (équipe) + aide sur les fichiers refusés. Fichiers : public/app.js (pont), public/live.js, public/aide.html, test/support-link-caution.test.mjs.

@@ -96,3 +96,30 @@ test('email notices are off without the provider settings, and the action still 
   assert.equal((await f.request(`${f.base}/requests`, { method: 'POST', body: { title: 'Pièce' } })).status, 201);
   assert.equal(f.sent.length, 0);
 });
+
+test('lot 69: the old confirmed address is warned when the notice address changes or is removed', async t => {
+  const f = await fixture(t);
+  await f.request('/api/notifications/email', { token: 'client', method: 'POST', body: { email: 'marie@example.test', consent: true } });
+  // Changing a still-pending address warns nobody (it was never confirmed).
+  await f.request('/api/notifications/email', { token: 'client', method: 'POST', body: { email: 'marie2@example.test', consent: true } });
+  assert.deepEqual(f.sent.map(m => m.to[0]), ['marie@example.test', 'marie2@example.test']);
+  await f.request('/api/notifications/verify', { token: 'client', method: 'POST', body: { code: codeOf(f.sent[1]) } });
+  // A confirmed address replaced by another: the old one gets the warning, with the new one masked.
+  await f.request('/api/notifications/email', { token: 'client', method: 'POST', body: { email: 'pirate@evil.example.test', consent: true } });
+  const warning = f.sent.find(m => m.to[0] === 'marie2@example.test' && /a changé/u.test(m.subject));
+  assert.ok(warning, 'the old confirmed address is warned');
+  assert.equal(warning.subject, 'BesoinAvocat · L’adresse de vos avis a changé');
+  assert.match(warning.text, /p•••@evil\.example\.test/u);
+  assert.doesNotMatch(warning.text, /pirate@/u, 'the new address is never written in full');
+  assert.match(warning.text, /Déconnecter mes autres appareils/u);
+  // Removing a confirmed address warns it one last time; re-registering the same address warns nobody.
+  await f.request('/api/notifications/verify', { token: 'client', method: 'POST', body: { code: codeOf(f.sent.filter(m => m.to[0] === 'pirate@evil.example.test').at(-1)) } });
+  const before = f.sent.length;
+  f.advance(61 * 60 * 1000); // au plus 3 codes par heure
+  await f.request('/api/notifications/email', { token: 'client', method: 'POST', body: { email: 'pirate@evil.example.test', consent: true } });
+  assert.equal(f.sent.length, before + 1, 'same address: only the new code');
+  await f.request('/api/notifications/verify', { token: 'client', method: 'POST', body: { code: codeOf(f.sent.at(-1)) } });
+  assert.equal((await f.request('/api/notifications/remove', { token: 'client', method: 'POST' })).json.removed, true);
+  assert.equal(f.sent.at(-1).to[0], 'pirate@evil.example.test');
+  assert.match(f.sent.at(-1).text, /a été retirée des avis/u);
+});

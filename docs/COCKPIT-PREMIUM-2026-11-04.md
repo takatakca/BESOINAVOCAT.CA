@@ -13,6 +13,11 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 69 (2026-12-01) : l'ancienne adresse est prévenue quand l'adresse des avis change
+
+- Quand l'adresse courriel confirmée qui reçoit les avis est remplacée, l'ancienne reçoit « L'adresse de vos avis a changé », avec la nouvelle adresse masquée (p•••@domaine). Quand elle est retirée, elle reçoit un dernier avis. Comme une banque : un pirate qui détourne les avis ne le fait pas en silence.
+- Une adresse jamais confirmée, ou la même adresse réinscrite, ne déclenche rien. L'envoi ne bloque jamais le changement. Journal des avis : genre email_changed.
+
 ## Lot 68 (2026-12-01) : « Votre demande est-elle réglée ? »
 
 - Quand une demande d'aide est résolue, la personne qui l'a faite voit trois réponses : « Oui, c'est réglé », « En partie », « Non, pas réglé », avec un commentaire facultatif (500 caractères). Elle peut changer d'avis; la dernière réponse compte.

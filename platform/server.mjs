@@ -837,6 +837,7 @@ export function createApp({
       }
       const data = personalExport.build(user);
       store.audit(user, null, 'privacy.exported', null, {});
+      notifySelf(user, 'privacy_exported');
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader('Content-Disposition', 'attachment; filename="mes-renseignements-besoinavocat.json"');

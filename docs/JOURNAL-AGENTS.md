@@ -697,3 +697,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 12:50 UTC — Dashboard — DÉBUT ET PR lot 97 : santé toujours 200 pendant le relais, connexions gardées 95 s (plus que Traefik). Fichiers : server.mjs, test/graceful-drain.test.mjs, docs/COOLIFY.md (proposition de nouvel essai Traefik, non appliquée).
 - 2026-12-01 13:05 UTC — Dashboard — FUSION lot 97 : PR #221 fusionnée (3fc8ce4), déployée (mesure du relais à refaire au prochain déploiement, l'ancien conteneur tournait le lot 95).
 - 2026-12-01 13:20 UTC — Dashboard — DÉBUT ET PR lot 98 : copie de mes renseignements au plus 5 par 24 h. Fichiers : lib/personal-export.mjs, server.mjs, public/live.js, test/export-daily-limit.test.mjs, test/personal-export.test.mjs.
+- 2026-12-01 13:40 UTC — Dashboard — FUSION lot 98 : PR #222 fusionnée (cb2e049), déploiement demandé.
+- 2026-12-01 13:50 UTC — Dashboard — DÉBUT ET PR lot 99 : avis de sécurité quand une copie de mes renseignements est téléchargée. Fichiers : lib/notifications.mjs, server.mjs, test/privacy-export-notice.test.mjs.

@@ -645,3 +645,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 03:00 UTC — Dashboard — DÉBUT ET PR lot 71 : « Arrivées dans vos dossiers » dans Sécurité de mon compte (invitation.accepted par d'autres, 30 jours, sans les membres déjà présents). Fichiers : lib/security-activity.mjs, public/live.js, test/member-joined.test.mjs. Capture : /mnt/project-files/dashboard/lot71/.
 - 2026-12-01 03:02 UTC — Dashboard — FUSION lot 71 : PR #195 fusionnée (2e47548), en ligne 03:02 UTC.
 - 2026-12-01 03:10 UTC — Dashboard — DÉBUT ET PR lot 72 : arrivals[].barVerified (true/false pour un avocat, null sinon) affiché dans « Arrivées dans vos dossiers ». Fichiers : lib/security-activity.mjs, public/live.js, test/member-joined.test.mjs.
+- 2026-12-01 03:14 UTC — Dashboard — FUSION lot 72 : PR #196 fusionnée (9d9c37f), en ligne 03:14 UTC.
+- 2026-12-01 03:30 UTC — Dashboard — DÉBUT ET PR lot 73 : avis direct integration_connected après une connexion OAuth réussie (/api/integrations/complete). Fichiers : lib/notifications.mjs, server.mjs, test/integration-connected-notice.test.mjs, docs.

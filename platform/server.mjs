@@ -444,6 +444,7 @@ export function createApp({
       res.setHeader('Cache-Control', 'public, max-age=3600');
       return json(res, 200, assetLinks);
     }
+    if (path === '/api/health' && method === 'GET' && draining) return json(res, 503, { status: 'draining' });
     if (path === '/api/health' && method === 'GET') return json(res, 200, { status: 'ok', mode: 'production', identityConfigured, loginConfigured, emailCodeConfigured, intakeConfigured: intake.configured, apiKeysConfigured: apiKeys.configured, lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays }, clientSignup: emailCodeConfigured || googleConfigured, googleSignIn: googleConfigured, connectorsReady: integrations.engineReady(), connectors: integrations.configuredProviders() });
     // Annuaire public : nom du cabinet, ville et palier seulement — jamais une coordonnée (lib/firms-directory.mjs).
     if (path === '/api/firms' && method === 'GET') return json(res, 200, firmsDirectory.publicDirectory());
@@ -1266,14 +1267,29 @@ export function createApp({
     throw new HttpError(404, 'NOT_FOUND', 'Ressource introuvable.');
   }
 
+  // Lot 94 : mise en ligne sans coupure. À l'arrêt (SIGTERM de Coolify), le serveur continue de répondre quelques
+  // secondes pendant que le nouveau conteneur prend le relais : /api/health répond 503 « draining » et chaque réponse
+  // ferme sa connexion, puis le serveur se ferme. Évite le 502 vu juste après une bascule.
+  let draining = false;
   const app = createServer({ maxHeaderSize: 16384, requestTimeout: 30000, headersTimeout: 15000 }, (req, res) => {
     securityHeaders(res, req.url || '');
+    if (draining) res.setHeader('Connection', 'close');
     route(req, res).catch(error => {
       if (res.headersSent) return res.destroy();
       const safe = error instanceof HttpError ? error : new HttpError(500, 'INTERNAL_ERROR', 'Une erreur interne empêche cette opération.');
       json(res, safe.status, { error: { code: safe.code, message: safe.message, ...(safe.link ? { link: safe.link } : {}) } });
     });
   });
+  app.drain = (ms = 0) => new Promise(resolve => {
+    if (draining) return resolve();
+    draining = true;
+    setTimeout(() => {
+      app.close(() => resolve());
+      app.closeIdleConnections();
+      setTimeout(() => app.closeAllConnections(), 3000).unref();
+    }, Math.max(0, ms));
+  });
+  app.isDraining = () => draining;
   app.keepAliveTimeout = 5000;
   app.maxRequestsPerSocket = 100;
   const dispose = () => { intake.clear(); accounts.clear(); browserSessions.clear(); store.close(); };
@@ -1300,5 +1316,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     console.log(`BESOINAVOCAT portail : http://${host}:${port}; connexion TAKATAK ${identityConfiguration() ? 'configurée, contrat à valider' : 'indisponible'}`);
     startupReport();
   });
-  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => app.close());
+  // Lot 94 : SIGTERM (arrêt par Coolify ou Docker) laisse 5 s de relais avant de fermer; SIGINT (Ctrl+C) ferme tout de suite.
+  const drainMs = /^[0-9]{1,5}$/u.test(process.env.BESOINAVOCAT_DRAIN_MS || '') ? Number(process.env.BESOINAVOCAT_DRAIN_MS) : 5000;
+  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { app.drain(signal === 'SIGTERM' ? drainMs : 0).then(() => process.exit(0)); });
 }

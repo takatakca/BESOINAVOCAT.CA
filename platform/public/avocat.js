@@ -150,6 +150,11 @@
     var text = { verified: 'Vérifié par l’équipe BesoinAvocat. Vos clients voient « Membre du Barreau vérifié ».', pending: 'En attente de vérification par l’équipe BesoinAvocat.', rejected: 'Nous n’avons pas pu confirmer ce numéro. Corrigez-le puis enregistrez : il sera vérifié de nouveau.', missing: 'Ajoutez votre numéro : l’équipe le vérifie et vos clients voient « Membre du Barreau vérifié ».' }[status];
     return text ? '<small class="bar-status" data-status="' + esc(status) + '">' + esc(text) + '</small>' : '';
   }
+  function announcementCallout() {
+    var a = state.announcement;
+    if (!a || state.announcementHidden === a.id) return '';
+    return '<div class="callout' + (a.level === 'alerte' ? ' warning' : '') + ' lawyer-announcement" role="status"><p><strong>' + (a.level === 'alerte' ? 'Alerte de BesoinAvocat' : 'Avis de BesoinAvocat') + '</strong>' + esc(a.body) + '</p><button type="button" class="text-button" data-action="announcement-hide">Masquer</button></div>';
+  }
   function barCallout() {
     if (!state.me.account || state.me.account.barStatus !== 'rejected') return '';
     return '<div class="callout warning"><p><strong>Numéro du Barreau non confirmé</strong>L’équipe BesoinAvocat n’a pas pu confirmer votre numéro de membre du Barreau. Vous gardez vos dossiers actuels, mais vous ne pouvez pas prendre de nouveaux dossiers. Corrigez le numéro dans « Mon profil » ou écrivez au service à la clientèle depuis le centre de commandement.</p></div>';
@@ -163,7 +168,7 @@
   }
   function signedIn() {
     if (!state.me.account) return activatePanel();
-    return '<div class="lawyer-hero"><span class="eyebrow">ESPACE AVOCAT</span><h1>Bonjour, ' + esc(state.me.account.name) + '.</h1><p>Les dossiers prêts dans vos domaines, vos dossiers, votre essai et vos domaines de pratique.</p></div><div class="lawyer-grid"><div class="lawyer-stack">' + barCallout() + readyPanel() + casesPanel() + joinPanel() + profilePanel() + '</div><div class="lawyer-stack">' + trialCard() + '<section class="panel trial-card"><span class="eyebrow">CENTRE DE COMMANDEMENT</span><h2>Travailler dans un dossier</h2><p>Pièces, recherche, échanges, échéances, rendez-vous, appels et visioconférence : tout se passe dans l’espace de travail, dossier par dossier.</p><a class="button" href="./">Ouvrir le centre de commandement</a></section></div></div>';
+    return '<div class="lawyer-hero"><span class="eyebrow">ESPACE AVOCAT</span><h1>Bonjour, ' + esc(state.me.account.name) + '.</h1><p>Les dossiers prêts dans vos domaines, vos dossiers, votre essai et vos domaines de pratique.</p></div><div class="lawyer-grid"><div class="lawyer-stack">' + announcementCallout() + barCallout() + readyPanel() + casesPanel() + joinPanel() + profilePanel() + '</div><div class="lawyer-stack">' + trialCard() + '<section class="panel trial-card"><span class="eyebrow">CENTRE DE COMMANDEMENT</span><h2>Travailler dans un dossier</h2><p>Pièces, recherche, échanges, échéances, rendez-vous, appels et visioconférence : tout se passe dans l’espace de travail, dossier par dossier.</p><a class="button" href="./">Ouvrir le centre de commandement</a></section></div></div>';
   }
 
   function render() {
@@ -202,6 +207,9 @@
       else throw error;
     }
     state.ready = null;
+    // Lot 81 : l'avis de service de l'équipe (lot 80) s'affiche aussi dans l'espace avocat.
+    state.announcement = null;
+    if (state.me) { try { state.announcement = (await api('/api/announcement')).announcement || null; } catch (error) { state.announcement = null; } }
     if (state.me && state.me.account && state.me.account.barStatus !== 'rejected') {
       try { state.ready = await api('/api/lawyer/ready-cases'); }
       catch (error) { state.ready = null; /* 402 : essai terminé, le panneau le dit; autre erreur : message de rechargement */ }
@@ -269,6 +277,7 @@
     var action = button.dataset.action;
     try {
       if (action === 'restart') { state.step = 'choose'; state.notice = null; render(); }
+      else if (action === 'announcement-hide') { state.announcementHidden = state.announcement && state.announcement.id; render(); }
       else if (action === 'invite') await openInvite(button.dataset.case, button.dataset.title);
       else if (action === 'accept') {
         if (state.busy) return;

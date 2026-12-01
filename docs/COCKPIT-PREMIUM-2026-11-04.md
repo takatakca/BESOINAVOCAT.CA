@@ -13,6 +13,11 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 81 (2026-12-01) : avis de service aussi dans l'espace avocat
+
+- L'avis publié par l'équipe (lot 80) s'affiche en encadré en haut de /avocat, masquable pour la session.
+- Fichiers : public/avocat.js, public/avocat.css, test/support-announcement.test.mjs. Capture : /mnt/project-files/dashboard/lot81/.
+
 ## Lot 80 (2026-12-01) : avis de service de l'équipe (bandeau en haut du portail)
 
 - L'équipe de soutien publie un avis (Information ou Alerte, 280 caractères, 2 h à 3 jours) depuis Réglages, « Service à la clientèle », « Avis de service ». Toutes les personnes connectées du locataire le voient en bandeau en haut du portail; chacune peut le masquer pour la session. Un seul avis à la fois; il expire seul ou l'équipe le retire. L'agent n'est jamais nommé.

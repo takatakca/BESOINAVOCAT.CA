@@ -57,3 +57,11 @@ test('lot 80: the portal shows the notice in a banner the person can hide, and t
   assert.match(live, /data-live-form="announcement"/u);
   assert.match(live, /N’y mettez jamais de renseignement sur un dossier ou une personne/u);
 });
+
+test('lot 81: the lawyer space shows the service notice too, hideable for the session', async () => {
+  const js = await readFile(new URL('../public/avocat.js', import.meta.url), 'utf8');
+  assert.match(js, /api\('\/api\/announcement'\)/u);
+  assert.match(js, /announcementCallout\(\) \+ barCallout\(\)/u);
+  assert.match(js, /action === 'announcement-hide'/u);
+  assert.doesNotMatch(js, /style="/u);
+});

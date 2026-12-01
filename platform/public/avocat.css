@@ -119,3 +119,8 @@
   .lawyer-top-actions { width: 100%; justify-content: space-between; gap: 10px; }
   .lawyer-top-actions .text-button { white-space: nowrap; }
 }
+
+/* Lot 81 : avis de service de l'équipe dans l'espace avocat. */
+.lawyer-announcement { display: flex; gap: 12px; align-items: flex-start; }
+.lawyer-announcement p { flex: 1; margin: 0; }
+.lawyer-announcement .text-button { white-space: nowrap; }

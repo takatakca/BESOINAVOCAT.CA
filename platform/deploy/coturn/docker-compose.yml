@@ -1,0 +1,39 @@
+# Relais vidéo TURN pour le portail (lot 105). À créer dans Coolify sur vps1 comme ressource « Docker Compose ».
+# Variable à poser dans cette ressource : TURN_SECRET (même valeur que BESOINAVOCAT_TURN_SECRET du portail,
+# 16 à 512 caractères imprimables, sans espace). Ne jamais l'écrire dans ce fichier ni dans GitHub.
+# Ensuite, dans le portail : BESOINAVOCAT_TURN_URLS=turn:31.220.96.134:3478?transport=udp,turn:31.220.96.134:3478?transport=tcp
+services:
+  coturn:
+    image: coturn/coturn:4.6.3
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      - TURN_SECRET=${TURN_SECRET:?TURN_SECRET manquant}
+    command:
+      - --listening-port=3478
+      - --external-ip=31.220.96.134
+      - --realm=portail.besoinavocat.ca
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET}
+      - --min-port=49160
+      - --max-port=49200
+      - --fingerprint
+      - --no-cli
+      - --no-tls
+      - --no-dtls
+      - --no-multicast-peers
+      - --no-loopback-peers
+      - --stale-nonce=600
+      - --user-quota=12
+      - --total-quota=300
+      - --max-bps=3000000
+      - --denied-peer-ip=0.0.0.0-0.255.255.255
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=100.64.0.0-100.127.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+      - --denied-peer-ip=169.254.0.0-169.254.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --denied-peer-ip=224.0.0.0-255.255.255.255
+      - --log-file=stdout
+      - --simple-log

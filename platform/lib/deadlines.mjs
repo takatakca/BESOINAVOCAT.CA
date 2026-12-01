@@ -46,6 +46,7 @@ export function createDeadlines({ db, access, audit, clock = Date.now }) {
       seq INTEGER PRIMARY KEY AUTOINCREMENT, deadlineId TEXT NOT NULL, tenantId TEXT NOT NULL, caseId TEXT NOT NULL,
       action TEXT NOT NULL, subject TEXT NOT NULL, detail TEXT NOT NULL, at TEXT NOT NULL
     ) STRICT;
+    CREATE INDEX IF NOT EXISTS case_deadline_events_deadline ON case_deadline_events(deadlineId,seq);
     CREATE TRIGGER IF NOT EXISTS case_deadline_events_no_update BEFORE UPDATE ON case_deadline_events BEGIN SELECT RAISE(ABORT, 'append-only'); END;
     CREATE TRIGGER IF NOT EXISTS case_deadline_events_no_delete BEFORE DELETE ON case_deadline_events BEGIN SELECT RAISE(ABORT, 'append-only'); END;
   `);

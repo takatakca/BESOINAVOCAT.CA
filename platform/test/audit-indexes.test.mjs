@@ -26,3 +26,16 @@ test('lot 77: audit_events and members carry the indexes the hot queries use', a
     assert.ok(ms < 200, `listCases took ${Math.round(ms)} ms`);
   } finally { store.close?.(); await rm(dir, { recursive: true, force: true }); }
 });
+
+test('lot 78: append-only event tables are indexed by their parent (deadline, request, envelope, support ticket)', async () => {
+  const { createApp } = await import('../server.mjs');
+  const dir = await mkdtemp(path.join(tmpdir(), 'ba-idx78-'));
+  const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'b'), authenticate: async () => null, env: {} });
+  try {
+    const plan = sql => app.store.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map(r => r.detail).join(' | ');
+    assert.match(plan("SELECT * FROM case_deadline_events WHERE deadlineId='d' AND tenantId='t' ORDER BY seq"), /case_deadline_events_deadline/u);
+    assert.match(plan("SELECT * FROM document_request_events WHERE requestId='r' AND tenantId='t' ORDER BY seq"), /document_request_events_request/u);
+    assert.match(plan("SELECT * FROM signature_envelope_events WHERE envelopeRowId='e' ORDER BY seq"), /signature_envelope_events_envelope/u);
+    assert.match(plan("SELECT * FROM support_messages WHERE ticketId='x' ORDER BY seq DESC LIMIT 1"), /support_messages_ticket/u);
+  } finally { app.close(); await rm(dir, { recursive: true, force: true }); }
+});

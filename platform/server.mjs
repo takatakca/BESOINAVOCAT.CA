@@ -930,7 +930,11 @@ export function createApp({
         const account = accounts.update(user, await readJson(req, 2048));
         // Lot 103 : un vrai changement de nom est annoncé aux autres membres de chacun de ses dossiers.
         if (previous !== null && sameName(previous) !== sameName(account.name)) {
-          for (const { caseId } of store.db.prepare('SELECT caseId FROM members WHERE tenantId=? AND subject=? LIMIT 500').all(user.tenantId, user.subject)) notify(user, caseId, 'lawyer_renamed');
+          for (const { caseId } of store.db.prepare('SELECT caseId FROM members WHERE tenantId=? AND subject=? LIMIT 500').all(user.tenantId, user.subject)) {
+            // Lot 104 : inscrit dans chaque dossier, pour « Sécurité de mon compte » des autres membres (ancien et nouveau nom).
+            store.audit(user, caseId, 'lawyer.renamed', user.subject, { from: String(previous).slice(0, 160), to: String(account.name).slice(0, 160) });
+            notify(user, caseId, 'lawyer_renamed');
+          }
         }
         return json(res, 200, { account });
       }

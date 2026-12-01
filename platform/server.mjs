@@ -788,9 +788,10 @@ export function createApp({
     }
     if (path === '/api/support' && method === 'GET') return json(res, 200, support.overview(user));
     if (path === '/api/support' && method === 'POST') return json(res, 201, support.create(user, await readJson(req, 8192)));
-    const supportRoute = /^\/api\/support\/([^/]+)(\/messages|\/status)?$/u.exec(path);
+    const supportRoute = /^\/api\/support\/([^/]+)(\/messages|\/status|\/rating)?$/u.exec(path);
     if (supportRoute && !supportRoute[2] && method === 'GET') return json(res, 200, support.get(user, supportRoute[1]));
     if (supportRoute && supportRoute[2] === '/messages' && method === 'POST') return json(res, 201, support.reply(user, supportRoute[1], await readJson(req, 8192)));
+    if (supportRoute && supportRoute[2] === '/rating' && method === 'POST') return json(res, 200, support.rate(user, supportRoute[1], await readJson(req, 2048)));
     if (supportRoute && supportRoute[2] === '/status' && method === 'POST') return json(res, 200, support.setStatus(user, supportRoute[1], await readJson(req, 256)));
     if (path === '/api/deadlines/upcoming' && method === 'GET') {
       for (const key of url.searchParams.keys()) if (key !== 'days') throw invalid('Paramètre URL non autorisé.');

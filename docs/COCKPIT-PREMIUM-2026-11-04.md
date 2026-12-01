@@ -13,6 +13,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 68 (2026-12-01) : « Votre demande est-elle réglée ? »
+
+- Quand une demande d'aide est résolue, la personne qui l'a faite voit trois réponses : « Oui, c'est réglé », « En partie », « Non, pas réglé », avec un commentaire facultatif (500 caractères). Elle peut changer d'avis; la dernière réponse compte.
+- « Non, pas réglé » rouvre la demande et ajoute son commentaire au fil : l'équipe la revoit dans ses « À répondre ».
+- L'équipe voit l'avis dans le fil et, au-dessus de sa file, le compte des avis des 30 derniers jours. Table support_ratings (sauvegardée), audit support.ticket.rated.
+
 ## Lot 67 (2026-12-01) : avis quand le numéro de téléphone du compte change
 
 - Comme une banque : quand une personne enregistre, change ou retire le numéro où son avocat peut la joindre, elle reçoit aussitôt un avis « Le numéro de téléphone de votre compte a changé » (courriel confirmé et appareils inscrits). Le numéro lui-même n'est jamais écrit dans l'avis. Si ce n'était pas elle, l'avis la guide vers « Déconnecter mes autres appareils » et le service à la clientèle.

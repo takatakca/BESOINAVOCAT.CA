@@ -183,3 +183,11 @@ Fichier prêt : `platform/deploy/coturn/docker-compose.yml` (coturn, réseau de 
 3. Pare-feu du serveur : ouvrir 3478 en TCP et UDP, et 49160 à 49200 en UDP.
 4. Dans le portail : `BESOINAVOCAT_TURN_SECRET` = la même valeur, et `BESOINAVOCAT_TURN_URLS=turn:31.220.96.134:3478?transport=udp,turn:31.220.96.134:3478?transport=tcp`, puis redéployer.
 5. Vérifier : un appel vidéo entre deux réseaux différents indique « relais » dans la salle; sinon, regarder les journaux de coturn.
+
+## Assistant du guide (lot 106)
+
+Le guide du portail répond aux questions sur l'usage du portail (jamais de conseil juridique), par l'API de Claude. Seule la question tapée est envoyée; rien n'est gardé de la question ni de la réponse. 40 questions par personne par 24 heures.
+
+- `BESOINAVOCAT_AI_API_KEY` : clé d'API créée par Matt dans console.anthropic.com (« API Keys »), collée par Matt dans Coolify (jamais dans le clavardage ni GitHub). Sans elle, le guide garde ses raccourcis et rien n'affiche « bientôt ».
+- facultatif `BESOINAVOCAT_AI_MODEL` (défaut `claude-opus-5-5`; `claude-haiku-5-5` coûte beaucoup moins cher).
+- Vérifier : `/api/health` indique `assistantConfigured: true`, puis poser une question dans le guide.

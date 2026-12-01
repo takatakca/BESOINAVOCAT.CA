@@ -83,7 +83,7 @@ function signedIn(h, { role = 'lawyer', providers = [], health = { status: 'ok' 
 const chipOf = (html, label) => html.match(new RegExp(`<button type="button" class="chip[^"]*"[^>]*>(?:(?!</button>).)*${label}(?:(?!</button>).)*</button>`, 'su'))?.[0] || '';
 const keydown = (h, event) => { for (const fn of h.listeners.keydown) fn(event); };
 
-test('the cockpit home shows compact instruments from loaded data; unknown figures say « bientôt »', () => {
+test('the cockpit home shows compact instruments from loaded data; an instrument without a real figure is left out (lot 106)', () => {
   const h = harness();
   signedIn(h);
   h.ui.render();
@@ -94,12 +94,9 @@ test('the cockpit home shows compact instruments from loaded data; unknown figur
   assert.match(chipOf(html, 'Messages'), /<span class="chip-value">1<\/span>/u);
   assert.match(chipOf(html, 'Connexion'), /data-tone="ok"/u);
   assert.doesNotMatch(html, /Dossiers accessibles|data-clock|>Courriel</u, 'lot 9: no clock, dossier count or second light in the rail');
-  assert.equal((html.match(/<button type="button" class="chip[^>]*>/gu) || []).length, 8, 'eight instruments');
-  for (const label of ['Nouvelles demandes', 'Échéances · 7 jours']) {
-    const tile = chipOf(html, label);
-    assert.match(tile, /class="chip-soon">bientôt</u);
-    assert.doesNotMatch(tile, /chip-value/u, `${label} shows no invented number`);
-  }
+  assert.equal((html.match(/<button type="button" class="chip[^>]*>/gu) || []).length, 6, 'six instruments with real figures');
+  for (const label of ['Nouvelles demandes', 'Échéances · 7 jours']) assert.doesNotMatch(html, new RegExp(`chip-label[^>]*>${label}<`, 'u'), `${label} is left out instead of saying « bientôt »`);
+  assert.doesNotMatch(html, /bientôt/u, 'nothing says « bientôt »');
   assert.match(chipOf(html, 'Téléphonie MIMT'), /data-action="mimt-board"/u);
   for (const chip of html.match(/<button type="button" class="chip[^>]*>/gu)) assert.match(chip, /data-action="(cockpit-drawer|mimt-board)"/u, 'every instrument is a control');
   assert.match(html, /id="work-queue"/u); assert.match(html, /id="activity-feed"/u); assert.match(html, /id="cockpit-integrations"/u);
@@ -119,7 +116,7 @@ test('an instrument opens its content in the drawer under the bar, toggles, and 
   for (const name of ['bail-fictif.pdf', 'courriel-fictif.eml', 'photo-fictive.jpg']) assert.match(html, new RegExp(name.replace('.', '\\.'), 'u'));
   assert.match(chipOf(html, 'Pièces à vérifier'), /aria-expanded="true"/u);
   assert.ok(h.focused.includes('#cockpit-dials [data-panel="pieces"]'), 'focus stays on the instrument');
-  for (const [panel, expected] of [['temps', /Lecture fictive/u], ['rendezvous', /Rencontre fictive/u], ['messages', /Message fictif/u], ['dossiers', /cockpit-select-case" data-id="case-b"/u], ['etat', /Sauvegarde : inconnu/u], ['demandes', /bientôt/u]]) {
+  for (const [panel, expected] of [['temps', /Lecture fictive/u], ['rendezvous', /Rencontre fictive/u], ['messages', /Message fictif/u], ['dossiers', /cockpit-select-case" data-id="case-b"/u], ['etat', /Sauvegarde : inconnu/u], ['demandes', /réservées à l’équipe qui les examine/u]]) {
     h.click({ action: 'cockpit-drawer', panel });
     assert.match(h.main(), expected, panel);
   }
@@ -207,7 +204,8 @@ test('calling and partner-lawyer tiles say « à raccorder » until MIMT Connect
   assert.doesNotMatch(html, /TAKATAK Academy/u, 'lot 9: the Academy placeholder left the home; it stays in the guided tour');
   assert.match(source, /Formation TAKATAK Academy · lien à confirmer/u);
   assert.doesNotMatch(html, /academy[^"]*\.(?:ca|com)/iu);
-  assert.match(index, /Assistant IA : bientôt/u);
+  assert.doesNotMatch(index, /bientôt/u, 'lot 106: no « bientôt » badge');
+  assert.match(index, /class="ia-badge" id="ia-badge"[^>]* hidden>/u, 'the AI badge stays hidden until the server offers the assistant');
   assert.doesNotMatch(source, /openai|anthropic|\/api\/ai\b|localStorage|sessionStorage/iu, 'no AI call and no browser storage in the portal script');
 });
 
@@ -234,12 +232,12 @@ test('integration pop-up: explains what is shared, then asks for consent before 
   await new Promise(resolve => setTimeout(resolve, 5));
   assert.deepEqual(JSON.parse(JSON.stringify(h.requests.map(request => [request.path, request.options.method]))), [['/api/integrations/zoom/connect', 'POST']]);
   assert.deepEqual(h.assigned, ['https://zoom.us/oauth/authorize?state=fictif']);
-  // Planned and unconfigured services say « bientôt » and offer no connection.
+  // Planned and unconfigured services say they are not offered, never « bientôt », and offer no connection.
   h.ui.openIntegrationModal('notarius');
-  assert.match(content.innerHTML, /Bientôt : cette intégration n’est pas encore réalisée/u);
+  assert.match(content.innerHTML, /Ce service n’est pas offert sur ce serveur/u);
   assert.doesNotMatch(content.innerHTML, /integration-connect/u);
   h.ui.openIntegrationModal('twilio');
-  assert.match(content.innerHTML, /Bientôt : l’accès développeur de ce service n’est pas encore configuré/u);
+  assert.match(content.innerHTML, /Ce service n’est pas offert sur ce serveur/u);
   assert.doesNotMatch(content.innerHTML, /integration-connect/u);
 });
 
@@ -471,7 +469,8 @@ test('BesoinAvocat guide: exact text, disclaimer, existing actions only, once pe
   assert.equal(h.ui.GUIDE_TEXT, '« Je suis là pour vous aider et vous guider. Pas vous conseiller, mais bien vous guider à préparer votre dossier pour votre avocat. »');
   assert.ok(html.includes(h.ui.GUIDE_DISCLAIMER));
   assert.match(h.ui.GUIDE_DISCLAIMER, /pas un cabinet d’avocats et ne donne aucun conseil juridique/u);
-  assert.match(html, /Assistant IA : réponses automatiques bientôt — aucun conseil juridique/u);
+  assert.match(html, /<span class="badge neutral">Aucun conseil juridique<\/span>/u, 'without the assistant, no promise is shown');
+  assert.doesNotMatch(html, /bientôt|assistant-form/u);
   assert.match(html, /<svg class="guide-robot large"[^>]*role="img"/u, 'original inline illustration');
   for (const control of ['data-action="tutorial-start"', 'data-action="upload"', 'data-view="messages"', 'data-view="communications"']) assert.ok(html.includes(control), control);
   assert.doesNotMatch(html, /<input|<textarea|<form/u, 'no free-text question box: nothing is sent to an AI');
@@ -508,7 +507,7 @@ test('desktop workspace: dossiers list, selected dossier stage with tabs, guide 
   assert.match(html, /id="work-queue"/u); assert.match(html, /id="activity-feed"/u);
   assert.match(html, /data-action="mimt-board"[^>]*>.*?à raccorder/su, 'calls come from MIMT only and say « à raccorder » until configured');
   assert.match(html, /class="ws-call team" data-view="equipe"/u);
-  assert.match(html, /IA bientôt/u, 'no AI answer is pretended');
+  assert.doesNotMatch(html, /IA bientôt|badge teal">IA</u, 'no AI badge while the server has no assistant');
   assert.ok(html.includes(h.ui.GUIDE_DISCLAIMER.replace(/’/gu, '&#39;').slice(0, 30)) || html.includes(h.ui.GUIDE_DISCLAIMER.slice(0, 30)));
   assert.match(html, /Rencontre fictive/u, 'upcoming meeting from the loaded dossier');
   assert.equal(h.requests.length, 0);
@@ -1266,7 +1265,7 @@ test('lot 48: for a lawyer, the « Nouvelles demandes » instrument counts the r
   assert.match(html, /<h2 id="cockpit-drawer-title">Dossiers prêts à accepter<\/h2>/u);
   assert.equal((html.match(/id="cockpit-drawer"[^]*?<\/section>/u)[0].match(/data-action="ready-accept"/gu) || []).length, 2);
   const other = harness(); signedIn(other); other.ui.state.capabilities = { lawyerSpace: { account: false } }; other.ui.render();
-  assert.match(chipOf(other.main(), 'Nouvelles demandes'), /bientôt/u, 'without a lawyer account, the honest « bientôt » stays');
+  assert.doesNotMatch(other.main(), /chip-label[^>]*>Nouvelles demandes</u, 'without a lawyer account or review role, the instrument is left out (lot 106)');
   const reviewer = harness(); signedIn(reviewer); reviewer.ui.state.capabilities = { lawyerSpace: { account: true }, intakeReview: true }; reviewer.ui.render();
   assert.match(reviewer.main(), /Nouvelles demandes/u, 'the intake reviewer keeps the intake counts');
 });
@@ -1286,4 +1285,19 @@ test('lot 49: the client sees which lawyer accepted the dossier (contact card an
   detail.people = { 'avocat-x': { role: 'lawyer', name: null } };
   h.ui.render();
   assert.match(h.main(), /Dossier accepté par un avocat/u, 'no account name: nothing is invented');
+});
+
+test('lot 106: when the server offers the assistant, the guide shows the question form and the IA badge', () => {
+  const h = harness();
+  signedIn(h); h.ui.state.capabilities = { ...(h.ui.state.capabilities || {}), ai: true }; h.ui.render();
+  h.click({}, { id: 'guide-avatar' });
+  const html = h.node('cockpit-guide').innerHTML;
+  assert.match(html, /<form id="assistant-form" class="assistant-form">/u);
+  assert.match(html, /name="question"[^>]*maxlength="800"/u);
+  assert.match(html, /Seule votre question est envoyée, sans aucune donnée de votre dossier/u);
+  h.ui.state.assistant = { answer: 'Ouvrez <b>le dossier</b>.' }; h.ui.render(); h.click({}, { id: 'guide-avatar' });
+  const answered = h.node('cockpit-guide').innerHTML;
+  assert.match(answered, /Ouvrez &lt;b&gt;le dossier&lt;\/b&gt;\./u, 'the answer is escaped');
+  assert.match(answered, /sans conseil juridique/u);
+  assert.equal(h.requests.filter(request => request.path === '/api/assistant').length, 0, 'nothing is sent before the person asks');
 });

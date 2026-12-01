@@ -1034,6 +1034,14 @@ dialog::backdrop { background: rgb(15 23 42 / 32%); backdrop-filter: blur(3px); 
 .guide-quote { font-size: 14px; font-weight: 550; line-height: 1.55; color: var(--ink-2); }
 .guide-badge { margin: 10px 0 8px; }
 .guide-badge .badge { white-space: normal; border-radius: 8px; line-height: 1.45; padding: 4px 9px; }
+.assistant-form { display: grid; gap: 6px; margin: 10px 0; }
+.assistant-form label { font-weight: 600; font-size: 0.9rem; }
+.assistant-form textarea { width: 100%; resize: vertical; min-height: 64px; font: inherit; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: inherit; }
+.assistant-form .button { justify-self: start; }
+.assistant-form small, .assistant-answer small { color: var(--muted); font-size: 0.8rem; }
+.assistant-answer { margin: 8px 0; padding: 10px 12px; border-left: 3px solid var(--accent); border-radius: 8px; background: var(--sunken); }
+.assistant-answer p { margin: 4px 0; white-space: pre-wrap; }
+.assistant-error { color: var(--red); font-size: 0.9rem; }
 .guide-actions { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .guide-action { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); text-align: left; transition: border-color var(--fast), background var(--fast); }
 .guide-action:hover { border-color: var(--accent-line); background: #fbf8f2; }

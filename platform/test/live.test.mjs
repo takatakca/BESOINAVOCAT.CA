@@ -604,9 +604,10 @@ test('lot 43: the QA sweep runs in GitHub Actions on every pull request and on m
 test('lot 45: server variable names are shown only to the lawyer or the person in charge', async () => {
   const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
   assert.match(live, /const staff = \(\) => Boolean\(bridge\?\.staff\?\.\(\)\);/u);
-  assert.match(live, /if \(!staff\(\)\) return `<div class="callout">\$\{icon\('info'\)\}<p><strong>Appels téléphoniques bientôt ouverts<\/strong>/u);
-  assert.match(live, /Courriels d’avis à activer<\/strong>\$\{staff\(\) \? `Variables à renseigner dans Coolify/u);
-  assert.match(live, /Abonnement agenda à activer<\/strong>\$\{staff\(\) \? `Variables à renseigner dans Coolify/u);
+  assert.match(live, /if \(!staff\(\)\) return `<div class="callout">\$\{icon\('info'\)\}<p><strong>Joindre votre avocat<\/strong>/u);
+  assert.match(live, /Vos avis<\/strong>\$\{staff\(\) \? `Variables à renseigner dans Coolify/u);
+  assert.match(live, /Échéances dans votre agenda<\/strong>\$\{staff\(\) \? `Abonnement agenda à activer : variables à renseigner dans Coolify/u);
+  assert.doesNotMatch(live, /bientôt/u, 'lot 106: nothing says « bientôt »');
   const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.ok(app.includes('staff: () => isStaff(),'));
 });

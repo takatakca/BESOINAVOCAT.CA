@@ -14,12 +14,14 @@ export function createPersonalExport({ db, clock = Date.now }) {
   const all = (table, query, ...args) => (has(table) ? db.prepare(query).all(...args).map(row => ({ ...row })) : []);
   const one = (table, query, ...args) => (has(table) ? (db.prepare(query).get(...args) ?? null) : null);
   const plain = row => (row ? { ...row } : null);
+  // Lot 96 : les notes internes de l'équipe ne sont pas des renseignements donnés à la personne.
+  const hasInternal = () => has('support_messages') && db.prepare('PRAGMA table_info(support_messages)').all().some(c => c.name === 'internal');
 
   function build(user) {
     const t = user.tenantId, s = user.subject;
     const tickets = all('support_tickets', 'SELECT id, reference, category, title, status, priority, createdAt, updatedAt FROM support_tickets WHERE tenantId=? AND subject=? ORDER BY createdAt', t, s);
     for (const ticket of tickets) {
-      ticket.messages = all('support_messages', 'SELECT fromTeam, body, at FROM support_messages WHERE ticketId=? AND tenantId=? ORDER BY seq', ticket.id, t)
+      ticket.messages = all('support_messages', `SELECT fromTeam, body, at FROM support_messages WHERE ticketId=? AND tenantId=?${hasInternal() ? ' AND internal=0' : ''} ORDER BY seq`, ticket.id, t)
         .map(m => ({ de: m.fromTeam ? 'Service à la clientèle' : 'Vous', body: m.body, at: m.at }));
       ticket.avis = plain(one('support_ratings', 'SELECT rating, comment, at FROM support_ratings WHERE ticketId=? AND subject=?', ticket.id, s));
       delete ticket.id;

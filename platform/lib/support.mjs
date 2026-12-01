@@ -41,6 +41,10 @@ export function createSupport({ db, audit, isAgent = () => false, memberOf = () 
     CREATE TRIGGER IF NOT EXISTS support_messages_no_update BEFORE UPDATE ON support_messages BEGIN SELECT RAISE(ABORT, 'append-only'); END;
     CREATE TRIGGER IF NOT EXISTS support_messages_no_delete BEFORE DELETE ON support_messages BEGIN SELECT RAISE(ABORT, 'append-only'); END;
   `);
+  // Lot 96 : notes internes de l'équipe sur une demande, jamais montrées à la personne ni comptées comme une réponse.
+  if (!db.prepare('PRAGMA table_info(support_messages)').all().some(c => c.name === 'internal')) {
+    db.exec('ALTER TABLE support_messages ADD COLUMN internal INTEGER NOT NULL DEFAULT 0 CHECK(internal IN (0,1))');
+  }
   const sql = query => db.prepare(query);
   const now = () => new Date(clock()).toISOString();
   const agent = user => Boolean(isAgent(user));
@@ -51,7 +55,7 @@ export function createSupport({ db, audit, isAgent = () => false, memberOf = () 
   // Lot 61 : l'équipe voit qui écrit (nom, client ou avocat, courriel du compte), jamais un identifiant brut.
   const requesterInfo = row => { try { const info = who(row.tenantId, row.subject); return info ? { name: info.name || null, kind: info.kind || null, email: info.email || null } : null; } catch { return null; } };
   const publicTicket = (row, viewer) => {
-    const last = sql('SELECT fromTeam, at FROM support_messages WHERE ticketId=? ORDER BY seq DESC LIMIT 1').get(row.id);
+    const last = sql('SELECT fromTeam, at FROM support_messages WHERE ticketId=? AND internal=0 ORDER BY seq DESC LIMIT 1').get(row.id);
     return { id: row.id, reference: row.reference, caseId: row.caseId, category: row.category, categoryLabel: CATEGORIES[row.category], title: row.title,
       status: row.status, statusLabel: STATUSES[row.status], priority: row.priority, createdAt: row.createdAt, updatedAt: row.updatedAt,
       awaitingTeam: !last || last.fromTeam === 0, mine: row.subject === viewer.subject, rating: ratingOf(row.id),
@@ -110,25 +114,30 @@ export function createSupport({ db, audit, isAgent = () => false, memberOf = () 
 
   function get(user, id) {
     const row = find(user, id);
-    const messages = sql('SELECT seq, authorSubject, fromTeam, body, at FROM support_messages WHERE ticketId=? ORDER BY seq').all(row.id)
-      .map(m => ({ id: m.seq, fromTeam: Boolean(m.fromTeam), mine: m.authorSubject === user.subject, body: m.body, at: m.at, ...(agent(user) ? { author: m.authorSubject } : {}) }));
+    const team = agent(user) && row.subject !== user.subject;
+    const messages = sql(`SELECT seq, authorSubject, fromTeam, internal, body, at FROM support_messages WHERE ticketId=?${team ? '' : ' AND internal=0'} ORDER BY seq`).all(row.id)
+      .map(m => ({ id: m.seq, fromTeam: Boolean(m.fromTeam), mine: m.authorSubject === user.subject, body: m.body, at: m.at, ...(agent(user) ? { author: m.authorSubject } : {}), ...(m.internal ? { internal: true } : {}) }));
     return { ticket: publicTicket(row, user), messages };
   }
 
   function reply(user, id, input) {
     const row = find(user, id);
-    const { body: raw } = fields(input, ['body'], ['body']);
+    const { body: raw, internal: note } = fields(input, ['body', 'internal'], ['body']);
+    if (note !== undefined && typeof note !== 'boolean') throw invalid('Note interne invalide.');
     const message = body(raw), fromTeam = agent(user) && row.subject !== user.subject;
+    // Une note interne n'est possible que pour l'équipe, sur la demande d'une autre personne.
+    if (note && !fromTeam) throw missing();
+    const internal = Boolean(note);
     const count = sql('SELECT COUNT(*) AS n FROM support_messages WHERE ticketId=?').get(row.id).n;
     if (count >= 200) throw new HttpError(429, 'SUPPORT_LIMIT', 'Cette demande a atteint 200 messages. Ouvrez une nouvelle demande.');
     const at = now();
-    const status = fromTeam ? (row.status === 'ouvert' ? 'en_cours' : row.status) : (row.status === 'resolu' ? 'ouvert' : row.status);
+    const status = internal ? row.status : fromTeam ? (row.status === 'ouvert' ? 'en_cours' : row.status) : (row.status === 'resolu' ? 'ouvert' : row.status);
     tx(() => {
-      sql('INSERT INTO support_messages (ticketId,tenantId,authorSubject,fromTeam,body,at) VALUES (?,?,?,?,?,?)').run(row.id, row.tenantId, user.subject, fromTeam ? 1 : 0, message, at);
-      sql('UPDATE support_tickets SET status=?, updatedAt=? WHERE id=?').run(status, at, row.id);
+      sql('INSERT INTO support_messages (ticketId,tenantId,authorSubject,fromTeam,body,at,internal) VALUES (?,?,?,?,?,?,?)').run(row.id, row.tenantId, user.subject, fromTeam ? 1 : 0, message, at, internal ? 1 : 0);
+      if (!internal) sql('UPDATE support_tickets SET status=?, updatedAt=? WHERE id=?').run(status, at, row.id);
     });
-    audit(user, row.caseId, fromTeam ? 'support.ticket.answered' : 'support.ticket.message', row.id);
-    if (fromTeam) emit('support_answered', user, row);
+    audit(user, row.caseId, internal ? 'support.ticket.noted' : fromTeam ? 'support.ticket.answered' : 'support.ticket.message', row.id);
+    if (fromTeam && !internal) emit('support_answered', user, row);
     return get(user, id);
   }
 

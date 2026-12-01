@@ -13,6 +13,13 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 96 (2026-12-01) : notes internes de l'équipe de soutien
+
+- `lib/support.mjs` : colonne `internal` ajoutée à `support_messages` (ALTER au démarrage, valeur 0 par défaut). L'équipe coche « Note interne » sous sa réponse : la note reste dans la demande pour l'équipe, la personne ne la voit jamais, n'est pas avisée, l'état de la demande ne change pas et elle reste « À répondre ». Une personne qui demande ne peut pas écrire de note interne (404).
+- La copie de mes renseignements (lot 95) n'inclut pas les notes internes. Audit : `support.ticket.noted`.
+- `public/live.js` : case à cocher dans le formulaire de l'équipe; note affichée sur fond ambre, « Note interne de l'équipe (la personne ne la voit pas) ».
+- Test : `test/support-internal-notes.test.mjs`.
+
 ## Lot 95 (2026-12-01) : télécharger mes renseignements (Loi 25, portabilité)
 
 - `lib/personal-export.mjs` + `GET /api/me/export` : la personne télécharge un fichier JSON de ce que le portail garde à son sujet : compte (client ou avocat), dossiers où elle est membre, ses propres messages et entrées de temps, avis (courriel, envois, appareils), appareils connectés, téléphone, forfait, services reliés, signatures envoyées, demandes d'aide avec leurs échanges, et son activité (1000 dernières lignes).

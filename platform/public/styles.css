@@ -1909,6 +1909,7 @@ tr.is-revealed { outline-offset: -2px; }
 .support-msg.from-team { background: #eef4f0; border-left: 3px solid #2f7a52; }
 .support-msg p { margin: 0; }
 .support-msg .support-meta { font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+.support-msg.is-internal { background: #fff7e0; border-left: 3px dashed #8a6d1d; }
 .support-compose { margin-bottom: 14px; }
 .support-queue { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--line, #e3ddd3); }
 .support-blocks { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line, #e3ddd3); border-radius: 12px; background: var(--sunken, #f6f2ea); }

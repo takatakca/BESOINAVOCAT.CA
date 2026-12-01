@@ -23,7 +23,7 @@ const STRIPE_ENV = {
   BESOINAVOCAT_STRIPE_PRICE_CLIENT_MEMBER_MONTHLY: 'price_memberM001', BESOINAVOCAT_STRIPE_PRICE_CLIENT_MEMBER_YEARLY: 'price_memberY001',
   BESOINAVOCAT_STRIPE_PRICE_CLIENT_PREMIUM_MONTHLY: 'price_premiumM01', BESOINAVOCAT_STRIPE_PRICE_CLIENT_PREMIUM_YEARLY: 'price_premiumY01',
 };
-const AMAZON_ENV = { ...STRIPE_ENV, BESOINAVOCAT_AMAZON_SHARED_SECRET: SECRET };
+const AMAZON_ENV = { ...STRIPE_ENV, BESOINAVOCAT_AMAZON_SHARED_KEY: SECRET };
 const csrf = { Origin: ORIGIN, 'X-Requested-With': 'XMLHttpRequest' };
 const providerJson = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
 const T0 = Date.parse('2026-12-01T12:00:00Z');
@@ -140,6 +140,15 @@ test('configuration: the shared secret turns Amazon on; the sandbox only on requ
   assert.equal(amazonConfiguration({ BESOINAVOCAT_AMAZON_SHARED_SECRET: SECRET, BESOINAVOCAT_AMAZON_RVS_SANDBOX: 'true' }).sandbox, true);
 });
 
+test('configuration: the Coolify name BESOINAVOCAT_AMAZON_SHARED_KEY is read first', () => {
+  assert.equal(amazonConfiguration({ BESOINAVOCAT_AMAZON_SHARED_KEY: SECRET }).secret, SECRET);
+  assert.equal(amazonConfiguration({ BESOINAVOCAT_AMAZON_SHARED_KEY: ` ${SECRET} ` }).configured, true);
+  const other = 'another-shared-key-value-1234';
+  assert.equal(amazonConfiguration({ BESOINAVOCAT_AMAZON_SHARED_KEY: SECRET, BESOINAVOCAT_AMAZON_SHARED_SECRET: other }).secret, SECRET);
+  assert.equal(amazonConfiguration({ BESOINAVOCAT_AMAZON_SHARED_KEY: '  ', BESOINAVOCAT_AMAZON_SHARED_SECRET: other }).secret, other);
+  assert.equal(amazonConfiguration({ BESOINAVOCAT_AMAZON_SHARED_KEY: 'short' }).configured, false);
+});
+
 test('receipt reading: trial, active, grace, cancelled, unknown products', () => {
   const now = T0 + DAY;
   assert.equal(interpretReceipt(subscriptionReceipt('r', 'ca.besoinavocat.membre.annuel'), now).status, 'trialing');
@@ -227,7 +236,7 @@ test('bad receipts, wrong products and Amazon errors never open a plan', async t
 });
 
 test('a wrong shared secret is reported as a configuration problem without leaking it', async t => {
-  const f = await fixture(t, { env: { ...STRIPE_ENV, BESOINAVOCAT_AMAZON_SHARED_SECRET: 'WRONG-but-long-enough-secret' } });
+  const f = await fixture(t, { env: { ...STRIPE_ENV, BESOINAVOCAT_AMAZON_SHARED_KEY: 'WRONG-but-long-enough-secret' } });
   const client = await f.clientSignup();
   const r = await f.request('/api/billing/amazon', { method: 'POST', cookie: client, body: { userId: 'u', receiptId: 'r' } });
   assert.deepEqual([r.status, r.json.error.code], [502, 'STORE_MISCONFIGURED']);

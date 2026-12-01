@@ -159,8 +159,9 @@ que les durées qu'Amazon lui rend comme offertes, donc Premium au mois seulemen
   l'achat à Amazon (notifyFulfillment) qu'après cette vérification. Un reçu ne sert qu'à un compte BesoinAvocat.
 - La lecture de « Mon forfait » (`GET /api/billing`) revérifie les reçus Amazon toutes les 12 heures, et chaque heure
   quand une période arrive à terme. Trois jours sans vérification réussie : le forfait retombe à Découverte.
-- Coolify (application du portail), puis redéployer : `BESOINAVOCAT_AMAZON_SHARED_SECRET` (secret partagé du compte
-  développeur Amazon, page « Shared Key » des réglages du compte). Le propriétaire le colle lui-même. Facultatif :
+- Coolify (application du portail) : `BESOINAVOCAT_AMAZON_SHARED_KEY` (clé partagée du compte développeur Amazon, page
+  « Shared Key » des réglages du compte), **posée en production par le propriétaire le 1er décembre 2026**. Le portail
+  lit aussi l'ancien nom `BESOINAVOCAT_AMAZON_SHARED_SECRET` s'il est seul. Facultatif :
   `BESOINAVOCAT_AMAZON_RVS_SANDBOX=true` pour accepter les achats faits avec l'App Tester d'Amazon.
 - L'APK pour Amazon est construit avec `-PbesoinavocatStore=amazon` (SDK Amazon, récepteur, clé publique
   `AppstoreAuthenticationKey.pem` de l'app). L'AAB pour Google Play n'a ni le SDK ni le bouton d'achat (CI : `mobile.yml`).

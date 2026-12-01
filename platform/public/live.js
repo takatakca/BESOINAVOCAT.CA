@@ -536,6 +536,14 @@
       <form data-live-form="support-reply" data-id="${esc(t.id)}" class="live-form"><div class="field"><label for="sp-reply-${esc(t.id)}">${team && !t.mine ? 'Réponse de l’équipe' : 'Ajouter un message'}</label><textarea id="sp-reply-${esc(t.id)}" name="body" rows="3" maxlength="4000" required></textarea></div>
       <p class="form-error" role="alert" hidden></p><div class="form-actions">${status}${close}<button class="button small" type="submit">${icon('message')}Envoyer</button></div></form></div>`;
   }
+  // Lot 64 : réponses rapides avant d'écrire (mêmes réponses que la page /aide, rien d'inventé). Souvent, la réponse
+  // est là tout de suite; sinon la demande part comme avant.
+  const SUPPORT_FAQ = `<div class="support-faq"><p class="support-faq-title">Réponses rapides</p>
+    <details><summary>Je ne reçois pas le code de connexion</summary><p>Utilisez l’adresse courriel de votre inscription. Le code est valable quelques minutes : demandez-en un nouveau s’il a expiré et regardez dans vos courriels indésirables.</p></details>
+    <details><summary>Ajouter des pièces à mon dossier</summary><p>Ouvrez votre dossier, puis l’onglet des pièces, puis « Ajouter avec provenance ». Les PDF, images et documents Office sont acceptés. Un fichier dont le contenu ne correspond pas à son type est refusé.</p></details>
+    <details><summary>Quelqu’un m’appelle en disant être mon avocat</summary><p>Demandez-lui le code d’appel du dossier et comparez-le au panneau « Vérifier qui vous appelle ». S’il ne l’a pas, raccrochez et écrivez-nous avec la catégorie « Sécurité ou appel suspect ». <a href="/securite">Votre sécurité</a></p></details>
+    <details><summary>Rendez-vous et visioconférence</summary><p>Votre avocat planifie les rendez-vous dans le dossier. Pour une visioconférence, le lien apparaît dans le rendez-vous.</p></details>
+    <details><summary>Relier Zoom, Google Agenda, DocuSign ou Clio</summary><p>Chaque avocat relie son propre compte depuis la page « Intégrations » et peut le déconnecter à tout moment. <a href="/aide">Toute l’aide</a></p></details></div>`;
   // Lot 58 : vérification des avocats (équipe de soutien seulement). L'équipe compare le nom et le numéro de membre
   // au bottin public du Barreau du Québec, puis coche « Vérifié ». Les clients voient alors « Membre du Barreau vérifié ».
   const BAR_STATUS = { verified: ['ok', 'Vérifié'], pending: ['wait', 'À vérifier'], rejected: ['warn', 'Introuvable au Barreau'], missing: ['off', 'Aucun numéro'] };
@@ -556,7 +564,7 @@
     const o = await api('/api/support');
     const caseId = bridge.caseId();
     const options = Object.entries(o.categories).map(([k, v]) => `<option value="${esc(k)}"${support.preset === k ? ' selected' : ''}>${esc(v)}</option>`).join('');
-    const compose = support.compose ? `<form data-live-form="support-create" class="live-form support-compose"><div class="form-grid">
+    const compose = support.compose ? `${SUPPORT_FAQ}<form data-live-form="support-create" class="live-form support-compose"><div class="form-grid">
         <div class="field"><label for="sp-cat">Sujet de la demande</label><select id="sp-cat" name="category">${options}</select></div>
         <div class="field"><label for="sp-title">En une phrase</label><input id="sp-title" name="title" maxlength="160" required${support.preset === 'securite' ? ' value="Appel suspect"' : ''}></div></div>
         <div class="field"><label for="sp-body">Votre message</label><textarea id="sp-body" name="body" rows="4" maxlength="4000" required></textarea></div>

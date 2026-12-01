@@ -12,6 +12,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+
+## Lot 64 (2026-12-01) : réponses rapides avant d'écrire au service à la clientèle
+
+- Au-dessus du formulaire « Nouvelle demande d'aide », 5 réponses se déplient : code de connexion, ajout de pièces, appel suspect (avec le code d'appel et un lien vers /securite), rendez-vous et visioconférence, intégrations.
+- Les textes reprennent ceux de /aide et de /securite, rien n'est inventé. La demande part comme avant si la réponse ne suffit pas.
+
 ## Lot 63 (2026-12-01) : budget de requêtes par compte
 
 - Chaque compte connecté a droit, par minute, à 900 lectures et 300 écritures par défaut. On peut ajuster ces chiffres avec BESOINAVOCAT_RATE_READS et BESOINAVOCAT_RATE_WRITES, ce qui demande un redéploiement.

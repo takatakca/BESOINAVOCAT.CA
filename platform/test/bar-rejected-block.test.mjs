@@ -47,3 +47,9 @@ test('lot 74: the lawyer space shows the Barreau status and uses no inline style
   assert.match(js, /Numéro du Barreau non confirmé/u);
   assert.match(js, /En attente de vérification par l’équipe BesoinAvocat/u);
 });
+
+test('lot 76: the client contact card says when the lawyer’s Barreau number is not verified yet', async () => {
+  const js = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(js, /p\.barVerified === false/u);
+  assert.match(js, /Numéro du Barreau pas encore vérifié par BesoinAvocat/u);
+});

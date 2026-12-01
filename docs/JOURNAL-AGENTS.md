@@ -667,3 +667,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 05:40 UTC — Dashboard — DÉBUT ET PR lot 82 : catégorie de soutien « Mes renseignements personnels » + bouton prérempli dans Sécurité de mon compte. Fichiers : lib/support.mjs, public/live.js, test/privacy-request.test.mjs.
 - 2026-12-01 05:43 UTC — Dashboard — FUSION lot 82 : PR #206 fusionnée (d901319), en ligne 05:05 UTC.
 - 2026-12-01 06:05 UTC — Dashboard — DÉBUT ET PR lot 83 : accessibilité (contraste des en-têtes marine, forfaits, champ de fichiers) + mode « pages » de tools/qa-sweep.mjs. Fichiers : public/avocat.css, avocats.css, demandes.css, forfaits.css, app.js, tools/qa-sweep.mjs, test/accessibility-contrast.test.mjs.
+- 2026-12-01 06:20 UTC — Dashboard — FUSION lot 83 : PR #207 fusionnée (ddc8b39), en ligne 05:31 UTC.
+- 2026-12-01 06:35 UTC — Dashboard — DÉBUT ET PR lot 84 : en-têtes HSTS, COOP, CORP, Origin-Agent-Cluster sur toutes les réponses. Fichiers : server.mjs, test/security-headers.test.mjs.

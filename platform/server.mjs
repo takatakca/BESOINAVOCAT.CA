@@ -162,6 +162,12 @@ function securityHeaders(res, requestUrl = '') {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
+  // Lot 84 : HTTPS imposé au navigateur pour un an (ignoré en HTTP local), fenêtre isolée des autres sites (aucune page
+  // n'utilise window.opener : les connexions OAuth passent par redirection), ressources lisibles par ce site seulement.
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Origin-Agent-Cluster', '?1');
   const portalPage = ['/', '/index.html'].includes(requestUrl.split('?')[0]);
   // The workspace records video messages (camera) and dictation (microphone); other pages get neither.
   res.setHeader('Permissions-Policy', `camera=${portalPage ? '(self)' : '()'}, microphone=${portalPage ? '(self)' : '()'}, geolocation=()`);

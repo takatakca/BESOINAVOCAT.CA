@@ -105,3 +105,10 @@
 .domain-grid legend { padding: 0 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .domain-grid label { display: flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 500; color: var(--ink-2); margin: 0; }
 .domain-grid input { width: 15px; height: 15px; flex-shrink: 0; }
+
+/* Lot 74 : sans attribut style (CSP stricte) + état de la vérification du Barreau. */
+.lawyer-cases.is-spaced { margin-top: 12px; }
+.form-actions.is-start { justify-content: flex-start; margin-top: 0; }
+.bar-status { display: block; margin-top: 6px; font-size: .82rem; color: var(--muted); }
+.bar-status[data-status="verified"] { color: var(--green); }
+.bar-status[data-status="rejected"] { color: var(--amber); }

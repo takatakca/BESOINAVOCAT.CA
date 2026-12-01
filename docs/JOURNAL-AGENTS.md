@@ -647,3 +647,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 03:10 UTC — Dashboard — DÉBUT ET PR lot 72 : arrivals[].barVerified (true/false pour un avocat, null sinon) affiché dans « Arrivées dans vos dossiers ». Fichiers : lib/security-activity.mjs, public/live.js, test/member-joined.test.mjs.
 - 2026-12-01 03:14 UTC — Dashboard — FUSION lot 72 : PR #196 fusionnée (9d9c37f), en ligne 03:14 UTC.
 - 2026-12-01 03:30 UTC — Dashboard — DÉBUT ET PR lot 73 : avis direct integration_connected après une connexion OAuth réussie (/api/integrations/complete). Fichiers : lib/notifications.mjs, server.mjs, test/integration-connected-notice.test.mjs, docs.
+- 2026-12-01 03:28 UTC — Dashboard — FUSION lot 73 : PR #197 fusionnée (d7a0d82), en ligne 03:27 UTC.
+- 2026-12-01 03:45 UTC — Dashboard — DÉBUT ET PR lot 74 : numéro du Barreau « rejected » → 403 BAR_REJECTED pour rejoindre/accepter/dossiers prêts; état de vérification dans l'espace avocat; plus aucun attribut style dans avocat.js. Fichiers : server.mjs, public/avocat.js, public/avocat.css, test/bar-rejected-block.test.mjs.

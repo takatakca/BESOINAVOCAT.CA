@@ -543,6 +543,9 @@
       <form data-live-form="support-reply" data-id="${esc(t.id)}" class="live-form"><div class="field"><label for="sp-reply-${esc(t.id)}">${team && !t.mine ? 'Réponse de l’équipe' : 'Ajouter un message'}</label><textarea id="sp-reply-${esc(t.id)}" name="body" rows="3" maxlength="4000" required></textarea></div>
       <p class="form-error" role="alert" hidden></p><div class="form-actions">${status}${close}<button class="button small" type="submit">${icon('message')}Envoyer</button></div></form></div>`;
   }
+  // Lot 91 : blocages signalés par les navigateurs (Content-Security-Policy), sans donnée personnelle. Un cas isolé
+  // vient souvent d'une extension; plusieurs sur une même page après un déploiement peuvent signaler une page cassée.
+  const browserBlocks = b => b?.total ? `<details class="support-blocks"><summary>Blocages du navigateur, ${b.days} derniers jours : ${b.total}</summary><ul class="security-list">${b.top.map(r => `<li><span><strong>${esc(r.page)}</strong><small><span class="mono">${esc(r.directive)}</span> · ${esc(r.blocked)} · ${r.count} fois · ${esc(when(r.lastSeen))}</small></span></li>`).join('')}</ul><p class="table-subtext">Un blocage isolé vient souvent d’une extension du navigateur. Plusieurs blocages sur la même page après une mise à jour peuvent signaler une page cassée ou une tentative d’attaque.</p></details>` : '';
   // Lot 64 : réponses rapides avant d'écrire (mêmes réponses que la page /aide, rien d'inventé). Souvent, la réponse
   // est là tout de suite; sinon la demande part comme avant.
   const SUPPORT_FAQ = `<div class="support-faq"><p class="support-faq-title">Réponses rapides</p>
@@ -589,7 +592,7 @@
     let queue = '';
     if (o.agent) {
       const c = o.counts;
-      queue = `<div class="support-queue"><h3>File de soutien</h3><p class="table-subtext">${c.open} demande${c.open > 1 ? 's' : ''} ouverte${c.open > 1 ? 's' : ''} · ${c.urgent} urgente${c.urgent > 1 ? 's' : ''} · ${c.awaiting} à répondre. Les urgentes passent en premier, puis les plus anciennes.</p>${o.satisfaction ? `<p class="table-subtext">Avis des 30 derniers jours : ${o.satisfaction.regle} réglée${o.satisfaction.regle > 1 ? 's' : ''} · ${o.satisfaction.partiel} en partie · ${o.satisfaction.non_regle} pas réglée${o.satisfaction.non_regle > 1 ? 's' : ''}.</p>` : ''}${(await list(o.queue.filter(t => !t.mine), true)) || empty('Aucune demande en attente.')}</div>${announcementForm(o.announcement)}`;
+      queue = `<div class="support-queue"><h3>File de soutien</h3><p class="table-subtext">${c.open} demande${c.open > 1 ? 's' : ''} ouverte${c.open > 1 ? 's' : ''} · ${c.urgent} urgente${c.urgent > 1 ? 's' : ''} · ${c.awaiting} à répondre. Les urgentes passent en premier, puis les plus anciennes.</p>${o.satisfaction ? `<p class="table-subtext">Avis des 30 derniers jours : ${o.satisfaction.regle} réglée${o.satisfaction.regle > 1 ? 's' : ''} · ${o.satisfaction.partiel} en partie · ${o.satisfaction.non_regle} pas réglée${o.satisfaction.non_regle > 1 ? 's' : ''}.</p>` : ''}${(await list(o.queue.filter(t => !t.mine), true)) || empty('Aucune demande en attente.')}</div>${announcementForm(o.announcement)}${browserBlocks(o.browserBlocks)}`;
     }
     node.innerHTML = `${head}<div class="panel-body">${compose}${mine || (support.compose ? '' : empty('Aucune demande pour l’instant.'))}${queue}</div>`;
   }

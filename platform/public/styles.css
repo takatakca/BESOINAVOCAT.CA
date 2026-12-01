@@ -1911,6 +1911,9 @@ tr.is-revealed { outline-offset: -2px; }
 .support-msg .support-meta { font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
 .support-compose { margin-bottom: 14px; }
 .support-queue { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--line, #e3ddd3); }
+.support-blocks { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line, #e3ddd3); border-radius: 12px; background: var(--sunken, #f6f2ea); }
+.support-blocks summary { cursor: pointer; font-weight: 600; font-size: 13.5px; }
+.support-blocks .security-list { margin-top: 10px; }
 .support-queue h3 { margin: 0 0 4px; }
 @media (max-width: 560px) { .support-head { flex-direction: column; align-items: flex-start; } .support-badges { justify-content: flex-start; } }
 

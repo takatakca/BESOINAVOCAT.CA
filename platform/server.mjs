@@ -22,6 +22,7 @@ import { createDocumentRequests } from './lib/document-requests.mjs';
 import { createDeadlines } from './lib/deadlines.mjs';
 import { createCallVerification } from './lib/call-verification.mjs';
 import { createSupport } from './lib/support.mjs';
+import { createCspReports, readReportBody } from './lib/csp-reports.mjs';
 import { createLoginDevices } from './lib/login-devices.mjs';
 import { createSecurityActivity } from './lib/security-activity.mjs';
 import { calendarFeedConfiguration, createCalendarFeed } from './lib/calendar-feed.mjs';
@@ -58,7 +59,7 @@ let webhooksInFlight = 0;
 const MAX_CONCURRENT_WEBHOOKS = 8;
 // media-src and frame-src blob: let the workspace play a recorded video and preview a PDF from the case's own
 // downloaded bytes (object URLs made by the portal's script); nothing is loaded from another origin.
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src blob:; connect-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'";
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src blob:; connect-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; report-uri /api/csp-report; report-to csp";
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
@@ -159,6 +160,8 @@ const VENDOR_TYPES = { '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/ja
 
 function securityHeaders(res, requestUrl = '') {
   res.setHeader('Content-Security-Policy', CSP);
+  // Lot 91 : les blocages du navigateur sont signalés à /api/csp-report (voir lib/csp-reports.mjs).
+  res.setHeader('Reporting-Endpoints', 'csp="/api/csp-report"');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -364,6 +367,7 @@ export function createApp({
   const securityActivity = createSecurityActivity({ db: store.db, names: store.names, clock, devices: user => loginDevices.list(user) });
   // Service à la clientèle (lib/support.mjs, lot 52) : l'équipe = réviseurs des demandes + BESOINAVOCAT_SUPPORT_AGENTS.
   const supportAgents = new Set(reviewerDirectory(env.BESOINAVOCAT_SUPPORT_AGENTS).map(entry => entry.subject));
+  const cspReports = createCspReports({ db: store.db, clock });
   const support = createSupport({ db: store.db, audit: store.audit, clock,
     isAgent: user => user?.active === true && (supportAgents.has(user.subject) || intake.isReviewer(user)),
     memberOf: (user, caseId) => { try { store.access(user, caseId); return true; } catch { return false; } },
@@ -540,6 +544,14 @@ export function createApp({
     }
 
     // Provider notifications carry no session: each is accepted only with the provider's valid signature.
+    // Lot 91 : rapport de blocage envoyé par le navigateur lui-même, sans session. Toujours 204, rien n'est renvoyé.
+    if (path === '/api/csp-report') {
+      if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Méthode non autorisée.');
+      const payload = await readReportBody(req);
+      if (payload) cspReports.record(payload);
+      res.statusCode = 204;
+      return res.end();
+    }
     const webhook = /^\/api\/webhooks\/([a-z0-9]+)$/u.exec(path);
     if (webhook) {
       if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Méthode non autorisée.');
@@ -822,7 +834,11 @@ export function createApp({
     if (path === '/api/announcement' && method === 'GET') return json(res, 200, { announcement: support.announcement(user) });
     if (path === '/api/support/announcement' && method === 'POST') return json(res, 200, support.announce(user, await readJson(req, 1024)));
     if (path === '/api/support/announcement/clear' && method === 'POST') { fields(await readJson(req, 128, { allowEmpty: true }), []); return json(res, 200, support.clearAnnouncement(user)); }
-    if (path === '/api/support' && method === 'GET') return json(res, 200, support.overview(user));
+    if (path === '/api/support' && method === 'GET') {
+      const overview = support.overview(user);
+      if (overview.agent) overview.browserBlocks = cspReports.summary();
+      return json(res, 200, overview);
+    }
     if (path === '/api/support' && method === 'POST') return json(res, 201, support.create(user, await readJson(req, 8192)));
     const supportRoute = /^\/api\/support\/([^/]+)(\/messages|\/status|\/rating)?$/u.exec(path);
     if (supportRoute && !supportRoute[2] && method === 'GET') return json(res, 200, support.get(user, supportRoute[1]));

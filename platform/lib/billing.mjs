@@ -34,6 +34,12 @@ const ITEMS = Object.freeze(['member', 'premium', 'storage', 'integrations']);
 const LIVE = new Set(['active', 'trialing', 'past_due']);
 const STATUSES = new Set(['incomplete', 'incomplete_expired', 'trialing', 'active', 'past_due', 'canceled', 'unpaid', 'paused']);
 const DAY = 86_400_000;
+// Abonnements vendus par une boutique d'applications (Amazon, lib/billing-amazon.mjs) : même table que Stripe, identifiant
+// « amzn_… ». Leur fin de période vient du dernier reçu vérifié; au-delà de 3 jours sans nouvelle vérification, le forfait
+// ne compte plus (la vérification suivante le rétablit s'il a été renouvelé).
+const STORE_PREFIX = 'amzn_';
+const STORE_GRACE = 3 * DAY;
+const isStore = s => typeof s?.subscriptionId === 'string' && s.subscriptionId.startsWith(STORE_PREFIX);
 const unavailable = missing => new HttpError(503, 'PAYMENTS_NOT_CONFIGURED', `Le paiement en ligne n’est pas encore ouvert (${missing.join(', ')}). Aucun paiement n’est possible pour l’instant.`);
 const stripeError = () => new HttpError(502, 'STRIPE_UNAVAILABLE', 'Le service de paiement n’a pas répondu correctement. Aucun paiement n’a été effectué.');
 
@@ -97,8 +103,12 @@ export function createBilling({ db, config = billingConfiguration(), fetch = glo
       .run(user.tenantId, user.subject, keyOf(user), trial[0], trial[1], new Date(at).toISOString(), new Date(at).toISOString());
     return row(user);
   }
-  const subscription = (accountKey, item) => sql(`SELECT * FROM billing_subscriptions WHERE accountKey=? AND item=? ORDER BY CASE WHEN status IN ('active','trialing','past_due') THEN 0 ELSE 1 END, updatedAt DESC LIMIT 1`).get(accountKey, item) ?? null;
-  const live = s => Boolean(s && LIVE.has(s.status));
+  const live = s => Boolean(s && LIVE.has(s.status) && !(isStore(s) && s.currentPeriodEnd && Date.parse(s.currentPeriodEnd) + STORE_GRACE < clock()));
+  // L'abonnement en vigueur d'un article (Stripe ou boutique), sinon le plus récent.
+  const subscription = (accountKey, item) => {
+    const rows = sql('SELECT * FROM billing_subscriptions WHERE accountKey=? AND item=? ORDER BY updatedAt DESC').all(accountKey, item);
+    return rows.find(live) ?? rows[0] ?? null;
+  };
   const hadPlan = accountKey => Boolean(sql("SELECT 1 FROM billing_subscriptions WHERE accountKey=? AND item IN ('member','premium') LIMIT 1").get(accountKey));
   const trialOf = r => {
     if (!r?.trialEndsAt) return null;
@@ -160,7 +170,7 @@ export function createBilling({ db, config = billingConfiguration(), fetch = glo
     });
     return form;
   };
-  const publicSubscription = s => (s ? { status: s.status, live: live(s), quantity: s.quantity, currentPeriodEnd: s.currentPeriodEnd, cancelAtPeriodEnd: Boolean(s.cancelAtPeriodEnd) } : null);
+  const publicSubscription = s => (s ? { status: s.status, live: live(s), quantity: s.quantity, currentPeriodEnd: s.currentPeriodEnd, cancelAtPeriodEnd: Boolean(s.cancelAtPeriodEnd), store: isStore(s) ? 'amazon' : 'stripe' } : null);
 
   return {
     configured: () => config.configured,
@@ -234,7 +244,10 @@ export function createBilling({ db, config = billingConfiguration(), fetch = glo
         const price = config.prices[`${item}_${every}`];
         if (!price) throw unavailable([PRICE_ENV[`${item}_${every}`]]);
         // Un seul forfait payé à la fois : le changement Membre ↔ Premium se fait dans le portail Stripe.
-        if (e.paid) throw new HttpError(409, 'ALREADY_SUBSCRIBED', `Votre forfait ${e.plan.label} est déjà actif. Changez-le ou résiliez-le avec « Gérer mes paiements ».`);
+        if (e.paid) {
+          const current = live(e.subscriptions.premium) ? e.subscriptions.premium : e.subscriptions.member;
+          throw new HttpError(409, 'ALREADY_SUBSCRIBED', isStore(current) ? `Votre forfait ${e.plan.label} est payé par Amazon. Changez-le ou résiliez-le dans votre compte Amazon (Vos applis, Abonnements).` : `Votre forfait ${e.plan.label} est déjà actif. Changez-le ou résiliez-le avec « Gérer mes paiements ».`);
+        }
         // Les jours d'essai qui restent sont gardés (Stripe exige au moins 48 h avant la fin d'un essai).
         // Sinon, un premier forfait commence par les 14 jours gratuits chez Stripe, carte exigée (D-046).
         const keep = e.trial?.active && Date.parse(e.trial.endsAt) - clock() >= 48 * 3600_000 ? { 'subscription_data[trial_end]': String(Math.floor(Date.parse(e.trial.endsAt) / 1000)) }
@@ -322,6 +335,19 @@ export function createBilling({ db, config = billingConfiguration(), fetch = glo
         db.exec('COMMIT');
       } catch (error) { db.exec('ROLLBACK'); throw error; }
       return { handled: true };
+    },
+    // Abonnement vendu par une boutique (Amazon), inscrit seulement après vérification du reçu chez la boutique
+    // (lib/billing-amazon.mjs). Même table et mêmes droits qu'un abonnement Stripe.
+    recordStoreSubscription({ accountKey, subscriptionId, item, status, priceId, currentPeriodEnd, cancelAtPeriodEnd, eventId, type }) {
+      if (!/^bc_[0-9a-f]{32}$/u.test(accountKey) || !subscriptionId.startsWith(STORE_PREFIX) || !['member', 'premium'].includes(item) || !STATUSES.has(status)) throw new TypeError('Invalid store subscription');
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        sql('INSERT OR IGNORE INTO billing_events (eventId,accountKey,type,at) VALUES (?,?,?,?)').run(eventId, accountKey, type, now());
+        sql(`INSERT INTO billing_subscriptions (subscriptionId,accountKey,item,status,priceId,quantity,currentPeriodEnd,cancelAtPeriodEnd,updatedAt) VALUES (?,?,?,?,?,1,?,?,?)
+          ON CONFLICT(subscriptionId) DO UPDATE SET status=excluded.status, priceId=excluded.priceId, currentPeriodEnd=excluded.currentPeriodEnd, cancelAtPeriodEnd=excluded.cancelAtPeriodEnd, updatedAt=excluded.updatedAt`)
+          .run(subscriptionId, accountKey, item, status, priceId, currentPeriodEnd, cancelAtPeriodEnd ? 1 : 0, now());
+        db.exec('COMMIT');
+      } catch (error) { db.exec('ROLLBACK'); throw error; }
     },
     subscriptionItems: ITEMS,
     priceEnv: PRICE_ENV,

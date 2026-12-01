@@ -34,6 +34,7 @@ import { createCanlii } from './lib/canlii.mjs';
 import { createClio } from './lib/clio.mjs';
 import { createMembership, membershipConfiguration } from './lib/membership.mjs';
 import { billingConfiguration, createBilling } from './lib/billing.mjs';
+import { amazonConfiguration, createAmazonBilling } from './lib/billing-amazon.mjs';
 import { createLawyerAccounts, lawyerAccountsConfiguration, sameName } from './lib/lawyer-accounts.mjs';
 import { createFirmsDirectory, firmsDirectoryConfiguration } from './lib/firms-directory.mjs';
 import { createClientAccounts } from './lib/client-accounts.mjs';
@@ -330,6 +331,8 @@ export function createApp({
   // le paiement est raccordé; la garde des pièces s'exécute dans la transaction d'ajout.
   const billing = createBilling({ db: store.db, config: billingConfiguration(env), fetch: paymentsFetch, clock, isClient: clients.has, isLawyer: accounts.has, cardTrial: env.BESOINAVOCAT_CARD_TRIAL !== 'false' });
   store.setUploadGuard((actor, caseId, info) => billing.checkUpload(actor, caseId, info));
+  // Achats faits dans l'app Android de l'Amazon Appstore (+30 %, propriétaire 1er décembre 2026), vérifiés chez Amazon.
+  const amazonBilling = createAmazonBilling({ db: store.db, billing, config: amazonConfiguration(env), fetch: paymentsFetch, clock });
   // Accès avocat payant (propriétaire, 20 novembre 2026, D-044) : 14 jours gratuits, puis 100 $ par semaine ou 300 $
   // par mois avec engagement d'un an (lib/pricing.mjs). Par défaut, l'essai expiré ne bloque que lorsque Stripe est
   // raccordé (on n'empêche jamais quelqu'un qui ne peut pas payer); BESOINAVOCAT_LAWYER_ACCESS=paid bloque même sans
@@ -968,7 +971,8 @@ export function createApp({
     // Forfait du compte : plan, essai, espace utilisé, modules d'intégration; paiement par Stripe Checkout (D-041).
     if (path === '/api/billing' || path.startsWith('/api/billing/')) {
       if (url.search) throw invalid('Paramètre URL non autorisé.');
-      if (path === '/api/billing' && method === 'GET') return json(res, 200, billing.overview(user));
+      if (path === '/api/billing' && method === 'GET') { await amazonBilling.refresh(user).catch(() => 0); return json(res, 200, billing.overview(user)); }
+      if (path === '/api/billing/amazon' && method === 'POST') return json(res, 201, await amazonBilling.receipt(user, await readJson(req, 2048)));
       if (path === '/api/billing/checkout' && method === 'POST') return json(res, 201, await billing.checkout(user, await readJson(req, 256)));
       if (path === '/api/billing/portal' && method === 'POST') { fields(await readJson(req, 128, { allowEmpty: true }), []); return json(res, 201, await billing.portal(user)); }
       throw new HttpError(404, 'NOT_FOUND', 'Ressource introuvable.');
@@ -1045,7 +1049,7 @@ export function createApp({
       if (integration[2] === 'connect') billing.checkPlugin(user, integration[1]);
       return json(res, 200, integration[2] === 'connect' ? integrations.connect(user, integration[1]) : await integrations.disconnect(user, integration[1]));
     }
-    if (path === '/api/capabilities' && method === 'GET') return json(res, 200, { intakeReview: intake.isReviewer(user), lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays, account: accounts.has(user) }, clientAccount: clients.has(user), caseMatching: { domains: matching.domains }, ai: assistant.configured(), structuredSearch: true, telephony: telephony.overview(user), video: { builtIn: true }, documentGeneration: true, documentRequests: true, deadlines: true, calendarFeed: calendarFeed.configured(), signatures: signatures.ready(), emailNotices: notifications.configured(), canlii: canlii.configured(), clio: clio.ready(), auditSeal: true, payments: false, lawyerSubscription: membershipConfiguration(env).configured, lawyerAccessFree, lawyerAccessEnforced, billing: { configured: billing.configured(), enforced: billing.enforced() }, addons: publicAddonCatalog(), communications: { appointments: true, manualServerTimer: true, providers: COMMUNICATION_PROVIDERS, billingEnabled: false }, integrations: { engineReady: integrations.engineReady() }, maxDocumentBytes: MAX_DOCUMENT_BYTES, caseStorageQuotaBytes: CASE_STORAGE_QUOTA_BYTES, pageCitations: true });
+    if (path === '/api/capabilities' && method === 'GET') return json(res, 200, { intakeReview: intake.isReviewer(user), lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays, account: accounts.has(user) }, clientAccount: clients.has(user), caseMatching: { domains: matching.domains }, ai: assistant.configured(), structuredSearch: true, telephony: telephony.overview(user), video: { builtIn: true }, documentGeneration: true, documentRequests: true, deadlines: true, calendarFeed: calendarFeed.configured(), signatures: signatures.ready(), emailNotices: notifications.configured(), canlii: canlii.configured(), clio: clio.ready(), auditSeal: true, payments: false, lawyerSubscription: membershipConfiguration(env).configured, lawyerAccessFree, lawyerAccessEnforced, billing: { configured: billing.configured(), enforced: billing.enforced(), amazon: amazonBilling.configured() }, addons: publicAddonCatalog(), communications: { appointments: true, manualServerTimer: true, providers: COMMUNICATION_PROVIDERS, billingEnabled: false }, integrations: { engineReady: integrations.engineReady() }, maxDocumentBytes: MAX_DOCUMENT_BYTES, caseStorageQuotaBytes: CASE_STORAGE_QUOTA_BYTES, pageCitations: true });
     // Annuaire des clients de l'avocat ou du responsable (lot 17b) : les personnes clientes de ses dossiers, jamais au-delà.
     if (path === '/api/clients') {
       if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Méthode non autorisée.');

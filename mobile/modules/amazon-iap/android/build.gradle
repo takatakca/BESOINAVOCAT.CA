@@ -1,0 +1,36 @@
+// Achat intégré de l'Amazon Appstore (Appstore SDK 3.x). Le SDK n'entre que dans l'APK pour Amazon :
+//   ./gradlew assembleRelease -PbesoinavocatStore=amazon
+// Sans cette propriété (AAB pour Google Play), le module ne contient qu'un remplaçant qui répond « play ».
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'ca.besoinavocat'
+version = '1.0.0'
+
+def amazonStore = (project.findProperty('besoinavocatStore') ?: '').toString() == 'amazon'
+
+android {
+  namespace "ca.besoinavocat.amazoniap"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+    consumerProguardFiles 'proguard-rules.pro'
+  }
+  sourceSets {
+    main {
+      java.srcDirs += (amazonStore ? 'src/amazon/java' : 'src/play/java')
+      if (amazonStore) {
+        manifest.srcFile 'src/amazon/AndroidManifest.xml'
+        assets.srcDirs += 'src/amazon/assets'
+      }
+    }
+  }
+}
+
+dependencies {
+  if (amazonStore) {
+    implementation 'com.amazon.device:amazon-appstore-sdk:3.0.9'
+  }
+}

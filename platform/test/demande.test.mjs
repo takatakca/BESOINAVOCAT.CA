@@ -229,7 +229,8 @@ test('the page is static, script-free in markup and served with the strict CSP',
     assert.equal(response.status, 200, route);
     assert.match(response.headers.get('content-type'), new RegExp(type));
     assert.match(response.headers.get('content-security-policy'), /script-src 'self'/);
-    assert.equal(response.headers.get('cache-control'), 'no-store');
+    // Lot 88 : polices, logo et feuilles partagées sont revalidés (ETag); la page de demande et ses fichiers restent no-store.
+    assert.equal(response.headers.get('cache-control'), /^\/(?:fonts|brand)\/|^\/aide\.css$/u.test(route) ? 'no-cache' : 'no-store', route);
     await response.arrayBuffer();
   }
   assert.equal((await fetch(base + '/demande.html')).status, 404);

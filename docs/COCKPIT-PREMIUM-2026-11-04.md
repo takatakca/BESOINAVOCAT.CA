@@ -13,6 +13,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 88 (2026-12-01) : fichiers du portail revalidés au lieu d'être retéléchargés
+
+- `server.mjs` : le lot 28 ne revalidait (ETag + `no-cache`, réponse 304 sans corps) que app.js, live.js, styles.css et quelques autres. Avant ce lot, avocat.js, avocat.css, avocats.js, forfaits.css, aide.css, les polices, le logo et les icônes étaient servis en `no-store` et retéléchargés à chaque visite. Ils sont maintenant revalidés aussi. La page de demande publique (demande.*, demandes.*) et toutes les pages HTML gardent `no-store`.
+- Le contenu et l'empreinte de chaque fichier sont gardés en mémoire tant que sa taille et sa date ne changent pas : plus de lecture du disque ni de calcul d'empreinte à chaque requête. La compression (lot 56) réutilise cette empreinte.
+- Tests : `test/asset-revalidation.test.mjs`; `test/demande.test.mjs` attend `no-cache` pour polices, logo et aide.css.
+
 ## Lot 87 (2026-12-01) : liens qui imitent BesoinAvocat
 
 - `public/app.js`, `cautionNote` : chaque lien d'un message reçu est lu par son adresse exacte (`linkHosts`). Seuls besoinavocat.ca et ses sous-domaines passent sans avertissement. Avant ce lot, « besoinavocat.ca.autre-site.com » passait pour sûr.

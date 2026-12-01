@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { brotliCompressSync, gzipSync, constants as zlibConstants } from 'node:zlib';
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { dirname, extname, join, resolve, relative, isAbsolute } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createStore } from './lib/store.mjs';
@@ -224,19 +224,23 @@ function pathOutside(parent, child) {
  * integrationFetch replaces fetch for provider calls only (tests use local fakes).
  * app.store is a trusted in-process provisioning surface, never browser-exposed.
  */
-const PORTAL_SHELL = /^\/(?:app|live|pwa|sw|office|workspace|dictation)\.js$|^\/styles\.css$/u;
+// Lot 28, élargi au lot 88 : tous les scripts et styles du portail, les polices, le logo et les icônes sont revalidés
+// (ETag + no-cache) au lieu d'être retéléchargés à chaque visite. La page de demande publique (demande.*, demandes.*)
+// et les pages HTML gardent `no-store`.
+const assetCache = new Map();
+const PORTAL_SHELL = /^\/(?!demandes?\.)[a-z0-9-]+\.(?:js|css)$|^\/fonts\/[a-z0-9-]+\.woff2$|^\/(?:brand|icons)\/[a-z0-9-]+\.png$/u;
 
 // Lot 56 : compression des fichiers du portail. Un fichier texte de plus de 1 Ko est envoyé en brotli (ou gzip) si le
 // navigateur l'accepte; le résultat est gardé en mémoire (au plus 64 entrées) par empreinte du contenu, donc un
 // déploiement ne sert jamais une ancienne version compressée.
 const COMPRESSIBLE = /^(?:text\/|application\/(?:javascript|json|manifest\+json|xml)|image\/svg\+xml)/u;
 const packedAssets = new Map();
-export function compressAsset(data, type, acceptEncoding = '') {
+export function compressAsset(data, type, acceptEncoding = '', digest = null) {
   if (!COMPRESSIBLE.test(String(type)) || data.length < 1024) return null;
   const accepts = String(acceptEncoding || '').toLowerCase();
   const encoding = /\bbr\b/u.test(accepts) ? 'br' : /\bgzip\b/u.test(accepts) ? 'gzip' : null;
   if (!encoding) return { encoding: null, body: data };
-  const key = `${encoding}:${createHash('sha256').update(data).digest('base64url')}`;
+  const key = `${encoding}:${digest ?? createHash('sha256').update(data).digest('base64url')}`;
   let body = packedAssets.get(key);
   if (!body) {
     body = encoding === 'br'
@@ -500,7 +504,15 @@ export function createApp({
       try {
         const root = realpathSync(PUBLIC), file = realpathSync(join(PUBLIC, asset[0]));
         if (pathOutside(root, file)) throw new Error('Asset escapes root');
-        const data = readFileSync(file);
+        // Lot 88 : contenu et empreinte gardés en mémoire tant que le fichier ne change pas (taille et date).
+        const stat = statSync(file);
+        let cached = assetCache.get(file);
+        if (!cached || cached.mtimeMs !== stat.mtimeMs || cached.size !== stat.size) {
+          const bytes = readFileSync(file);
+          cached = { mtimeMs: stat.mtimeMs, size: stat.size, data: bytes, etag: `"${createHash('sha256').update(bytes).digest('base64url').slice(0, 27)}"` };
+          assetCache.set(file, cached);
+        }
+        const data = cached.data;
         // Lot 28 : les fichiers de l'application (app.js, live.js, styles.css, pwa.js, sw.js, office.js) portent une
         // empreinte (ETag) et sont revalidés à chaque visite (`no-cache`) : après un déploiement, navigateur et service
         // worker reçoivent le nouveau JS et le nouveau CSS ensemble; inchangé, la réponse est un 304 sans corps.
@@ -508,7 +520,7 @@ export function createApp({
         res.setHeader('Content-Type', asset[1]);
         if (path.startsWith('/vendor/')) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         else if (PORTAL_SHELL.test(path)) {
-          const etag = `"${createHash('sha256').update(data).digest('base64url').slice(0, 27)}"`;
+          const etag = cached.etag;
           res.setHeader('ETag', etag);
           res.setHeader('Cache-Control', 'no-cache');
           const given = String(req.headers['if-none-match'] || '').split(',').map(v => v.trim().replace(/^W\//u, ''));
@@ -516,7 +528,7 @@ export function createApp({
         }
         res.statusCode = 200;
         // Lot 56 : fichiers texte compressés (brotli, sinon gzip), gardés en mémoire par empreinte du contenu.
-        const packed = compressAsset(data, asset[1], req.headers['accept-encoding']);
+        const packed = compressAsset(data, asset[1], req.headers['accept-encoding'], cached.etag);
         if (packed) {
           res.setHeader('Vary', 'Accept-Encoding');
           if (packed.encoding) res.setHeader('Content-Encoding', packed.encoding);

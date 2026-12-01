@@ -13,6 +13,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 103 (2026-12-01) : avis aux clients quand l'avocat change de nom
+
+- `lib/notifications.mjs` : avis `lawyer_renamed` (« Le nom de l’avocat de votre dossier a changé »), aux autres membres de chacun des dossiers de l'avocat, jamais à l'avocat. Le courriel ne nomme ni le dossier ni l'avocat; il dit que la vérification du Barreau sera refaite et de ne rien payer ni transmettre hors du portail si le changement surprend.
+- `server.mjs` (`/api/lawyer/profile`) : envoyé seulement pour un vrai changement de nom (`sameName`, exporté de `lib/lawyer-accounts.mjs`); une correction de casse, d'accents ou d'espaces n'avise personne.
+- Test : `test/lawyer-renamed-notice.test.mjs`.
+
 ## Lot 102 (2026-12-01) : index pour la copie de mes renseignements
 
 - `lib/store.mjs` : index `messages_author` et `time_author` (tenantId, authorSubject, createdAt). La copie de mes renseignements lit ce qu'une personne a écrit dans tous ses dossiers par index, sans parcourir les messages de tout le portail ni trier en mémoire. Créés au démarrage, sans migration.

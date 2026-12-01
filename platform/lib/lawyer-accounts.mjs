@@ -31,6 +31,9 @@ export function lawyerAccountsConfiguration(env = process.env) {
   return Object.freeze({ tenantId, trialDays: days >= 1 && days <= 365 ? days : 14 });
 }
 
+// Lot 101 : deux noms sont « les mêmes » s'ils ne diffèrent que par la casse, les accents, la ponctuation ou les espaces.
+export const sameName = value => String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/gu, ' ').trim();
+
 export function createLawyerAccounts({ db, store, audit, config = lawyerAccountsConfiguration(), clock = Date.now }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS lawyer_signups (
@@ -78,7 +81,6 @@ export function createLawyerAccounts({ db, store, audit, config = lawyerAccounts
     };
   }
   const domainsOf = row => { try { const list = JSON.parse(row.domains || '[]'); return Array.isArray(list) ? list : []; } catch { return []; } };
-  const sameName = value => String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/gu, ' ').trim();
   const barStatus = row => (row.barVerifiedAt ? 'verified' : row.barCheck === 'rejected' ? 'rejected' : row.barNumber ? 'pending' : 'missing');
   const publicAccount = row => (row ? { name: row.name, barNumber: row.barNumber, firm: row.firm, email: row.email, createdAt: row.createdAt, source: row.source, domains: domainsOf(row), barStatus: barStatus(row), barVerifiedAt: row.barVerifiedAt || null } : null);
   const accountOf = user => sql('SELECT * FROM lawyer_accounts WHERE subject=? AND tenantId=? AND active=1').get(user.subject, user.tenantId) ?? null;

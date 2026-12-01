@@ -40,6 +40,9 @@ export const NOTICE_KINDS = Object.freeze({
   bar_rejected: { audience: 'direct', subject: 'Votre numéro du Barreau n’a pas pu être confirmé', body: 'L’équipe BesoinAvocat n’a pas pu confirmer votre numéro de membre du Barreau. Vous gardez vos dossiers actuels, mais vous ne pouvez pas en prendre de nouveaux. Corrigez le numéro dans votre espace avocat, « Mon profil », ou écrivez au service à la clientèle depuis le portail.' },
   // Lot 70 : quelqu'un rejoint un dossier avec un code d'invitation; les autres membres le savent tout de suite.
   member_joined: { audience: 'others', subject: 'Une nouvelle personne a accès à votre dossier', body: 'Une personne vient de rejoindre votre dossier BesoinAvocat avec un code d’invitation. Vous la voyez dans l’équipe du dossier. Si vous ne l’attendiez pas, écrivez au service à la clientèle (catégorie « Sécurité ») depuis le portail.' },
+  // Lot 103 : comme une plateforme de location avertit d'un changement de profil d'hôte, les membres d'un dossier
+  // apprennent que l'avocat du dossier a changé le nom affiché (sa vérification du Barreau est alors relancée).
+  lawyer_renamed: { audience: 'others', subject: 'Le nom de l’avocat de votre dossier a changé', body: 'L’avocat de votre dossier BesoinAvocat a modifié le nom affiché dans son profil. L’équipe BesoinAvocat vérifiera de nouveau son inscription au Barreau. Si ce changement vous surprend, ne payez rien et ne transmettez aucun document hors du portail : écrivez au service à la clientèle (catégorie « Sécurité ») depuis le portail.' },
   message_posted: { audience: 'others', subject: 'Nouveau message dans votre dossier', body: 'Un nouveau message vous attend dans votre dossier BesoinAvocat.' },
 });
 // Personnes à aviser d'un événement de dossier, rôle relu maintenant; jamais l'auteur de l'événement.

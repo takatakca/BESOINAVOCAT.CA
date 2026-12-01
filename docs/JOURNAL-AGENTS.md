@@ -691,3 +691,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 11:20 UTC — Dashboard — DÉBUT ET PR lot 94 : relais de 5 s à l'arrêt (SIGTERM) pour éviter le 502 pendant une mise en ligne. Fichiers : server.mjs, test/graceful-drain.test.mjs.
 - 2026-12-01 11:35 UTC — Dashboard — FUSION lot 94 : PR #218 fusionnée (ebab796), déploiement demandé.
 - 2026-12-01 11:50 UTC — Dashboard — DÉBUT ET PR lot 95 : copie de mes renseignements en JSON (/api/me/export). Fichiers : lib/personal-export.mjs (nouveau), lib/security-activity.mjs, server.mjs, public/live.js, test/personal-export.test.mjs.
+- 2026-12-01 12:05 UTC — Dashboard — FUSION lot 95 : PR #219 fusionnée (04b4d31), déploiement demandé.
+- 2026-12-01 12:20 UTC — Dashboard — DÉBUT ET PR lot 96 : notes internes de l'équipe de soutien. Fichiers : lib/support.mjs, lib/personal-export.mjs, public/live.js, public/styles.css, test/support-internal-notes.test.mjs.

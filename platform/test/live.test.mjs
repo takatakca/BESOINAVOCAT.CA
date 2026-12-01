@@ -697,3 +697,17 @@ test('lot 58: the team panel verifies lawyers against the Barreau directory; cli
   assert.match(app, /Membre du Barreau vérifié par BesoinAvocat/u);
   assert.match(app, /p\.barVerified === true/u);
 });
+
+test('lot 59: a received message about off-platform payment, a password or code, or an outside link carries a fraud warning', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  const block = src.slice(src.indexOf('  const CAUTION = ['), src.indexOf('  // Lot 58 :'));
+  const note = new Function('esc', 'icon', `${block}; return cautionNote;`)(s => s, () => '');
+  assert.match(note('Envoyez 500 $ par virement Interac'), /BesoinAvocat ne vous demande jamais/u);
+  assert.match(note('Achetez des cartes-cadeaux'), /carte-cadeau/u);
+  assert.match(note('Donnez-moi le code reçu par texto'), /Ne donnez jamais votre mot de passe/u);
+  assert.match(note('Voir https://exemple-douteux.test/x'), /lien vers un autre site/u);
+  assert.equal(note('Voir https://portail.besoinavocat.ca/#case/x'), '');
+  assert.equal(note('Bonjour, voici la pièce demandée.'), '');
+  assert.match(src, /message\.authorSubject !== state\.user\?\.subject \? cautionNote\(message\.body\)/u, 'only on messages from someone else');
+});

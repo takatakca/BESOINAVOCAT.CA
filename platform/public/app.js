@@ -536,6 +536,18 @@
     const bare = String(found.name).trim().replace(/^(?:Me|Maître)\.?\s+/iu, '');
     return bare ? `Me ${bare}` : null;
   }
+  // Lot 59 : anti-fraude dans les échanges, comme les grandes plateformes. Un message reçu qui parle de paiement hors
+  // plateforme, de mot de passe ou de code, ou qui contient un lien externe, porte un avertissement. Rien n'est bloqué
+  // ni envoyé ailleurs : le texte est seulement lu dans le navigateur.
+  const CAUTION = [
+    [/\b(?:interac|virement|bitcoin|crypto(?:monnaie)?s?|cartes?[- ]cadeaux?|gift ?cards?|western union|moneygram|e-?transfer|paiement (?:urgent|immédiat))\b/iu, 'Prudence : ce message parle d’un paiement par virement, cryptomonnaie ou carte-cadeau. BesoinAvocat ne vous demande jamais un tel paiement. Avant de payer qui que ce soit, confirmez avec votre avocat (demandez-lui le code d’appel du dossier) ou écrivez au service à la clientèle.'],
+    [/\b(?:mot de passe|password|code (?:de vérification|reçu|à 6 chiffres)|NIP)\b/iu, 'On vous parle d’un mot de passe ou d’un code. Ne donnez jamais votre mot de passe ni un code reçu par courriel ou texto, même à votre avocat.'],
+    [/(?:https?:\/\/|www\.)(?![a-z0-9.-]*besoinavocat\.ca\b)/iu, 'Ce message contient un lien vers un autre site. Ouvrez-le seulement si vous attendiez ce lien.'],
+  ];
+  function cautionNote(body) {
+    const found = CAUTION.filter(([pattern]) => pattern.test(String(body || ''))).map(([, text]) => text);
+    return found.length ? `<p class="message-caution" role="note">${icon('info')}<span>${found.map(esc).join(' ')}</span></p>` : '';
+  }
   // Lot 58 : l'équipe a vérifié le numéro de membre du Barreau de cet avocat (bottin public du Barreau du Québec).
   function caseLawyerVerified() {
     return Object.values(state.detail?.people || {}).some(p => p?.role === 'lawyer' && p.name && p.barVerified === true);
@@ -613,7 +625,7 @@
   }
   function messagesView() {
     const messages = state.detail.messages || [];
-    const body = messages.length ? messages.map((message) => `<article class="message${message.authorSubject === state.user?.subject ? ' message-own' : ''}" data-ref="message:${esc(message.id)}"><span class="avatar" aria-hidden="true">${esc(avatarOf(message.authorSubject))}</span><div class="message-body"><div class="message-meta"><strong>${esc(personName(message.authorSubject, { self: 'Vous' }))}</strong><time datetime="${esc(message.createdAt)}">${esc(date(message.createdAt, true))}</time></div><p class="message-text">${esc(message.body)}</p></div></article>`).join('') : '<p class="table-empty">Aucun échange enregistré dans ce dossier.</p>';
+    const body = messages.length ? messages.map((message) => `<article class="message${message.authorSubject === state.user?.subject ? ' message-own' : ''}" data-ref="message:${esc(message.id)}"><span class="avatar" aria-hidden="true">${esc(avatarOf(message.authorSubject))}</span><div class="message-body"><div class="message-meta"><strong>${esc(personName(message.authorSubject, { self: 'Vous' }))}</strong><time datetime="${esc(message.createdAt)}">${esc(date(message.createdAt, true))}</time></div><p class="message-text">${esc(message.body)}</p>${message.authorSubject !== state.user?.subject ? cautionNote(message.body) : ''}</div></article>`).join('') : '<p class="table-empty">Aucun échange enregistré dans ce dossier.</p>';
     return `${intro('GARDER LE FIL', 'Des échanges au bon endroit.', 'Les messages restent rattachés au dossier sélectionné. Aucun courriel externe n’est envoyé.')} ${context()}<div class="layout-two"><section class="panel"><div class="panel-heading"><div><h2>Conversation du dossier</h2><p>${state.demo ? 'Échanges de démonstration entièrement fictifs.' : 'Les personnes habilitées à ce dossier peuvent consulter ses échanges.'}</p></div><span class="badge outline">${messages.length} message${messages.length > 1 ? 's' : ''}</span></div><div class="message-list">${body}</div><form id="message-form" class="composer"><label for="message-body">Votre message</label><textarea id="message-body" name="body" maxlength="20000" required placeholder="Précisez votre question ou la pièce concernée…"${canMutate() ? '' : ' disabled'}></textarea><div class="composer-footer"><small>${state.demo ? 'Envoi désactivé dans l’aperçu.' : 'L’envoi ajoute un message à ce dossier. Ce canal n’est pas surveillé en continu.'}</small><button class="button" type="submit"${canMutate() ? '' : ' disabled'}>Envoyer ${icon('send')}</button></div><p class="form-error" role="alert" hidden></p></form></section><aside class="section-stack"><div class="note-panel"><div class="note-icon">${icon('message')}</div><h2>Un échange<br>facile à suivre.</h2><p>Indiquez le nom de la pièce, la date concernée et le point à clarifier. Une question précise sera plus facile à relier au dossier.</p></div>${connections()}</aside></div>`;
   }
   function timeView() {

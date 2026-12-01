@@ -56,7 +56,10 @@ export function createSecurityActivity({ db, names = () => ({}), devices = () =>
         .all(user.subject, user.tenantId, user.subject, since)
         .filter(r => { try { return JSON.parse(r.details || '{}').alreadyMember !== true; } catch { return true; } });
       const joinedNames = names(user.tenantId, joined.map(r => r.subject));
-      const arrivals = joined.map(r => ({ at: r.createdAt, caseId: r.caseId, caseTitle: r.title,
+      // Lot 72 : pour un avocat, l'arrivée dit si son numéro du Barreau a été vérifié par l'équipe (lot 58).
+      const hasBar = (() => { try { return sql('PRAGMA table_info(lawyer_accounts)').all().some(c => c.name === 'barVerifiedAt'); } catch { return false; } })();
+      const barOf = subject => { if (!hasBar) return null; const row = sql('SELECT barVerifiedAt FROM lawyer_accounts WHERE tenantId=? AND subject=? AND active=1').get(user.tenantId, subject); return row ? Boolean(row.barVerifiedAt) : null; };
+      const arrivals = joined.map(r => ({ at: r.createdAt, caseId: r.caseId, caseTitle: r.title, barVerified: barOf(r.subject),
         who: joinedNames[r.subject] || ({ owner: 'Responsable du dossier', lawyer: 'Avocat', client: 'Personne cliente' })[r.role] || 'Ancien membre du dossier' }));
       return { since, mine, alerts, arrivals, devices: devices(user) };
     },

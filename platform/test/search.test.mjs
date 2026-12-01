@@ -13,9 +13,11 @@ function fixture(t) {
   const store = createStore({ dbPath: join(directory, 'db.sqlite'), blobDir: join(directory, 'blobs') });
   t.after(() => { store.close(); assert.equal(dirname(directory), resolve(tmpdir())); assert.ok(basename(directory).startsWith('ba-search-')); rmSync(directory, { recursive: true, force: true }); });
   function addCase(user = alice, title = 'Synthetic case') { return store.createCase(user, { title, reference: 'SYNTHETIC' }); }
+  // Lot 62 : le contenu porte la signature de son type (les fichiers sont vérifiés à l'envoi).
+  const MAGIC = type => Buffer.from(type === 'application/pdf' ? '%PDF-1.4\n' : type.startsWith('image/') ? '\x89PNG\r\n\x1a\n' : type.includes('openxmlformats') ? 'PK\x03\x04' : '', 'latin1');
   function addDocument(user, caseId, { name = 'Synthetic.pdf', mimeType = 'application/pdf', extractedText = '', pages = [] } = {}) {
     const doc = store.addDocument(user, caseId, documentInput({ name, mimeType, sourceType: 'original', reviewStatus: 'a_verifier',
-      contentBase64: Buffer.from(`Synthetic ${name}`).toString('base64'), extractedText, sourceReference: 'Synthetic source only' }));
+      contentBase64: Buffer.concat([MAGIC(mimeType), Buffer.from(`Synthetic ${name}`)]).toString('base64'), extractedText, sourceReference: 'Synthetic source only' }));
     pages.forEach((page, index) => store.db.prepare('INSERT INTO document_pages VALUES (?,?,?,?,?,?,?,?)').run(user.tenantId, caseId, doc.id, index + 1, page.page ?? index + 1,
       page.text, page.method || 'synthetic_text', JSON.stringify({ page: page.page ?? index + 1 })));
     return doc;

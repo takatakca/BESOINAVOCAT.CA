@@ -14,6 +14,7 @@ const MINE = Object.freeze({
   'notifications.email_registered': 'Courriel d’avis enregistré',
   'notifications.email_verified': 'Courriel d’avis confirmé',
   'notifications.email_removed': 'Courriel d’avis retiré',
+  'privacy.exported': 'Copie de vos renseignements téléchargée',
   'telephony.phone_saved': 'Numéro de téléphone enregistré',
   'telephony.phone_removed': 'Numéro de téléphone retiré',
   'integration.connected': 'Service externe connecté',

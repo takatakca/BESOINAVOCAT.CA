@@ -13,6 +13,14 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 95 (2026-12-01) : télécharger mes renseignements (Loi 25, portabilité)
+
+- `lib/personal-export.mjs` + `GET /api/me/export` : la personne télécharge un fichier JSON de ce que le portail garde à son sujet : compte (client ou avocat), dossiers où elle est membre, ses propres messages et entrées de temps, avis (courriel, envois, appareils), appareils connectés, téléphone, forfait, services reliés, signatures envoyées, demandes d'aide avec leurs échanges, et son activité (1000 dernières lignes).
+- Chaque colonne est nommée : aucun jeton, empreinte de code, clé de navigateur, identifiant d'appareil ou identifiant Stripe n'en sort. Rien de ce qu'une autre personne a écrit dans un dossier n'est copié (les pièces se téléchargent dossier par dossier).
+- Le téléchargement est noté dans « Votre activité » (« Copie de vos renseignements téléchargée »), pour repérer un accès qui ne serait pas le sien.
+- Réglages, « Sécurité de mon compte », « Vos renseignements » : bouton « Télécharger mes renseignements ».
+- Test : `test/personal-export.test.mjs`.
+
 ## Lot 94 (2026-12-01) : mise en ligne sans coupure
 
 - Constat du fil de déploiement (lot 92) : juste après « Finished » dans Coolify, une requête a reçu un 502 pendant le changement de conteneur.

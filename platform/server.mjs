@@ -23,6 +23,7 @@ import { createDeadlines } from './lib/deadlines.mjs';
 import { createCallVerification } from './lib/call-verification.mjs';
 import { createSupport } from './lib/support.mjs';
 import { createCspReports, readReportBody } from './lib/csp-reports.mjs';
+import { createPersonalExport } from './lib/personal-export.mjs';
 import { createLoginDevices } from './lib/login-devices.mjs';
 import { createSecurityActivity } from './lib/security-activity.mjs';
 import { calendarFeedConfiguration, createCalendarFeed } from './lib/calendar-feed.mjs';
@@ -368,6 +369,7 @@ export function createApp({
   // Service à la clientèle (lib/support.mjs, lot 52) : l'équipe = réviseurs des demandes + BESOINAVOCAT_SUPPORT_AGENTS.
   const supportAgents = new Set(reviewerDirectory(env.BESOINAVOCAT_SUPPORT_AGENTS).map(entry => entry.subject));
   const cspReports = createCspReports({ db: store.db, clock });
+  const personalExport = createPersonalExport({ db: store.db, clock });
   const support = createSupport({ db: store.db, audit: store.audit, clock,
     isAgent: user => user?.active === true && (supportAgents.has(user.subject) || intake.isReviewer(user)),
     memberOf: (user, caseId) => { try { store.access(user, caseId); return true; } catch { return false; } },
@@ -824,6 +826,17 @@ export function createApp({
     }
     // Open deadlines of every case of the user in the next days (lib/deadlines.mjs).
     // Sécurité de mon compte (lot 53).
+    // Lot 95 : copie de mes renseignements (Loi 25, portabilité), en JSON. Notée dans « Votre activité ».
+    if (path === '/api/me/export' && method === 'GET') {
+      if (url.search) throw invalid('Paramètre URL non autorisé.');
+      const data = personalExport.build(user);
+      store.audit(user, null, 'privacy.exported', null, {});
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="mes-renseignements-besoinavocat.json"');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.end(JSON.stringify(data, null, 2));
+    }
     if (path === '/api/security/activity' && method === 'GET') return json(res, 200, { ...securityActivity.read(user), canSignOutOthers: hasSessionCookie && typeof browserSessions.sessionKey === 'function' });
     // Lot 65 : déconnecter tous mes autres appareils (sessions du navigateur seulement; celle-ci reste ouverte).
     if (path === '/api/security/sign-out-others') {

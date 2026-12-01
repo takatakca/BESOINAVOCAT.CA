@@ -641,3 +641,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 02:40 UTC — Dashboard — DÉBUT ET PR lot 69 : avis à l'ancienne adresse confirmée quand l'adresse des avis change ou est retirée (nouvelle adresse masquée). Fichiers : lib/notifications.mjs (warnOldAddress, remove async), server.mjs, test/notifications.test.mjs.
 - 2026-12-01 02:40 UTC — Dashboard — FUSION lot 69 : PR #193 fusionnée (bfa3c0a), en ligne 02:38 UTC.
 - 2026-12-01 02:45 UTC — Dashboard — DÉBUT ET PR lot 70 : avis member_joined (audience others) quand un nouveau membre rejoint un dossier par code d'invitation. Fichiers : lib/notifications.mjs, server.mjs (/api/lawyer/join), test/member-joined.test.mjs.
+- 2026-12-01 02:50 UTC — Dashboard — FUSION lot 70 : PR #194 fusionnée (aab1f42), en ligne 02:49 UTC.
+- 2026-12-01 03:00 UTC — Dashboard — DÉBUT ET PR lot 71 : « Arrivées dans vos dossiers » dans Sécurité de mon compte (invitation.accepted par d'autres, 30 jours, sans les membres déjà présents). Fichiers : lib/security-activity.mjs, public/live.js, test/member-joined.test.mjs. Capture : /mnt/project-files/dashboard/lot71/.

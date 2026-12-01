@@ -47,7 +47,18 @@ export function createSecurityActivity({ db, names = () => ({}), devices = () =>
       const named = names(user.tenantId, rows.map(r => r.subject));
       const alerts = rows.map(r => ({ at: r.createdAt, caseId: r.caseId, caseTitle: r.title, blocked: r.action === 'call.verification.blocked',
         who: named[r.subject] || ({ owner: 'Responsable du dossier', lawyer: 'Avocat du dossier', client: 'Personne cliente' })[r.role] || 'Membre du dossier' }));
-      return { since, mine, alerts, devices: devices(user) };
+      // Lot 71 : qui a rejoint mes dossiers par code d'invitation (30 jours). Un membre déjà présent n'est pas une arrivée.
+      const joined = sql(`SELECT a.createdAt, a.caseId, a.subject, a.details, c.title, o.role FROM audit_events a
+        JOIN members m ON m.tenantId=a.tenantId AND m.caseId=a.caseId AND m.subject=?
+        JOIN cases c ON c.tenantId=a.tenantId AND c.id=a.caseId
+        LEFT JOIN members o ON o.tenantId=a.tenantId AND o.caseId=a.caseId AND o.subject=a.subject
+        WHERE a.tenantId=? AND a.subject!=? AND a.createdAt>? AND a.action='invitation.accepted' ORDER BY a.createdAt DESC LIMIT 40`)
+        .all(user.subject, user.tenantId, user.subject, since)
+        .filter(r => { try { return JSON.parse(r.details || '{}').alreadyMember !== true; } catch { return true; } });
+      const joinedNames = names(user.tenantId, joined.map(r => r.subject));
+      const arrivals = joined.map(r => ({ at: r.createdAt, caseId: r.caseId, caseTitle: r.title,
+        who: joinedNames[r.subject] || ({ owner: 'Responsable du dossier', lawyer: 'Avocat', client: 'Personne cliente' })[r.role] || 'Ancien membre du dossier' }));
+      return { since, mine, alerts, arrivals, devices: devices(user) };
     },
   };
 }

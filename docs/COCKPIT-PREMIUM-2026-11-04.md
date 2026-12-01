@@ -11,6 +11,13 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+
+## Lot 63 (2026-12-01) : budget de requêtes par compte
+
+- Chaque compte connecté a droit, par minute, à 900 lectures et 300 écritures par défaut. On peut ajuster ces chiffres avec BESOINAVOCAT_RATE_READS et BESOINAVOCAT_RATE_WRITES, ce qui demande un redéploiement.
+- Au-delà, l'API répond 429 « Trop de requêtes en peu de temps » avec Retry-After, et la minute suivante repart à zéro. Cela freine un robot ou un compte volé qui aspirerait ou inonderait les dossiers, sans gêner un usage normal, y compris un appel vidéo.
+- Les connexions, les webhooks et les pages publiques gardent leurs propres limites, qui existaient déjà.
+
 ## Lot 62 (2026-12-01) : fichiers piégés refusés à l'envoi
 
 - Un programme exécutable ou un script (Windows, Linux, Mac, « #! ») est toujours refusé, quel que soit son nom ou son type annoncé.

@@ -711,3 +711,15 @@ test('lot 59: a received message about off-platform payment, a password or code,
   assert.equal(note('Bonjour, voici la pièce demandée.'), '');
   assert.match(src, /message\.authorSubject !== state\.user\?\.subject \? cautionNote\(message\.body\)/u, 'only on messages from someone else');
 });
+
+test('lot 60: the public « Votre sécurité » page lists only protections that exist and is linked from help and the security panel', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const page = await readFile(new URL('../public/securite.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
+  for (const fact of ['code de vérification à 6 chiffres', 'toutes les 5 minutes', 'Après 5 codes faux', 'Membre du Barreau vérifié par BesoinAvocat', 'Nouvelle connexion', 'Prudence', 'Sécurité ou appel suspect']) assert.ok(page.includes(fact), fact);
+  assert.doesNotMatch(page, /style=|<script/u, 'strict CSP: no inline style or script');
+  assert.doesNotMatch(page, /TAKATAK/iu, 'no TAKATAK brand on a client page');
+  assert.match(app, /href="\/securite"/u);
+  assert.match(live, /href="\/securite"/u);
+});

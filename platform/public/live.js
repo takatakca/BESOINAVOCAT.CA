@@ -585,7 +585,7 @@
     const devices = (o.devices || []).length ? `<ul class="security-list">${o.devices.map(d => `<li><span class="security-dot" data-tone="ok" aria-hidden="true"></span><span><strong>${esc(d.label)}</strong><small>Première fois ${esc(when(d.firstSeen))} · dernière fois ${esc(when(d.lastSeen))}</small></span></li>`).join('')}</ul>
       <p class="table-subtext">Un appareil que vous ne reconnaissez pas ? Changez votre mot de passe ou votre accès Google, puis signalez-le.</p><div class="tile-actions"><button type="button" class="button small subtle" data-live-action="support-report">${icon('info')}Signaler une connexion douteuse</button></div>` : empty('Aucun appareil noté pour l’instant.');
     node.innerHTML = `<div class="panel-heading"><div><h2>Sécurité de mon compte</h2><p>Les 30 derniers jours, tirés du journal du portail. Rien n’est ajouté ni supprimé à la main.</p></div><span class="badge outline">Journal</span></div>
-      <div class="panel-body"><h3 class="security-h">Alertes de vos dossiers</h3>${alerts}<h3 class="security-h">Votre activité</h3>${mine}<h3 class="security-h">Appareils qui ont ouvert votre compte</h3>${devices}</div>`;
+      <div class="panel-body"><h3 class="security-h">Alertes de vos dossiers</h3>${alerts}<h3 class="security-h">Votre activité</h3>${mine}<h3 class="security-h">Appareils qui ont ouvert votre compte</h3>${devices}<p class="table-subtext"><a href="/securite">Comment BesoinAvocat vous protège de la fraude</a></p></div>`;
   }
 
   // ---------- Échéances du dossier ----------

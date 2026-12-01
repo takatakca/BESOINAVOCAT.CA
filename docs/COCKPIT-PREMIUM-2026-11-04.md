@@ -13,6 +13,11 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 78 (2026-12-01) : tables d'événements indexées par leur parent
+
+- Revue de tous les index de la base (67 tables). Quatre journaux en ajout seul étaient lus par leur parent sans index : historique d'une échéance, d'une demande de pièce, d'une enveloppe de signature, fil d'une demande d'aide. Index ajoutés : (deadlineId,seq), (requestId,seq), (envelopeRowId,seq), (ticketId,seq).
+- Fichiers : lib/deadlines.mjs, lib/document-requests.mjs, lib/signatures.mjs, lib/support.mjs, test/audit-indexes.test.mjs.
+
 ## Lot 77 (2026-12-01) : journal d'audit indexé (performance)
 
 - Le journal d'audit grandit à chaque ouverture de dossier et n'avait aucun index. La liste des dossiers (compteurs de non-lus) relisait tout le journal deux fois par dossier : 1,5 s par appel pour 40 dossiers et 200 000 lignes. Avec les index audit_case_action, audit_case_time, audit_subject_time et members_subject : 0,4 ms.

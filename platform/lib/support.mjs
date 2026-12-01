@@ -27,6 +27,7 @@ export function createSupport({ db, audit, isAgent = () => false, memberOf = () 
       seq INTEGER PRIMARY KEY AUTOINCREMENT, ticketId TEXT NOT NULL, tenantId TEXT NOT NULL, authorSubject TEXT NOT NULL,
       fromTeam INTEGER NOT NULL CHECK(fromTeam IN (0,1)), body TEXT NOT NULL, at TEXT NOT NULL
     ) STRICT;
+    CREATE INDEX IF NOT EXISTS support_messages_ticket ON support_messages(ticketId,seq);
     CREATE TABLE IF NOT EXISTS support_ratings (
       ticketId TEXT PRIMARY KEY, tenantId TEXT NOT NULL, subject TEXT NOT NULL, rating TEXT NOT NULL CHECK(rating IN ('regle','partiel','non_regle')),
       comment TEXT, at TEXT NOT NULL

@@ -655,3 +655,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 04:10 UTC — Dashboard — DÉBUT ET PR lot 76 : people[].barVerified=false pour l'avocat non vérifié; « Numéro du Barreau pas encore vérifié par BesoinAvocat » dans la carte « Votre avocat ». Fichiers : lib/store.mjs, public/app.js, public/styles.css, tests.
 - 2026-12-01 04:12 UTC — Dashboard — FUSION lot 76 : PR #200 fusionnée (5d3b4ed).
 - 2026-12-01 04:25 UTC — Dashboard — DÉBUT ET PR lot 77 : index du journal d'audit (audit_case_action, audit_case_time, audit_subject_time) et members_subject; listCases 1,5 s → 0,4 ms sur 200 000 lignes. Fichiers : lib/store.mjs, test/audit-indexes.test.mjs.
+- 2026-12-01 04:27 UTC — Dashboard — FUSION lot 77 : PR #201 fusionnée (581bba9).
+- 2026-12-01 04:35 UTC — Dashboard — DÉBUT ET PR lot 78 : index des journaux d'événements par parent (échéance, demande de pièce, enveloppe, demande d'aide). Fichiers : lib/deadlines.mjs, lib/document-requests.mjs, lib/signatures.mjs, lib/support.mjs, test/audit-indexes.test.mjs.

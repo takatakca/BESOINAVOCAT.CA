@@ -147,7 +147,7 @@
   }
   // Lot 74 : l'avocat voit où en est la vérification de son numéro du Barreau par l'équipe.
   function barLine(status) {
-    var text = { verified: 'Vérifié par l’équipe BesoinAvocat. Vos clients voient « Membre du Barreau vérifié ».', pending: 'En attente de vérification par l’équipe BesoinAvocat.', rejected: 'Nous n’avons pas pu confirmer ce numéro. Corrigez-le puis enregistrez : il sera vérifié de nouveau.', missing: 'Ajoutez votre numéro : l’équipe le vérifie et vos clients voient « Membre du Barreau vérifié ».' }[status];
+    var text = { verified: 'Vérifié par l’équipe BesoinAvocat. Vos clients voient « Membre du Barreau vérifié ». Changer votre nom ou ce numéro relance la vérification.', pending: 'En attente de vérification par l’équipe BesoinAvocat.', rejected: 'Nous n’avons pas pu confirmer ce numéro. Corrigez-le puis enregistrez : il sera vérifié de nouveau.', missing: 'Ajoutez votre numéro : l’équipe le vérifie et vos clients voient « Membre du Barreau vérifié ».' }[status];
     return text ? '<small class="bar-status" data-status="' + esc(status) + '">' + esc(text) + '</small>' : '';
   }
   // Lot 92 : l'avocat joint le service à la clientèle, l'aide et la page de sécurité depuis son espace, comme le client.

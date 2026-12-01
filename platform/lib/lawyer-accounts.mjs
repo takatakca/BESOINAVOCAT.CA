@@ -78,6 +78,7 @@ export function createLawyerAccounts({ db, store, audit, config = lawyerAccounts
     };
   }
   const domainsOf = row => { try { const list = JSON.parse(row.domains || '[]'); return Array.isArray(list) ? list : []; } catch { return []; } };
+  const sameName = value => String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/gu, ' ').trim();
   const barStatus = row => (row.barVerifiedAt ? 'verified' : row.barCheck === 'rejected' ? 'rejected' : row.barNumber ? 'pending' : 'missing');
   const publicAccount = row => (row ? { name: row.name, barNumber: row.barNumber, firm: row.firm, email: row.email, createdAt: row.createdAt, source: row.source, domains: domainsOf(row), barStatus: barStatus(row), barVerifiedAt: row.barVerifiedAt || null } : null);
   const accountOf = user => sql('SELECT * FROM lawyer_accounts WHERE subject=? AND tenantId=? AND active=1').get(user.subject, user.tenantId) ?? null;
@@ -144,7 +145,7 @@ export function createLawyerAccounts({ db, store, audit, config = lawyerAccounts
       if (accountOf(user)) throw new HttpError(409, 'ALREADY_LAWYER', 'Votre espace avocat est déjà ouvert.');
       return transaction(() => {
         const at = now();
-        sql('INSERT INTO lawyer_accounts (subject,tenantId,email,name,barNumber,firm,domains,active,createdAt,updatedAt,source) VALUES (?,?,?,?,?,?,?,1,?,?,?) ON CONFLICT(subject) DO UPDATE SET barVerifiedAt=CASE WHEN lawyer_accounts.barNumber=excluded.barNumber THEN lawyer_accounts.barVerifiedAt ELSE NULL END,barVerifiedBy=CASE WHEN lawyer_accounts.barNumber=excluded.barNumber THEN lawyer_accounts.barVerifiedBy ELSE NULL END,barCheck=CASE WHEN lawyer_accounts.barNumber=excluded.barNumber THEN lawyer_accounts.barCheck ELSE NULL END,active=1,tenantId=excluded.tenantId,name=excluded.name,barNumber=excluded.barNumber,firm=excluded.firm,domains=excluded.domains,updatedAt=excluded.updatedAt')
+        sql('INSERT INTO lawyer_accounts (subject,tenantId,email,name,barNumber,firm,domains,active,createdAt,updatedAt,source) VALUES (?,?,?,?,?,?,?,1,?,?,?) ON CONFLICT(subject) DO UPDATE SET barVerifiedAt=CASE WHEN lawyer_accounts.barNumber=excluded.barNumber AND lawyer_accounts.name=excluded.name THEN lawyer_accounts.barVerifiedAt ELSE NULL END,barVerifiedBy=CASE WHEN lawyer_accounts.barNumber=excluded.barNumber AND lawyer_accounts.name=excluded.name THEN lawyer_accounts.barVerifiedBy ELSE NULL END,barCheck=CASE WHEN lawyer_accounts.barNumber=excluded.barNumber AND lawyer_accounts.name=excluded.name THEN lawyer_accounts.barCheck ELSE NULL END,active=1,tenantId=excluded.tenantId,name=excluded.name,barNumber=excluded.barNumber,firm=excluded.firm,domains=excluded.domains,updatedAt=excluded.updatedAt')
           .run(user.subject, user.tenantId, email, profile.name, profile.barNumber, profile.firm, JSON.stringify(profile.domains), at, at, 'activation');
         audit(user, null, 'lawyer.space_activated', user.subject, {});
         return publicAccount(accountOf(user));
@@ -155,8 +156,12 @@ export function createLawyerAccounts({ db, store, audit, config = lawyerAccounts
       if (!accountOf(user)) throw new HttpError(404, 'NOT_A_LAWYER', 'Aucun espace avocat pour ce compte.');
       const before = accountOf(user);
       sql('UPDATE lawyer_accounts SET name=?,barNumber=?,firm=?,domains=?,updatedAt=? WHERE subject=? AND tenantId=?').run(profile.name, profile.barNumber, profile.firm, JSON.stringify(profile.domains), now(), user.subject, user.tenantId);
-      if (before.barNumber !== profile.barNumber) sql('UPDATE lawyer_accounts SET barVerifiedAt=NULL,barVerifiedBy=NULL,barCheck=NULL WHERE subject=? AND tenantId=?').run(user.subject, user.tenantId);
-      audit(user, null, 'lawyer.profile_updated', user.subject, {});
+      // Lot 101 : l'équipe a vérifié un nom ET un numéro ensemble au bottin du Barreau. Changer l'un ou l'autre remet la
+      // vérification à faire (sinon : vérifié sous son nom, puis renommé en un autre avocat). Une simple correction de
+      // majuscules, d'accents ou d'espaces ne la retire pas.
+      const reverify = before.barNumber !== profile.barNumber || sameName(before.name) !== sameName(profile.name);
+      if (reverify) sql('UPDATE lawyer_accounts SET barVerifiedAt=NULL,barVerifiedBy=NULL,barCheck=NULL WHERE subject=? AND tenantId=?').run(user.subject, user.tenantId);
+      audit(user, null, 'lawyer.profile_updated', user.subject, reverify && (before.barVerifiedAt || before.barCheck) ? { verificationReset: true } : {});
       return publicAccount(accountOf(user));
     },
     // Code d'invitation : remis par une personne du dossier à son avocat. Seule l'empreinte est conservée; le code

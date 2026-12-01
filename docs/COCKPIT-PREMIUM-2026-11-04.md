@@ -13,6 +13,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 85 (2026-12-01) : parcours au clavier de toutes les pages
+
+- `tools/qa-sweep.mjs`, mode « pages » : sur chaque page (/avocat, /avocats, /securite, /aide, /aide/zoom, /forfaits, /confidentialite, /conditions, /suppression-compte), en avocat et en client, ordinateur et téléphone, la touche Tab est pressée jusqu'à 60 fois. Chaque élément qui reçoit le focus doit être visible, dans l'écran, et montrer un anneau de focus. Sinon : constat « clavier : invisible … » ou « clavier : sans anneau … », et la CI échoue.
+- Résultat local : aucun constat.
+- Test : `test/qa-keyboard-pages.test.mjs`.
+
 ## Lot 84 (2026-12-01) : en-têtes de sécurité HSTS, COOP, CORP
 
 - Toutes les réponses du portail portent maintenant Strict-Transport-Security (1 an, sans sous-domaines ni preload), Cross-Origin-Opener-Policy: same-origin (aucune page n'utilise window.opener; OAuth, Stripe et Google passent par redirection), Cross-Origin-Resource-Policy: same-origin et Origin-Agent-Cluster, en plus de CSP, X-Frame-Options, nosniff, Referrer-Policy et Permissions-Policy.

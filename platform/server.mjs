@@ -335,10 +335,12 @@ export function createApp({
   const requestBudget = createRequestBudget({ clock, reads: positiveInt(env.BESOINAVOCAT_RATE_READS, 900), writes: positiveInt(env.BESOINAVOCAT_RATE_WRITES, 300) });
   // Lot 57 : avis « Nouvelle connexion » (lib/login-devices.mjs). L'avis part vers la personne elle-même.
   const loginDevices = createLoginDevices({ db: store.db, audit: store.audit, clock, onNewDevice: (user, label) => notifyNewDevice(user, label) });
-  function notifyNewDevice(user) {
-    void notifications.direct(user, [user.subject], 'new_device', { includeActor: true }).catch(error => console.warn(`notification new_device: ${error.message}`));
-    const notice = NOTICE_KINDS.new_device;
-    if (push.ready()) void push.notify(user.tenantId, [user.subject], { kind: 'new_device', title: notice.subject, body: notice.body, url: '/#securite' }).catch(error => console.warn(`push new_device: ${error.message}`));
+  function notifyNewDevice(user) { notifySelf(user, 'new_device'); }
+  // Avis de sécurité à la personne elle-même (courriel confirmé + appareils inscrits), jamais bloquant.
+  function notifySelf(user, kind) {
+    void notifications.direct(user, [user.subject], kind, { includeActor: true }).catch(error => console.warn(`notification ${kind}: ${error.message}`));
+    const notice = NOTICE_KINDS[kind];
+    if (push.ready()) void push.notify(user.tenantId, [user.subject], { kind, title: notice.subject, body: notice.body, url: '/#securite' }).catch(error => console.warn(`push ${kind}: ${error.message}`));
   }
   const securityActivity = createSecurityActivity({ db: store.db, names: store.names, clock, devices: user => loginDevices.list(user) });
   // Service à la clientèle (lib/support.mjs, lot 52) : l'équipe = réviseurs des demandes + BESOINAVOCAT_SUPPORT_AGENTS.
@@ -866,8 +868,9 @@ export function createApp({
       const empty = async () => fields(await readJson(req, 128, { allowEmpty: true }), []);
       if (path === '/api/telephony' && method === 'GET') return json(res, 200, telephony.overview(user));
       if (method === 'POST') {
-        if (path === '/api/telephony/phone') return json(res, 200, telephony.savePhone(user, await readJson(req, 256)));
-        if (path === '/api/telephony/phone/remove') { await empty(); return json(res, 200, telephony.removePhone(user)); }
+        // Lot 67 : un numéro changé ou retiré avise la personne (signe possible de prise de contrôle du compte).
+        if (path === '/api/telephony/phone') { const result = telephony.savePhone(user, await readJson(req, 256)); notifySelf(user, 'phone_changed'); return json(res, 200, result); }
+        if (path === '/api/telephony/phone/remove') { await empty(); const result = telephony.removePhone(user); notifySelf(user, 'phone_changed'); return json(res, 200, result); }
         if (path === '/api/telephony/member') return json(res, 200, await telephony.registerMember(user, await readJson(req, 512)));
         if (path === '/api/telephony/member/link') { await empty(); return json(res, 201, await telephony.requestLink(user)); }
         if (path === '/api/telephony/member/refresh') { await empty(); return json(res, 200, await telephony.refreshMember(user)); }

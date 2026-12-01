@@ -21,7 +21,7 @@ Prix en dollars canadiens, taxes en sus.
 
 Historique : la grille D-041 du 18 novembre avait deux paliers (Essentiel 0 $, Premium 15 $/150 $ avec 50 Go, +100 Go à 5 $, Intégrations 9 $). Le 19 novembre, [TARIFICATION-2026-11-19.md](TARIFICATION-2026-11-19.md) a proposé trois options; le propriétaire a choisi l'option **A** le 20 novembre 2026 (D-043). Seules les lignes que le portail sait appliquer (prix, dossiers, espace, vidéo) sont programmées; les autres lignes de l'option A (résumés par l'IA, priorité, conservation, soutien) restent des promesses à ne pas afficher tant qu'elles ne sont pas codées.
 
-Pourquoi ces chiffres :
+Pourquoi ces chiffres (raisonnement d'origine des grilles D-041 et D-043, gardé pour l'historique; les prix en vigueur sont ceux du tableau ci-dessus et de `lib/pricing.mjs`, D-046) :
 - **15 $** est le prix que le propriétaire a donné pour l'adhésion; il couvre largement le coût d'un client payant (environ 1 $ par mois, voir §3) et reste sous le prix d'une heure d'avocat, ce qui le rend facile à accepter pour une personne qui prépare un litige. **39 $** pour Premium vise les personnes qui mènent plusieurs dossiers ou beaucoup de vidéos : un seul palier à 15 $ ne les faisait pas payer plus.
 - **Annuel à 150 $ et 390 $** : deux mois offerts encouragent le paiement d'avance et réduisent les frais Stripe (une transaction par an au lieu de douze).
 - **1 Go gratuit, sans vidéo** : un dossier de documents et de photos tient dans 1 Go; ce sont les vidéos qui coûtent de l'espace. Le gratuit coûte presque rien (environ 0,02 $ par mois par compte) et attire les inscriptions.
@@ -90,7 +90,7 @@ Hypothèses prudentes (à revoir avec les vrais chiffres) : 1 $ US = 1,40 $ CA; 
 
 **Marge ≈ 34 500 à 35 500 $ / mois, ≈ 415 000 à 425 000 $ par an**, avant salaires et marketing. (Grille D-041 : ≈ 245 000 à 255 000 $.)
 
-Par compte : un client gratuit coûte environ 0,02 $ par mois; un client Membre coûte environ 1 $ par mois (stockage 0,17 $, frais Stripe 0,73 $, courriels) pour 15 $ payés, un client Premium environ 2 $ pour 39 $, soit plus de 90 % de marge dans les deux cas. Le point mort (≈ 255 $ par mois de frais) est atteint avec environ 18 clients Membre, ou 7 Premium.
+Par compte (calcul fait avec les prix d'avant D-046, 15 $ et 39 $ par mois; les prix actuels laissent une marge plus grande) : un client gratuit coûte environ 0,02 $ par mois; un client Membre coûte environ 1 $ par mois (stockage 0,17 $, frais Stripe 0,73 $, courriels) pour 15 $ payés, un client Premium environ 2 $ pour 39 $, soit plus de 90 % de marge dans les deux cas. Le point mort (≈ 255 $ par mois de frais) est atteint avec environ 18 clients Membre, ou 7 Premium.
 
 À surveiller :
 - **TPS/TVQ** : l'inscription est obligatoire au-delà de 30 000 $ de ventes sur quatre trimestres; l'année 1 en est proche. Conseil : s'inscrire dès le départ et poser les deux taux dans Stripe.

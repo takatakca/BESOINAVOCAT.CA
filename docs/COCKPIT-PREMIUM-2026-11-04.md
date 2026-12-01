@@ -8,6 +8,13 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+
+## Lot 60 (2026-12-01) : page publique « Votre sécurité » (/securite)
+
+- C'est un centre de confiance, comme ceux des grandes plateformes. La page dit ce que BesoinAvocat ne demande jamais : un mot de passe, un code, un paiement par téléphone, par virement, en cryptomonnaie ou en cartes-cadeaux, ou l'accès à un ordinateur.
+- Elle décrit les protections en place : le code d'appel à 6 chiffres et le code QR, les 5 essais suivis d'une alerte, la vérification au Barreau, l'avis de nouvelle connexion, l'encadré « Prudence », le cloisonnement des dossiers et le journal qui ne se modifie pas. Elle explique aussi comment signaler un problème (catégorie « Sécurité », traitée en urgence).
+- On y arrive depuis le menu d'aide (« Votre sécurité : se protéger de la fraude »), depuis Sécurité de mon compte et depuis /aide. La page n'a ni style ni script en ligne et ne porte pas la marque TAKATAK.
+
 ## Lot 59 (2026-12-01) : avertissement anti-fraude dans les échanges
 
 - Un message reçu (jamais les siens) déclenche un encadré « Prudence » quand il parle de paiement par virement, Interac, cryptomonnaie ou carte-cadeau, d'un mot de passe ou d'un code, ou quand il contient un lien vers un site autre que besoinavocat.ca. L'encadré dit de confirmer avec le code d'appel du dossier ou d'écrire au service à la clientèle.

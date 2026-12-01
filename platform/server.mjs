@@ -96,6 +96,9 @@ const assets = new Map([
   ['/aide', ['aide.html', 'text/html; charset=utf-8']],
   ['/aide/', ['aide.html', 'text/html; charset=utf-8']],
   ['/aide/zoom', ['aide-zoom.html', 'text/html; charset=utf-8']],
+  // Lot 60 : centre de confiance public (protections anti-fraude réellement en place).
+  ['/securite', ['securite.html', 'text/html; charset=utf-8']],
+  ['/securite/', ['securite.html', 'text/html; charset=utf-8']],
   ['/aide.css', ['aide.css', 'text/css; charset=utf-8']],
   // Grille publique des forfaits (lib/pricing.mjs, docs/MONETISATION.md).
   ['/forfaits', ['forfaits.html', 'text/html; charset=utf-8']],

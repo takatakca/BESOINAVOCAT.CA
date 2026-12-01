@@ -345,6 +345,12 @@ export function createApp({
     const notice = NOTICE_KINDS[kind];
     if (push.ready()) void push.notify(user.tenantId, [user.subject], { kind, title: notice.subject, body: notice.body, url: '/#securite' }).catch(error => console.warn(`push ${kind}: ${error.message}`));
   }
+  // Avis direct à une autre personne précise (ex. l'avocat dont l'équipe vient de vérifier le numéro), jamais bloquant.
+  function notifyPerson(actor, subject, kind, url) {
+    void notifications.direct(actor, [subject], kind).catch(error => console.warn(`notification ${kind}: ${error.message}`));
+    const notice = NOTICE_KINDS[kind];
+    if (push.ready()) void push.notify(actor.tenantId, [subject], { kind, title: notice.subject, body: notice.body, url }).catch(error => console.warn(`push ${kind}: ${error.message}`));
+  }
   const securityActivity = createSecurityActivity({ db: store.db, names: store.names, clock, devices: user => loginDevices.list(user) });
   // Service à la clientèle (lib/support.mjs, lot 52) : l'équipe = réviseurs des demandes + BESOINAVOCAT_SUPPORT_AGENTS.
   const supportAgents = new Set(reviewerDirectory(env.BESOINAVOCAT_SUPPORT_AGENTS).map(entry => entry.subject));
@@ -786,7 +792,12 @@ export function createApp({
       if (!support.isAgent(user)) throw new HttpError(404, 'NOT_FOUND', 'Ressource introuvable.');
       if (path === '/api/support/lawyers' && method === 'GET') return json(res, 200, { lawyers: accounts.barQueue(user) });
       const bar = /^\/api\/support\/lawyers\/([^/]+)\/bar$/u.exec(path);
-      if (bar && method === 'POST') return json(res, 200, accounts.setBarCheck(user, decodeURIComponent(bar[1]), await readJson(req, 128)));
+      if (bar && method === 'POST') {
+        const checked = accounts.setBarCheck(user, decodeURIComponent(bar[1]), await readJson(req, 128));
+        // Lot 75 : l'avocat est avisé du résultat (vérifié ou non confirmé); une remise à zéro n'envoie rien.
+        if (checked.barStatus === 'verified' || checked.barStatus === 'rejected') notifyPerson(user, checked.subject, `bar_${checked.barStatus}`, '/avocat');
+        return json(res, 200, checked);
+      }
       throw new HttpError(404, 'NOT_FOUND', 'Ressource introuvable.');
     }
     if (path === '/api/support' && method === 'GET') return json(res, 200, support.overview(user));

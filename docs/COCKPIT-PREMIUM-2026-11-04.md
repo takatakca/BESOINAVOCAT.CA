@@ -13,6 +13,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 75 (2026-12-01) : l'avocat est avisé du résultat de la vérification du Barreau; en-tête téléphone
+
+- Quand l'équipe marque un numéro « Vérifié » ou « Introuvable », l'avocat reçoit un avis direct (courriel confirmé + appareils inscrits, lien vers /avocat). Le numéro n'est jamais écrit dans le courriel. « Annuler » n'envoie rien.
+- Sur téléphone (≤ 560 px), l'en-tête de l'espace avocat passe sur deux lignes au lieu de couper « Fermer la session ».
+- Fichiers : lib/notifications.mjs, server.mjs (notifyPerson), public/avocat.css, test/bar-check-notice.test.mjs. Capture : /mnt/project-files/dashboard/lot75/.
+
 ## Lot 74 (2026-12-01) : un numéro du Barreau non confirmé bloque les nouveaux dossiers
 
 - Quand l'équipe marque un numéro « Introuvable » (lot 58), l'avocat ne peut plus rejoindre un dossier par code, accepter un dossier prêt ni voir la liste des dossiers prêts (403 BAR_REJECTED). Ses dossiers actuels restent ouverts. Un numéro corrigé dans « Mon profil » repasse « en attente » et débloque.

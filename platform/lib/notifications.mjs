@@ -1,4 +1,4 @@
-import { createHash, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { HttpError, fields, invalid, text } from './validation.mjs';
 
 // Courriels d'avis. The portal knows people only by their identity subject, so each person who wants email notices
@@ -78,6 +78,10 @@ export function createNotifications({ db, audit, config = notificationConfigurat
       status TEXT NOT NULL CHECK(status IN ('queued','sent','failed','skipped')), detail TEXT NOT NULL, createdAt TEXT NOT NULL, at INTEGER NOT NULL
     ) STRICT;
     CREATE INDEX IF NOT EXISTS notification_log_recent ON notification_log(tenantId,subject,kind,at);
+    CREATE TABLE IF NOT EXISTS notification_tokens (
+      tenantId TEXT NOT NULL, subject TEXT NOT NULL, email TEXT NOT NULL, token TEXT NOT NULL UNIQUE, createdAt TEXT NOT NULL,
+      PRIMARY KEY(tenantId,subject)
+    ) STRICT;
   `);
   const sql = query => db.prepare(query);
   const iso = () => new Date(clock()).toISOString();
@@ -86,14 +90,29 @@ export function createNotifications({ db, audit, config = notificationConfigurat
   const publicContact = row => row ? { email: mask(row.email), status: row.status, paused: Boolean(row.paused), consentAt: row.consentAt, verifiedAt: row.verifiedAt } : null;
   const record = (row, caseId, kind, status, detail = '') => sql('INSERT INTO notification_log VALUES (?,?,?,?,?,?,?,?,?)').run(randomUUID(), row.tenantId, row.subject, caseId, kind, status, detail, iso(), clock());
 
-  async function deliver(to, subject, lines) {
+  // Lot 93 : désabonnement en un clic (RFC 8058). Chaque adresse confirmée a un jeton aléatoire qui ne sert qu'à
+  // suspendre ses avis; il change quand l'adresse change. Les courriels de sécurité (code, changement d'adresse) n'en
+  // portent pas : ils doivent toujours arriver.
+  function stopUrl(row) {
+    let entry = sql('SELECT * FROM notification_tokens WHERE tenantId=? AND subject=?').get(row.tenantId, row.subject);
+    if (!entry || entry.email !== row.email) {
+      const token = randomBytes(24).toString('base64url');
+      sql(`INSERT INTO notification_tokens (tenantId,subject,email,token,createdAt) VALUES (?,?,?,?,?)
+        ON CONFLICT(tenantId,subject) DO UPDATE SET email=excluded.email, token=excluded.token, createdAt=excluded.createdAt`).run(row.tenantId, row.subject, row.email, token, iso());
+      entry = { token };
+    }
+    return `${config.origin}/api/notifications/stop?t=${entry.token}`;
+  }
+  async function deliver(to, subject, lines, { stop = null } = {}) {
     const portal = `${config.origin}/`;
-    const textBody = `${lines.join('\n\n')}\n\nOuvrir le portail : ${portal}\n\n—\nBesoinAvocat n’est pas un cabinet d’avocats et ne donne pas d’avis juridique. Pour ne plus recevoir ces avis : Réglages, « Courriels d’avis », dans le portail.`;
+    const leave = stop ? `Pour suspendre ces avis en un clic : ${stop}` : 'Pour ne plus recevoir ces avis : Réglages, « Courriels d’avis », dans le portail.';
+    const textBody = `${lines.join('\n\n')}\n\nOuvrir le portail : ${portal}\n\n—\nBesoinAvocat n’est pas un cabinet d’avocats et ne donne pas d’avis juridique. ${leave}`;
+    const headers = stop ? { 'List-Unsubscribe': `<${stop}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : undefined;
     let response;
     try {
       response = await fetchImpl('https://api.resend.com/emails', { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
         headers: { Authorization: `Bearer ${config.apiKey}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ from: config.from, to: [to], subject, text: textBody }) });
+        body: JSON.stringify({ from: config.from, to: [to], subject, text: textBody, ...(headers ? { headers } : {}) }) });
     } catch { return { ok: false, detail: 'unreachable' }; }
     let id = null;
     try { const body = await response.json(); id = typeof body?.id === 'string' ? body.id.slice(0, 100) : null; } catch { id = null; }
@@ -129,7 +148,7 @@ export function createNotifications({ db, audit, config = notificationConfigurat
       const recent = sql('SELECT COUNT(*) AS n FROM notification_log WHERE tenantId=? AND subject=? AND caseId IS ? AND kind=? AND status=? AND at>?').get(row.tenantId, row.subject, caseId, kind, 'sent', time - DEDUPE_MS).n;
       const today = sql("SELECT COUNT(*) AS n FROM notification_log WHERE tenantId=? AND subject=? AND status='sent' AND at>?").get(row.tenantId, row.subject, time - 86400000).n;
       if (recent || today >= MAX_PER_DAY) { record(row, caseId, kind, 'skipped', recent ? 'déjà avisé' : 'limite quotidienne'); continue; }
-      const result = await deliver(row.email, `BesoinAvocat · ${notice.subject}`, [notice.body]);
+      const result = await deliver(row.email, `BesoinAvocat · ${notice.subject}`, [notice.body], { stop: stopUrl(row) });
       record(row, caseId, kind, result.ok ? 'sent' : 'failed', result.detail);
       if (result.ok) sent++;
       else log(`notification ${kind} failed: ${result.detail}`);
@@ -150,8 +169,23 @@ export function createNotifications({ db, audit, config = notificationConfigurat
     return sendTo(rows, null, kind);
   }
 
+  // Suspend les avis de l'adresse liée au jeton, seulement si c'est encore l'adresse confirmée du compte.
+  function stopByToken(token) {
+    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{32}$/u.test(token)) return false;
+    const entry = sql('SELECT * FROM notification_tokens WHERE token=?').get(token);
+    if (!entry) return false;
+    const row = sql("SELECT * FROM notification_contacts WHERE tenantId=? AND subject=? AND email=? AND status='verified'").get(entry.tenantId, entry.subject, entry.email);
+    if (!row) return false;
+    if (!row.paused) {
+      sql('UPDATE notification_contacts SET paused=1, updatedAt=? WHERE tenantId=? AND subject=?').run(iso(), row.tenantId, row.subject);
+      audit({ tenantId: row.tenantId, subject: row.subject }, null, 'notifications.paused', null, { via: 'one-click' });
+    }
+    return true;
+  }
+
   return {
     configured: () => config.configured,
+    stopByToken,
     direct,
     status(user) {
       const row = config.configured ? contact(user) : null;

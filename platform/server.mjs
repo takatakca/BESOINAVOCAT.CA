@@ -731,6 +731,14 @@ export function createApp({
     // Sécurité de mon compte (lot 53).
     if (path === '/api/security/activity' && method === 'GET') return json(res, 200, securityActivity.read(user));
     // Service à la clientèle (lot 52).
+    // Lot 58 : vérification du numéro du Barreau des avocats, par l'équipe de soutien seulement.
+    if (path === '/api/support/lawyers' || path.startsWith('/api/support/lawyers/')) {
+      if (!support.isAgent(user)) throw new HttpError(404, 'NOT_FOUND', 'Ressource introuvable.');
+      if (path === '/api/support/lawyers' && method === 'GET') return json(res, 200, { lawyers: accounts.barQueue(user) });
+      const bar = /^\/api\/support\/lawyers\/([^/]+)\/bar$/u.exec(path);
+      if (bar && method === 'POST') return json(res, 200, accounts.setBarCheck(user, decodeURIComponent(bar[1]), await readJson(req, 128)));
+      throw new HttpError(404, 'NOT_FOUND', 'Ressource introuvable.');
+    }
     if (path === '/api/support' && method === 'GET') return json(res, 200, support.overview(user));
     if (path === '/api/support' && method === 'POST') return json(res, 201, support.create(user, await readJson(req, 8192)));
     const supportRoute = /^\/api\/support\/([^/]+)(\/messages|\/status)?$/u.exec(path);

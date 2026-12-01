@@ -530,6 +530,21 @@
       <form data-live-form="support-reply" data-id="${esc(t.id)}" class="live-form"><div class="field"><label for="sp-reply-${esc(t.id)}">${team && !t.mine ? 'Réponse de l’équipe' : 'Ajouter un message'}</label><textarea id="sp-reply-${esc(t.id)}" name="body" rows="3" maxlength="4000" required></textarea></div>
       <p class="form-error" role="alert" hidden></p><div class="form-actions">${status}${close}<button class="button small" type="submit">${icon('message')}Envoyer</button></div></form></div>`;
   }
+  // Lot 58 : vérification des avocats (équipe de soutien seulement). L'équipe compare le nom et le numéro de membre
+  // au bottin public du Barreau du Québec, puis coche « Vérifié ». Les clients voient alors « Membre du Barreau vérifié ».
+  const BAR_STATUS = { verified: ['ok', 'Vérifié'], pending: ['wait', 'À vérifier'], rejected: ['warn', 'Introuvable au Barreau'], missing: ['off', 'Aucun numéro'] };
+  async function paintLawyerVerify(node) {
+    if (bridge.isDemo()) { node.hidden = true; node.innerHTML = ''; return; }
+    // Aucune requête vers la file pour une personne hors de l'équipe : /api/support dit déjà qui en fait partie.
+    let o;
+    try { if (!(await api('/api/support')).agent) throw new Error('hors équipe'); o = await api('/api/support/lawyers'); } catch { node.hidden = true; node.innerHTML = ''; return; }
+    node.hidden = false;
+    const todo = o.lawyers.filter(l => l.barStatus === 'pending').length;
+    const rows = o.lawyers.length ? `<ul class="security-list">${o.lawyers.map(l => { const [tone, label] = BAR_STATUS[l.barStatus] || BAR_STATUS.missing; return `<li><span class="security-dot" data-tone="${tone === 'ok' ? 'ok' : tone === 'warn' ? 'late' : 'wait'}" aria-hidden="true"></span><span><strong>${esc(l.name)}</strong><small>${l.barNumber ? `Barreau n° <span class="mono">${esc(l.barNumber)}</span>` : 'Aucun numéro donné'}${l.firm ? ` · ${esc(l.firm)}` : ''} · ${pill(tone, label)}</small></span>
+      <span class="tile-actions">${l.barNumber && l.barStatus !== 'verified' ? `<button type="button" class="button small" data-live-action="bar-check" data-id="${esc(l.subject)}" data-result="verified">${icon('check')}Vérifié</button>` : ''}${l.barStatus === 'pending' ? `<button type="button" class="button subtle small" data-live-action="bar-check" data-id="${esc(l.subject)}" data-result="rejected">Introuvable</button>` : ''}${['verified', 'rejected'].includes(l.barStatus) ? `<button type="button" class="button subtle small" data-live-action="bar-check" data-id="${esc(l.subject)}" data-result="reset">Annuler</button>` : ''}</span></li>`; }).join('')}</ul>` : empty('Aucun avocat inscrit pour l’instant.');
+    node.innerHTML = `<div class="panel-heading"><div><h2>Vérification des avocats</h2><p>${todo ? `${todo} avocat${todo > 1 ? 's' : ''} à vérifier.` : 'Tous les numéros donnés sont traités.'} Comparez le nom et le numéro au <a href="https://www.barreau.qc.ca/fr/trouver-un-avocat/" target="_blank" rel="noopener noreferrer">bottin du Barreau du Québec</a>.</p></div><span class="badge outline">Équipe</span></div>
+      <div class="panel-body">${rows}<p class="table-subtext">« Vérifié » affiche « Membre du Barreau vérifié par BesoinAvocat » à ses clients. Un changement de numéro remet la vérification à zéro. Chaque décision est écrite au journal.</p></div>`;
+  }
   async function paintSupport(node) {
     if (bridge.isDemo()) { node.innerHTML = demo('Service à la clientèle'); return; }
     const o = await api('/api/support');
@@ -877,7 +892,7 @@
   }
 
   // ---------- Painting, refresh and events ----------
-  const PAINTERS = { phone: paintPhone, 'case-calls': paintCalls, 'case-video': paintVideo, 'case-journal': paintJournal, 'case-documents': paintDocuments, team: paintTeam, 'case-requests': paintRequests, 'client-home': paintClientHome, 'call-verify': paintCallVerify, support: paintSupport, security: paintSecurity, membership: paintMembership, 'case-deadlines': paintDeadlines, 'deadline-week': paintWeek, 'intake-counts': paintIntakes, 'calendar-feed': paintCalendarFeed, 'case-signatures': paintSignatures, notices: paintNotices, push: paintPush, canlii: paintCanlii, 'case-clio': paintClio, billing: paintBilling };
+  const PAINTERS = { phone: paintPhone, 'case-calls': paintCalls, 'case-video': paintVideo, 'case-journal': paintJournal, 'case-documents': paintDocuments, team: paintTeam, 'case-requests': paintRequests, 'client-home': paintClientHome, 'call-verify': paintCallVerify, support: paintSupport, 'lawyer-verify': paintLawyerVerify, security: paintSecurity, membership: paintMembership, 'case-deadlines': paintDeadlines, 'deadline-week': paintWeek, 'intake-counts': paintIntakes, 'calendar-feed': paintCalendarFeed, 'case-signatures': paintSignatures, notices: paintNotices, push: paintPush, canlii: paintCanlii, 'case-clio': paintClio, billing: paintBilling };
   async function paint(node) {
     const painter = PAINTERS[node.dataset.live];
     if (!painter) return;
@@ -993,6 +1008,7 @@
     else if (action === 'support-report') { support.compose = true; support.preset = 'securite'; bridge.navigate('settings'); setTimeout(() => { document.getElementById('support')?.scrollIntoView?.({ block: 'start' }); document.getElementById('sp-body')?.focus(); }, 400); }
     else if (action === 'support-compose') { support.compose = !support.compose; support.preset = null; repaint('support'); if (support.compose) setTimeout(() => document.getElementById('sp-cat')?.focus(), 0); }
     else if (action === 'support-thread') { support.open = support.open === id ? null : id; repaint('support'); }
+    else if (action === 'bar-check') { await post(`/api/support/lawyers/${encodeURIComponent(id)}/bar`, { result: button.dataset.result }); bridge.notify(button.dataset.result === 'verified' ? 'Avocat marqué comme vérifié.' : button.dataset.result === 'rejected' ? 'Avocat marqué comme introuvable au Barreau.' : 'Vérification annulée.'); repaint('lawyer-verify'); }
     else if (action === 'support-status') { await post(`/api/support/${encodeURIComponent(id)}/status`, { status: button.dataset.status }); bridge.notify(button.dataset.status === 'resolu' ? 'Demande marquée comme résolue.' : button.dataset.status === 'en_cours' ? 'Demande prise en charge.' : 'Demande rouverte.'); repaint('support'); }
     else if (action === 'verify-qr') { verifyQr = !verifyQr; repaint('call-verify'); }
     else if (action === 'journal-verify') {

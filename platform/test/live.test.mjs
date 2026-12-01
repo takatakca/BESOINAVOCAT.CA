@@ -684,3 +684,16 @@ test('lot 53: the security panel shows alerts first, then my activity; the verif
   const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(app, /data-live="security" id="securite" aria-label="Sécurité de mon compte"/u);
 });
+
+test('lot 58: the team panel verifies lawyers against the Barreau directory; clients see « Membre du Barreau vérifié »', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(live, /'lawyer-verify': paintLawyerVerify/u);
+  assert.match(live, /https:\/\/www\.barreau\.qc\.ca\/fr\/trouver-un-avocat\//u);
+  assert.match(live, /data-live-action="bar-check"/u);
+  assert.match(live, /catch \{ node\.hidden = true;/u, 'hidden for anyone outside the support team');
+  assert.match(app, /data-live="lawyer-verify"/u);
+  assert.match(app, /Membre du Barreau vérifié par BesoinAvocat/u);
+  assert.match(app, /p\.barVerified === true/u);
+});

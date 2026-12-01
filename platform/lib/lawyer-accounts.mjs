@@ -54,6 +54,11 @@ export function createLawyerAccounts({ db, store, audit, config = lawyerAccounts
   // du catalogue (catalog.mjs); vide = tous les domaines.
   if (!db.prepare('PRAGMA table_info(lawyer_accounts)').all().some(column => column.name === 'domains')) db.exec("ALTER TABLE lawyer_accounts ADD COLUMN domains TEXT NOT NULL DEFAULT '[]'");
   if (!db.prepare('PRAGMA table_info(lawyer_signups)').all().some(column => column.name === 'domains')) db.exec("ALTER TABLE lawyer_signups ADD COLUMN domains TEXT NOT NULL DEFAULT '[]'");
+  // Lot 58 : vérification du numéro de membre du Barreau par l'équipe BesoinAvocat (bottin public du Barreau du Québec).
+  // Un changement de numéro remet la vérification à zéro.
+  for (const column of ['barVerifiedAt', 'barVerifiedBy', 'barCheck']) {
+    if (!db.prepare('PRAGMA table_info(lawyer_accounts)').all().some(c => c.name === column)) db.exec(`ALTER TABLE lawyer_accounts ADD COLUMN ${column} TEXT`);
+  }
   const sql = query => db.prepare(query);
   const now = () => new Date(clock()).toISOString();
   const transaction = fn => {
@@ -73,7 +78,8 @@ export function createLawyerAccounts({ db, store, audit, config = lawyerAccounts
     };
   }
   const domainsOf = row => { try { const list = JSON.parse(row.domains || '[]'); return Array.isArray(list) ? list : []; } catch { return []; } };
-  const publicAccount = row => (row ? { name: row.name, barNumber: row.barNumber, firm: row.firm, email: row.email, createdAt: row.createdAt, source: row.source, domains: domainsOf(row) } : null);
+  const barStatus = row => (row.barVerifiedAt ? 'verified' : row.barCheck === 'rejected' ? 'rejected' : row.barNumber ? 'pending' : 'missing');
+  const publicAccount = row => (row ? { name: row.name, barNumber: row.barNumber, firm: row.firm, email: row.email, createdAt: row.createdAt, source: row.source, domains: domainsOf(row), barStatus: barStatus(row), barVerifiedAt: row.barVerifiedAt || null } : null);
   const accountOf = user => sql('SELECT * FROM lawyer_accounts WHERE subject=? AND tenantId=? AND active=1').get(user.subject, user.tenantId) ?? null;
   const publicInvitation = row => ({ id: row.id, caseId: row.caseId, role: row.role, createdBy: row.createdBy, createdAt: row.createdAt, expiresAt: row.expiresAt,
     status: row.revokedAt ? 'revoked' : row.usedAt ? 'used' : Date.parse(row.expiresAt) <= clock() ? 'expired' : 'open', usedAt: row.usedAt, usedBy: row.usedBy, revokedAt: row.revokedAt });
@@ -138,7 +144,7 @@ export function createLawyerAccounts({ db, store, audit, config = lawyerAccounts
       if (accountOf(user)) throw new HttpError(409, 'ALREADY_LAWYER', 'Votre espace avocat est déjà ouvert.');
       return transaction(() => {
         const at = now();
-        sql('INSERT INTO lawyer_accounts (subject,tenantId,email,name,barNumber,firm,domains,active,createdAt,updatedAt,source) VALUES (?,?,?,?,?,?,?,1,?,?,?) ON CONFLICT(subject) DO UPDATE SET active=1,tenantId=excluded.tenantId,name=excluded.name,barNumber=excluded.barNumber,firm=excluded.firm,domains=excluded.domains,updatedAt=excluded.updatedAt')
+        sql('INSERT INTO lawyer_accounts (subject,tenantId,email,name,barNumber,firm,domains,active,createdAt,updatedAt,source) VALUES (?,?,?,?,?,?,?,1,?,?,?) ON CONFLICT(subject) DO UPDATE SET barVerifiedAt=CASE WHEN lawyer_accounts.barNumber=excluded.barNumber THEN lawyer_accounts.barVerifiedAt ELSE NULL END,barVerifiedBy=CASE WHEN lawyer_accounts.barNumber=excluded.barNumber THEN lawyer_accounts.barVerifiedBy ELSE NULL END,barCheck=CASE WHEN lawyer_accounts.barNumber=excluded.barNumber THEN lawyer_accounts.barCheck ELSE NULL END,active=1,tenantId=excluded.tenantId,name=excluded.name,barNumber=excluded.barNumber,firm=excluded.firm,domains=excluded.domains,updatedAt=excluded.updatedAt')
           .run(user.subject, user.tenantId, email, profile.name, profile.barNumber, profile.firm, JSON.stringify(profile.domains), at, at, 'activation');
         audit(user, null, 'lawyer.space_activated', user.subject, {});
         return publicAccount(accountOf(user));
@@ -147,7 +153,9 @@ export function createLawyerAccounts({ db, store, audit, config = lawyerAccounts
     update(user, body) {
       const profile = profileInput(body);
       if (!accountOf(user)) throw new HttpError(404, 'NOT_A_LAWYER', 'Aucun espace avocat pour ce compte.');
+      const before = accountOf(user);
       sql('UPDATE lawyer_accounts SET name=?,barNumber=?,firm=?,domains=?,updatedAt=? WHERE subject=? AND tenantId=?').run(profile.name, profile.barNumber, profile.firm, JSON.stringify(profile.domains), now(), user.subject, user.tenantId);
+      if (before.barNumber !== profile.barNumber) sql('UPDATE lawyer_accounts SET barVerifiedAt=NULL,barVerifiedBy=NULL,barCheck=NULL WHERE subject=? AND tenantId=?').run(user.subject, user.tenantId);
       audit(user, null, 'lawyer.profile_updated', user.subject, {});
       return publicAccount(accountOf(user));
     },
@@ -206,5 +214,24 @@ export function createLawyerAccounts({ db, store, audit, config = lawyerAccounts
       });
     },
     clear() { joinAttempts.clear(); },
+    // Lot 58 : file de vérification des avocats (équipe de soutien seulement; le contrôle d'accès est fait par l'appelant).
+    barQueue(agent) {
+      return sql('SELECT subject, name, barNumber, firm, createdAt, barVerifiedAt, barCheck FROM lawyer_accounts WHERE tenantId=? AND active=1 ORDER BY (barVerifiedAt IS NOT NULL), createdAt DESC LIMIT 200').all(agent.tenantId)
+        .map(row => ({ subject: row.subject, name: row.name, barNumber: row.barNumber, firm: row.firm, createdAt: row.createdAt, barStatus: barStatus(row), barVerifiedAt: row.barVerifiedAt || null }));
+    },
+    setBarCheck(agent, subject, body) {
+      if (!externalIdentifier(subject)) throw invalid();
+      const { result } = fields(body, ['result'], ['result']);
+      if (!['verified', 'rejected', 'reset'].includes(result)) throw invalid('Résultat inconnu.');
+      const row = sql('SELECT * FROM lawyer_accounts WHERE subject=? AND tenantId=? AND active=1').get(subject, agent.tenantId);
+      if (!row) throw new HttpError(404, 'NOT_FOUND', 'Avocat introuvable.');
+      if (result === 'verified' && !row.barNumber) throw invalid('Aucun numéro du Barreau à vérifier.');
+      if (subject === agent.subject) throw new HttpError(403, 'FORBIDDEN', 'Personne ne vérifie son propre numéro.');
+      const at = now();
+      if (result === 'verified') sql("UPDATE lawyer_accounts SET barVerifiedAt=?,barVerifiedBy=?,barCheck='verified' WHERE subject=? AND tenantId=?").run(at, agent.subject, subject, agent.tenantId);
+      else sql('UPDATE lawyer_accounts SET barVerifiedAt=NULL,barVerifiedBy=?,barCheck=? WHERE subject=? AND tenantId=?').run(result === 'reset' ? null : agent.subject, result === 'reset' ? null : 'rejected', subject, agent.tenantId);
+      audit(agent, null, `lawyer.bar_${result}`, subject, { barNumber: row.barNumber });
+      return { subject, barStatus: barStatus(sql('SELECT * FROM lawyer_accounts WHERE subject=? AND tenantId=?').get(subject, agent.tenantId)) };
+    },
   };
 }

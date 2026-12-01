@@ -322,7 +322,13 @@ export function createApp({
     isAgent: user => user?.active === true && (supportAgents.has(user.subject) || intake.isReviewer(user)),
     memberOf: (user, caseId) => { try { store.access(user, caseId); return true; } catch { return false; } },
     // Lot 55 : réponse de l'équipe => la personne est avisée; demande « sécurité » => toute l'équipe est avisée.
-    onEvent: (kind, actor, ticket) => supportNotify(kind, actor, ticket) });
+    onEvent: (kind, actor, ticket) => supportNotify(kind, actor, ticket),
+    who: (tenantId, subject) => {
+      const tables = store.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('lawyer_accounts','client_accounts')").all().map(r => r.name);
+      if (tables.includes('lawyer_accounts')) { const row = store.db.prepare('SELECT name, email FROM lawyer_accounts WHERE tenantId=? AND subject=?').get(tenantId, subject); if (row) return { name: row.name, email: row.email || null, kind: 'Avocat' }; }
+      if (tables.includes('client_accounts')) { const row = store.db.prepare('SELECT name, email FROM client_accounts WHERE tenantId=? AND subject=?').get(tenantId, subject); if (row) return { name: row.name, email: row.email || null, kind: 'Client' }; }
+      return null;
+    } });
   const notifications = createNotifications({ db: store.db, audit: store.audit, config: notificationConfiguration(env), fetch: notificationFetch, clock, log: message => console.warn(message) });
   // Email notices never delay or fail the action that caused them.
   const push = createWebPush({ db: store.db, audit: store.audit, origin: notificationConfiguration(env).origin, fetch: pushFetch, clock, env, log: message => console.warn(message) });

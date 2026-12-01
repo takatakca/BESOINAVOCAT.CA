@@ -9,6 +9,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+
+## Lot 61 (2026-12-01) : des noms, jamais des identifiants
+
+- File de soutien : chaque demande montre à l'équipe le nom, la mention « Client » ou « Avocat » et le courriel du compte de la personne qui écrit, pour qu'elle puisse l'aider. La personne elle-même ne reçoit jamais ce bloc. Si la recherche du nom échoue, la file s'affiche quand même.
+- Clavardage de la salle vidéo : l'auteur d'un message est affiché par son nom ou par son rôle (Avocat du dossier, Personne cliente), plus jamais par l'identifiant brut du compte.
+
 ## Lot 60 (2026-12-01) : page publique « Votre sécurité » (/securite)
 
 - C'est un centre de confiance, comme ceux des grandes plateformes. La page dit ce que BesoinAvocat ne demande jamais : un mot de passe, un code, un paiement par téléphone, par virement, en cryptomonnaie ou en cartes-cadeaux, ou l'accès à un ordinateur.

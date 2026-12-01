@@ -210,11 +210,17 @@
     for (const [subject, peer] of room.peers) attachRemote(subject, peer.stream);
     renderChat();
   }
+  // Lot 61 : un nom ou un rôle, jamais l'identifiant brut du compte.
+  function chatAuthor(subject) {
+    const person = (bridge.people?.() || {})[subject];
+    if (person?.name) return person.name;
+    return ({ owner: 'Responsable du dossier', lawyer: 'Avocat du dossier', client: 'Personne cliente' })[person?.role] || 'Membre du dossier';
+  }
   // The chat of the room is the case's own « échanges »: every message is a case message, kept after the call.
   function renderChat() {
     const list = document.getElementById('live-chat-list');
     if (!list) return;
-    list.innerHTML = room.chat.length ? room.chat.map(m => `<article class="message${m.authorSubject === room.self ? ' message-own' : ''}"><div class="message-body"><div class="message-meta"><strong>${esc(m.authorSubject === room.self ? 'Vous' : m.authorSubject || 'Auteur non précisé')}</strong><time datetime="${esc(m.createdAt)}">${esc(new Intl.DateTimeFormat('fr-CA', { timeStyle: 'short', timeZone: 'America/Toronto' }).format(new Date(m.createdAt)))}</time></div><p class="message-text">${esc(m.body)}</p></div></article>`).join('')
+    list.innerHTML = room.chat.length ? room.chat.map(m => `<article class="message${m.authorSubject === room.self ? ' message-own' : ''}"><div class="message-body"><div class="message-meta"><strong>${esc(m.authorSubject === room.self ? 'Vous' : chatAuthor(m.authorSubject))}</strong><time datetime="${esc(m.createdAt)}">${esc(new Intl.DateTimeFormat('fr-CA', { timeStyle: 'short', timeZone: 'America/Toronto' }).format(new Date(m.createdAt)))}</time></div><p class="message-text">${esc(m.body)}</p></div></article>`).join('')
       : empty('Aucun message. Écrivez pendant l’appel : tout reste dans le dossier.');
     list.scrollTop = list.scrollHeight;
   }
@@ -519,11 +525,11 @@
   const support = { open: null, compose: false, preset: null };
   const SUPPORT_TONE = { ouvert: 'wait', en_cours: 'live', resolu: 'ok' };
   const ticketRow = (t, team) => `<li class="support-item${support.open === t.id ? ' is-open' : ''}"><button type="button" class="support-head" data-live-action="support-thread" data-id="${esc(t.id)}" aria-expanded="${support.open === t.id}">
-      <span class="support-title"><strong>${esc(t.title)}</strong><small><span class="mono">${esc(t.reference)}</span> · ${esc(t.categoryLabel)} · ${esc(when(t.updatedAt))}</small></span>
+      <span class="support-title"><strong>${esc(t.title)}</strong><small><span class="mono">${esc(t.reference)}</span> · ${esc(t.categoryLabel)} · ${esc(when(t.updatedAt))}</small>${team ? `<small class="support-who">${esc(t.requesterInfo?.name || 'Compte sans nom')}${t.requesterInfo?.kind ? ` · ${esc(t.requesterInfo.kind)}` : ''}${t.requesterInfo?.email ? ` · ${esc(t.requesterInfo.email)}` : ''}</small>` : ''}</span>
       <span class="support-badges">${t.priority === 'urgente' ? pill('late', 'Urgente') : ''}${pill(SUPPORT_TONE[t.status] || 'off', t.statusLabel)}${team ? (t.awaitingTeam ? pill('wait', 'À répondre') : '') : (!t.awaitingTeam && t.status !== 'resolu' ? pill('ok', 'Réponse reçue') : '')}</span></button></li>`;
   async function supportThread(id, team) {
     const { ticket: t, messages } = await api(`/api/support/${encodeURIComponent(id)}`);
-    const rows = messages.map(m => `<li class="support-msg${m.fromTeam ? ' from-team' : ''}"><p class="support-meta">${esc(m.fromTeam ? 'Service à la clientèle' : m.mine ? 'Vous' : 'Personne qui demande')} · ${esc(when(m.at))}</p><p>${esc(m.body)}</p></li>`).join('');
+    const rows = messages.map(m => `<li class="support-msg${m.fromTeam ? ' from-team' : ''}"><p class="support-meta">${esc(m.fromTeam ? 'Service à la clientèle' : m.mine ? 'Vous' : (team && t.requesterInfo?.name) || 'Personne qui demande')} · ${esc(when(m.at))}</p><p>${esc(m.body)}</p></li>`).join('');
     const status = team && t.status !== 'en_cours' && t.status !== 'resolu' ? `<button type="button" class="button secondary small" data-live-action="support-status" data-id="${esc(t.id)}" data-status="en_cours">Prendre en charge</button>` : '';
     const close = t.status === 'resolu' ? `<button type="button" class="button secondary small" data-live-action="support-status" data-id="${esc(t.id)}" data-status="ouvert">Rouvrir</button>` : `<button type="button" class="button secondary small" data-live-action="support-status" data-id="${esc(t.id)}" data-status="resolu">Marquer comme résolue</button>`;
     return `<div class="support-thread"><ol class="support-msgs">${rows}</ol>

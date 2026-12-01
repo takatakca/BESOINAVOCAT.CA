@@ -11,7 +11,7 @@ const MAX_OPEN_PER_PERSON = 5;
 const MAX_PER_DAY = 10;
 const missing = () => new HttpError(404, 'NOT_FOUND', 'Demande d’aide introuvable.');
 
-export function createSupport({ db, audit, isAgent = () => false, memberOf = () => false, clock = Date.now, onEvent = () => {} }) {
+export function createSupport({ db, audit, isAgent = () => false, memberOf = () => false, clock = Date.now, onEvent = () => {}, who = () => null }) {
   if (!db || typeof audit !== 'function') throw new Error('Support requires db and audit');
   db.exec(`
     CREATE TABLE IF NOT EXISTS support_tickets (
@@ -35,11 +35,13 @@ export function createSupport({ db, audit, isAgent = () => false, memberOf = () 
   const emit = (kind, user, row) => { try { onEvent(kind, user, row); } catch { /* jamais bloquant */ } };
   const tx = fn => { db.exec('BEGIN IMMEDIATE'); try { const v = fn(); db.exec('COMMIT'); return v; } catch (error) { db.exec('ROLLBACK'); throw error; } };
   const reference = () => { for (;;) { const ref = `SUP-${String(randomInt(0, 1_000_000)).padStart(6, '0')}`; if (!sql('SELECT 1 FROM support_tickets WHERE reference=?').get(ref)) return ref; } };
+  // Lot 61 : l'équipe voit qui écrit (nom, client ou avocat, courriel du compte), jamais un identifiant brut.
+  const requesterInfo = row => { try { const info = who(row.tenantId, row.subject); return info ? { name: info.name || null, kind: info.kind || null, email: info.email || null } : null; } catch { return null; } };
   const publicTicket = (row, viewer) => {
     const last = sql('SELECT fromTeam, at FROM support_messages WHERE ticketId=? ORDER BY seq DESC LIMIT 1').get(row.id);
     return { id: row.id, reference: row.reference, caseId: row.caseId, category: row.category, categoryLabel: CATEGORIES[row.category], title: row.title,
       status: row.status, statusLabel: STATUSES[row.status], priority: row.priority, createdAt: row.createdAt, updatedAt: row.updatedAt,
-      awaitingTeam: !last || last.fromTeam === 0, mine: row.subject === viewer.subject, ...(agent(viewer) ? { requester: row.subject } : {}) };
+      awaitingTeam: !last || last.fromTeam === 0, mine: row.subject === viewer.subject, ...(agent(viewer) ? { requester: row.subject, requesterInfo: requesterInfo(row) } : {}) };
   };
   const find = (user, id) => {
     identifier(id);

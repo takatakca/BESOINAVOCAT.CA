@@ -13,6 +13,13 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 93 (2026-12-01) : suspendre les courriels d'avis en un clic
+
+- `lib/notifications.mjs` : chaque courriel d'avis porte les en-têtes `List-Unsubscribe` et `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058, exigés par Gmail et Yahoo pour une bonne livraison), et une ligne « Pour suspendre ces avis en un clic : … ». Le jeton (table `notification_tokens`, aléatoire, un par compte) ne sert qu'à suspendre et change quand l'adresse change.
+- Les courriels de sécurité (code de confirmation, avertissement de changement d'adresse) n'ont pas de lien de désabonnement : ils doivent toujours arriver.
+- `server.mjs`, `/api/notifications/stop` sans session : GET montre seulement un bouton (les antivirus de courriel ouvrent les liens tout seuls), POST suspend. Même réponse pour un jeton inconnu. Les avis se reprennent dans Réglages.
+- Table ajoutée à la liste de sauvegarde. Test : `test/notification-one-click-stop.test.mjs`.
+
 ## Lot 92 (2026-12-01) : aide et sécurité dans l'espace avocat
 
 - `public/avocat.js`, `helpCard()` : carte « Aide et sécurité » dans la colonne de droite de /avocat : « Écrire au service à la clientèle » (ouvre `./#support`), Centre d'aide, Votre sécurité. Avant ce lot, l'avocat n'avait aucun lien vers le soutien depuis son espace.

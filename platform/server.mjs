@@ -544,6 +544,22 @@ export function createApp({
     }
 
     // Provider notifications carry no session: each is accepted only with the provider's valid signature.
+    // Lot 93 : désabonnement des avis en un clic, depuis le courriel (RFC 8058), sans session. GET montre seulement un
+    // bouton (les antivirus de courriel ouvrent les liens tout seuls); POST suspend les avis. Réponse identique que le
+    // jeton soit bon ou non, pour ne rien révéler.
+    if (path === '/api/notifications/stop') {
+      if (!['GET', 'POST'].includes(method)) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Méthode non autorisée.');
+      const token = url.searchParams.get('t') || '';
+      const safe = /^[A-Za-z0-9_-]{32}$/u.test(token) ? token : '';
+      if (method === 'POST') { await readReportBody(req); notifications.stopByToken(safe); }
+      const page = (title, body) => `<!doctype html><html lang="fr-CA"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} · BesoinAvocat</title><meta name="robots" content="noindex"><link rel="stylesheet" href="/aide.css"></head><body><main class="wrap" id="contenu"><h1>${title}</h1>${body}<p><a href="/">Ouvrir le portail BesoinAvocat</a></p></main></body></html>`;
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.end(method === 'POST'
+        ? page('Avis suspendus', '<p>Vous ne recevrez plus de courriels d’avis à cette adresse. Pour les reprendre : portail, Réglages, « Courriels d’avis ».</p><p>Les courriels de sécurité (code de connexion, changement d’adresse) continuent d’arriver.</p>')
+        : page('Suspendre les courriels d’avis', `<p>Touchez le bouton pour ne plus recevoir les courriels d’avis de BesoinAvocat à cette adresse. Vous pourrez les reprendre dans Réglages.</p><form method="post" action="/api/notifications/stop?t=${safe}"><button type="submit">Suspendre mes avis</button></form>`));
+    }
     // Lot 91 : rapport de blocage envoyé par le navigateur lui-même, sans session. Toujours 204, rien n'est renvoyé.
     if (path === '/api/csp-report') {
       if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Méthode non autorisée.');

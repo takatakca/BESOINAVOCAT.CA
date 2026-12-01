@@ -685,3 +685,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 09:50 UTC — Dashboard — DÉBUT ET PR lot 91 : rapports de blocage CSP (/api/csp-report) + résumé pour l'équipe de soutien. Fichiers : lib/csp-reports.mjs (nouveau), server.mjs, public/live.js, public/styles.css, tools/backup-corpus.py, test/csp-reports.test.mjs.
 - 2026-12-01 10:05 UTC — Dashboard — FUSION lot 91 : PR #215 fusionnée (1f2a9c5), déploiement demandé.
 - 2026-12-01 10:20 UTC — Dashboard — DÉBUT ET PR lot 92 : carte « Aide et sécurité » et liens de pied de page dans l'espace avocat. Fichiers : public/avocat.js, avocat.html, avocat.css, test/lawyer-help.test.mjs.
+- 2026-12-01 10:35 UTC — Dashboard — FUSION lot 92 : PR #216 fusionnée (39f093d), déploiement demandé.
+- 2026-12-01 10:50 UTC — Dashboard — DÉBUT ET PR lot 93 : désabonnement des avis en un clic (List-Unsubscribe, RFC 8058). Fichiers : lib/notifications.mjs, server.mjs, public/aide.css, tools/backup-corpus.py, test/notification-one-click-stop.test.mjs.

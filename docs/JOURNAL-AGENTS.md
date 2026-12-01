@@ -683,3 +683,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 09:20 UTC — Dashboard — DÉBUT ET PR lot 90 : avertissement de lien dans la file de soutien (équipe) + aide sur les fichiers refusés. Fichiers : public/app.js (pont), public/live.js, public/aide.html, test/support-link-caution.test.mjs.
 - 2026-12-01 09:35 UTC — Dashboard — FUSION lot 90 : PR #214 fusionnée (d275f0e), en ligne.
 - 2026-12-01 09:50 UTC — Dashboard — DÉBUT ET PR lot 91 : rapports de blocage CSP (/api/csp-report) + résumé pour l'équipe de soutien. Fichiers : lib/csp-reports.mjs (nouveau), server.mjs, public/live.js, public/styles.css, tools/backup-corpus.py, test/csp-reports.test.mjs.
+- 2026-12-01 10:05 UTC — Dashboard — FUSION lot 91 : PR #215 fusionnée (1f2a9c5), déploiement demandé.
+- 2026-12-01 10:20 UTC — Dashboard — DÉBUT ET PR lot 92 : carte « Aide et sécurité » et liens de pied de page dans l'espace avocat. Fichiers : public/avocat.js, avocat.html, avocat.css, test/lawyer-help.test.mjs.

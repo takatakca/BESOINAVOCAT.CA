@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, realpathSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { HttpError, externalIdentifier, identifier, invalid } from './validation.mjs';
+import { HttpError, checkFileContent, externalIdentifier, identifier, invalid } from './validation.mjs';
 import { createCorpusSupport } from './corpus.mjs';
 import { createStructuredSearch } from './search.mjs';
 import { SEAL_OVERHEAD as SEAL_OVERHEAD_BYTES, isSealed, openBlob, sealBlob } from './blob-crypto.mjs';
@@ -236,6 +236,7 @@ export function createStore({ dbPath, blobDir, blobKey = null }) {
     },
     addDocument(user, caseId, value) {
       access(user, caseId);
+      checkFileContent(value.mimeType, value.bytes);
       return transaction(() => {
         let previous = null;
         if (value.versionOf) {

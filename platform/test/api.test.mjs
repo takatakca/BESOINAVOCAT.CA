@@ -28,7 +28,7 @@ test('structured search HTTP supports bounded global results, valid citations an
   const alien = await f.createCase('otherTenant', 'Another tenant');
   const sources = [];
   for (const [item, token] of [[first, 'alice'], [second, 'alice'], [privateCase, 'colleague'], [alien, 'otherTenant']]) {
-    const uploaded = await f.upload(item.id, 'Synthetic FournisseurDemo bytes', { name: 'Facture FournisseurDemo.pdf', extractedText: 'Facture FournisseurDemo', mimeType: 'application/pdf' }, token);
+    const uploaded = await f.upload(item.id, '%PDF-1.4 Synthetic FournisseurDemo bytes', { name: 'Facture FournisseurDemo.pdf', extractedText: 'Facture FournisseurDemo', mimeType: 'application/pdf' }, token);
     assert.equal(uploaded.status, 201);
     sources.push(uploaded.json.document);
   }

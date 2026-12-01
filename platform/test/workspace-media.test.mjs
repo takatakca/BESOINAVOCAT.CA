@@ -17,7 +17,7 @@ test('video and voice messages are case documents; HTML is still refused; the po
   const base = `http://127.0.0.1:${app.address().port}`;
   const post = (path, body) => fetch(base + path, { method: 'POST', headers: { Authorization: 'Bearer client', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const created = await (await post('/api/cases', { title: 'Synthetic', reference: 'SYNTHETIC' })).json();
-  const upload = (name, mimeType) => post(`/api/cases/${created.case.id}/documents`, { name, mimeType, contentBase64: Buffer.from('synthetic media bytes').toString('base64'), sourceType: 'declaration', reviewStatus: 'a_verifier', sourceReference: 'Message vidéo enregistré dans le portail' });
+  const upload = (name, mimeType) => post(`/api/cases/${created.case.id}/documents`, { name, mimeType, contentBase64: Buffer.from('\x1a\x45\xdf\xa3 synthetic media bytes', 'latin1').toString('base64'), sourceType: 'declaration', reviewStatus: 'a_verifier', sourceReference: 'Message vidéo enregistré dans le portail' });
   for (const [name, type] of [['message.webm', 'video/webm'], ['message.mp4', 'video/mp4'], ['note.webm', 'audio/webm'], ['note.m4a', 'audio/mp4'], ['note.mp3', 'audio/mpeg']]) {
     const response = await upload(name, type);
     assert.equal(response.status, 201, `${type} accepted`);

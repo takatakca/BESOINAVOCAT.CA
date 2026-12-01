@@ -10,6 +10,13 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+
+## Lot 62 (2026-12-01) : fichiers piégés refusés à l'envoi
+
+- Un programme exécutable ou un script (Windows, Linux, Mac, « #! ») est toujours refusé, quel que soit son nom ou son type annoncé.
+- Un fichier annoncé comme PDF, image, document Office, audio ou vidéo doit en avoir le contenu, vérifié sur ses premiers octets. Par exemple, une page web déguisée en image est refusée. Un fichier mal nommé de la même famille reste accepté (une photo PNG nommée .jpg, un .docx nommé .doc). Les fichiers texte (txt, csv, json, courriel) ne sont pas sondés.
+- Le contrôle se fait à un seul endroit (store.addDocument), donc il couvre toutes les voies d'envoi : JSON, envoi en continu, documents générés, signatures.
+
 ## Lot 61 (2026-12-01) : des noms, jamais des identifiants
 
 - File de soutien : chaque demande montre à l'équipe le nom, la mention « Client » ou « Avocat » et le courriel du compte de la personne qui écrit, pour qu'elle puisse l'aider. La personne elle-même ne reçoit jamais ce bloc. Si la recherche du nom échoue, la file s'affiche quand même.

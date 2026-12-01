@@ -29,7 +29,7 @@ const STRIPE_ENV = {
 };
 const csrf = { Origin: ORIGIN, 'X-Requested-With': 'XMLHttpRequest' };
 const providerJson = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
-const VIDEO = { name: 'visite.mp4', mimeType: 'video/mp4', contentBase64: Buffer.from('synthetic video bytes').toString('base64'), sourceType: 'original', reviewStatus: 'a_verifier' };
+const VIDEO = { name: 'visite.mp4', mimeType: 'video/mp4', contentBase64: Buffer.from('\x00\x00\x00\x18ftypmp42 synthetic video bytes', 'latin1').toString('base64'), sourceType: 'original', reviewStatus: 'a_verifier' };
 const PDF = { name: 'bail.pdf', mimeType: 'application/pdf', contentBase64: Buffer.from('%PDF-1.4 synthetic').toString('base64'), sourceType: 'original', reviewStatus: 'a_verifier' };
 
 async function fixture(t, { env: extraEnv = {}, pushFetch } = {}) {
@@ -217,7 +217,7 @@ test('with Stripe: the Découverte plan limits videos, cases and space; Premium 
   assert.deepEqual(free.plan, { id: 'free', label: 'Découverte', source: 'free' });
   assert.equal(free.usage.quotaBytes, 1 * GB);
   assert.equal(free.usage.cases, 2);
-  const video = await f.request(`/api/cases/${first.id}/documents`, { method: 'POST', cookie: later, body: { ...VIDEO, contentBase64: Buffer.from('another video').toString('base64') } });
+  const video = await f.request(`/api/cases/${first.id}/documents`, { method: 'POST', cookie: later, body: { ...VIDEO, contentBase64: Buffer.from('\x00\x00\x00\x18ftypmp42 another video', 'latin1').toString('base64') } });
   assert.equal(video.status, 402);
   assert.equal(video.json.error.code, 'PLAN_REQUIRED');
   assert.equal((await f.request(`/api/cases/${first.id}/documents`, { method: 'POST', cookie: later, body: PDF })).status, 201, 'documents still go in');
@@ -241,7 +241,7 @@ test('with Stripe: the Découverte plan limits videos, cases and space; Premium 
   assert.deepEqual(paid.plan, { id: 'premium', label: 'Premium', source: 'subscription' });
   assert.equal(paid.subscriptions.premium.currentPeriodEnd, '2027-12-03T12:00:00.000Z');
   assert.equal(paid.canManage, true);
-  assert.equal((await f.request(`/api/cases/${first.id}/documents`, { method: 'POST', cookie: later, body: { ...VIDEO, contentBase64: Buffer.from('another video').toString('base64') } })).status, 201);
+  assert.equal((await f.request(`/api/cases/${first.id}/documents`, { method: 'POST', cookie: later, body: { ...VIDEO, contentBase64: Buffer.from('\x00\x00\x00\x18ftypmp42 another video', 'latin1').toString('base64') } })).status, 201);
   assert.equal((await f.request('/api/cases', { method: 'POST', cookie: later, body: { title: 'Troisième' } })).status, 201);
   assert.equal((await f.request('/api/billing/checkout', { method: 'POST', cookie: later, body: { item: 'premium', interval: 'month' } })).status, 409);
   const portal = await f.request('/api/billing/portal', { method: 'POST', cookie: later, body: {} });

@@ -27,6 +27,33 @@ export const MIME_TYPES = new Set([
   'video/webm', 'video/mp4', 'audio/webm', 'audio/mp4', 'audio/mpeg',
 ]);
 
+// Lot 62 : le contenu d'un fichier doit correspondre à son type déclaré (signature des premiers octets), et un
+// programme exécutable est toujours refusé, peu importe son nom ou son type. Les types texte ne sont pas sondés.
+const starts = (bytes, sig, at = 0) => bytes.length >= at + sig.length && sig.every((b, i) => bytes[at + i] === b);
+const ascii = text => [...text].map(c => c.charCodeAt(0));
+const ZIP = [0x50, 0x4b, 0x03, 0x04], OLE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+// Un fichier mal nommé reste accepté s'il est de la même famille (une photo PNG nommée .jpg, un .doc qui est un .docx).
+const IMAGE = b => starts(b, [0xff, 0xd8, 0xff]) || starts(b, [0x89, 0x50, 0x4e, 0x47]) || (starts(b, ascii('RIFF')) && starts(b, ascii('WEBP'), 8)) || starts(b, [0x49, 0x49, 0x2a, 0x00]) || starts(b, [0x4d, 0x4d, 0x00, 0x2a]);
+const OFFICE = b => starts(b, ZIP) || starts(b, OLE);
+const MEDIA = b => starts(b, [0x1a, 0x45, 0xdf, 0xa3]) || starts(b, ascii('ftyp'), 4) || starts(b, ascii('ID3')) || (b.length > 1 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0) || starts(b, ascii('OggS'));
+const SIGNATURES = {
+  'application/pdf': b => bytes1024(b).includes('%PDF-'),
+  'image/jpeg': IMAGE, 'image/png': IMAGE, 'image/webp': IMAGE, 'image/tiff': IMAGE,
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': OFFICE,
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': OFFICE,
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': OFFICE,
+  'application/msword': OFFICE, 'application/vnd.ms-excel': OFFICE,
+  'video/webm': MEDIA, 'audio/webm': MEDIA, 'video/mp4': MEDIA, 'audio/mp4': MEDIA, 'audio/mpeg': MEDIA,
+};
+function bytes1024(b) { return Buffer.from(b.subarray(0, 1024)).toString('latin1'); }
+const EXECUTABLE = [[0x4d, 0x5a], [0x7f, 0x45, 0x4c, 0x46], [0xfe, 0xed, 0xfa, 0xce], [0xfe, 0xed, 0xfa, 0xcf], [0xcf, 0xfa, 0xed, 0xfe], [0xce, 0xfa, 0xed, 0xfe], [0xca, 0xfe, 0xba, 0xbe], [0x23, 0x21]];
+export function checkFileContent(mimeType, bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : Buffer.from(bytes || []);
+  if (EXECUTABLE.some(sig => starts(b, sig))) throw invalid('Ce fichier ressemble à un programme exécutable ou à un script : il est refusé.');
+  const check = SIGNATURES[mimeType];
+  if (check && !check(b)) throw invalid('Le contenu du fichier ne correspond pas à son type. Vérifiez le fichier et réessayez.');
+}
+
 export function invalid(message = 'Les données transmises sont invalides.') {
   return new HttpError(400, 'INVALID_INPUT', message);
 }

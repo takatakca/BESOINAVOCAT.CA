@@ -558,10 +558,25 @@
   const CAUTION = [
     [/\b(?:interac|virement|bitcoin|crypto(?:monnaie)?s?|cartes?[- ]cadeaux?|gift ?cards?|western union|moneygram|e-?transfer|paiement (?:urgent|immédiat))\b/iu, 'Prudence : ce message parle d’un paiement par virement, cryptomonnaie ou carte-cadeau. BesoinAvocat ne vous demande jamais un tel paiement. Avant de payer qui que ce soit, confirmez avec votre avocat (demandez-lui le code d’appel du dossier) ou écrivez au service à la clientèle.'],
     [/\b(?:mot de passe|password|code (?:de vérification|reçu|à 6 chiffres)|NIP)\b/iu, 'On vous parle d’un mot de passe ou d’un code. Ne donnez jamais votre mot de passe ni un code reçu par courriel ou texto, même à votre avocat.'],
-    [/(?:https?:\/\/|www\.)(?![a-z0-9.-]*besoinavocat\.ca\b)/iu, 'Ce message contient un lien vers un autre site. Ouvrez-le seulement si vous attendiez ce lien.'],
   ];
+  // Lot 87 : chaque lien est lu par son adresse exacte. Seuls besoinavocat.ca et ses sous-domaines sont sûrs. Un lien
+  // qui imite l'adresse (besoinavocat.ca.autre-site.com, besoinavocat.ca@autre-site.com, besoin-avocat.ca, xn--…)
+  // reçoit un avertissement plus fort qui nomme le vrai site.
+  const OWN_HOST = /^(?:[a-z0-9-]+\.)*besoinavocat\.ca$/u;
+  function linkHosts(body) {
+    // Un « nom@ » avant l'adresse (https://besoinavocat.ca@autre-site) est gardé : il sert seulement à tromper.
+    return [...String(body || '').matchAll(/(?:https?:\/\/|www\.)([^\s/?#<>"'@]+@)?([^\s/?#:<>"'@]+)/giu)].map(m => ({ host: m[2].toLowerCase().replace(/\.+$/u, ''), disguised: Boolean(m[1]) }));
+  }
+  function lookalikeHost({ host, disguised }) {
+    const flat = host.replace(/[^a-z0-9]/gu, '').replace(/0/gu, 'o').replace(/1/gu, 'l').replace(/3/gu, 'e');
+    return disguised || host.includes('xn--') || /besoinavoca|avocatbesoin/u.test(flat);
+  }
   function cautionNote(body) {
     const found = CAUTION.filter(([pattern]) => pattern.test(String(body || ''))).map(([, text]) => text);
+    const outside = linkHosts(body).filter(link => link.disguised || !OWN_HOST.test(link.host));
+    const fake = [...new Set(outside.filter(lookalikeHost).map(link => link.host))];
+    if (fake.length) found.push(`Attention : ce lien imite l’adresse de BesoinAvocat, mais il mène au site ${fake.slice(0, 3).join(', ')}. Ne l’ouvrez pas, n’y entrez aucun code, et signalez ce message.`);
+    else if (outside.length) found.push('Ce message contient un lien vers un autre site. Ouvrez-le seulement si vous attendiez ce lien.');
     return found.length ? `<p class="message-caution" role="note">${icon('info')}<span>${found.map(esc).join(' ')}</span></p>` : '';
   }
   // Lot 58 : l'équipe a vérifié le numéro de membre du Barreau de cet avocat (bottin public du Barreau du Québec).

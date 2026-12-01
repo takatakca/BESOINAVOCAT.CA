@@ -13,6 +13,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 84 (2026-12-01) : en-têtes de sécurité HSTS, COOP, CORP
+
+- Toutes les réponses du portail portent maintenant Strict-Transport-Security (1 an, sans sous-domaines ni preload), Cross-Origin-Opener-Policy: same-origin (aucune page n'utilise window.opener; OAuth, Stripe et Google passent par redirection), Cross-Origin-Resource-Policy: same-origin et Origin-Agent-Cluster, en plus de CSP, X-Frame-Options, nosniff, Referrer-Policy et Permissions-Policy.
+- Balayage QA (identifiers, a11y, pages) sans constat avec ces en-têtes.
+- Fichiers : server.mjs, test/security-headers.test.mjs.
+
 ## Lot 83 (2026-12-01) : accessibilité de toutes les pages
 
 - Balayage de toutes les vues du portail et des pages autonomes (client, avocat, bureau et téléphone) : noms des boutons, étiquettes des champs, identifiants en double, images sans alt, contraste WCAG AA. Corrigé : la marque (« avocat », sur-titre doré) était pâle sur le fond marine des en-têtes de /avocat, /avocats et /demandes (2,3:1 et 2,8:1); le sur-titre de /forfaits (2,9:1); le champ de fichiers caché porte un nom.

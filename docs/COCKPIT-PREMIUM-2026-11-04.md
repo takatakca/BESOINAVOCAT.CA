@@ -13,6 +13,10 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 72 (2026-12-01) : l'arrivée d'un avocat dit si son numéro du Barreau est vérifié
+
+- Dans « Arrivées dans vos dossiers », un avocat arrivé porte « Membre du Barreau vérifié par BesoinAvocat » ou « numéro du Barreau pas encore vérifié », d'après la vérification faite par l'équipe (lot 58). Rien pour une personne cliente.
+
 ## Lot 71 (2026-12-01) : « Arrivées dans vos dossiers »
 
 - « Sécurité de mon compte » montre, entre les alertes et votre activité, qui a rejoint vos dossiers par code d'invitation depuis 30 jours (nom, dossier, heure), tiré du journal. Un membre déjà présent qui réutilise un code n'est pas compté. La personne arrivée ne se voit pas elle-même dans cette liste.

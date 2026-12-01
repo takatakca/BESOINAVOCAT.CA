@@ -41,6 +41,9 @@ test('lot 70: a new member joining by invitation code notifies the other members
     assert.equal(client.arrivals.length, 1);
     assert.equal(client.arrivals[0].who, 'Me Avocate Fictive');
     assert.equal(client.arrivals[0].caseTitle, 'Dossier fictif');
+    assert.equal(client.arrivals[0].barVerified, false, 'lot 72: the Barreau number is not verified yet');
+    app.store.db.prepare("UPDATE lawyer_accounts SET barVerifiedAt=?, barCheck='verified' WHERE subject='avocate-fictive'").run(new Date().toISOString());
+    assert.equal((await req('/api/security/activity', 'client')).json.arrivals[0].barVerified, true);
     assert.deepEqual((await req('/api/security/activity', 'avocate')).json.arrivals, []);
     // Un membre déjà présent qui réutilise un code n'est pas une arrivée.
     const again = await req(`/api/cases/${caseId}/invitations`, 'client', 'POST', {});
@@ -56,4 +59,5 @@ test('lot 71: the security panel lists arrivals between alerts and my activity',
   assert.ok(panel.indexOf('Alertes de vos dossiers') < panel.indexOf('Arrivées dans vos dossiers'));
   assert.ok(panel.indexOf('Arrivées dans vos dossiers') < panel.indexOf('Votre activité</h3>'));
   assert.match(panel, /Signaler une arrivée inattendue/u);
+  assert.match(panel, /numéro du Barreau pas encore vérifié/u);
 });

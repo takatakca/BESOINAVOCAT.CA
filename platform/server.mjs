@@ -933,7 +933,7 @@ export function createApp({
     if (path === '/api/addons' && method === 'GET') return json(res, 200, publicAddonCatalog());
     // Connectors belong to the person, not to a case: each lawyer connects their own Zoom, Outlook or Google account.
     if (path === '/api/integrations' && method === 'GET') return json(res, 200, integrations.list(user));
-    if (path === '/api/integrations/complete' && method === 'POST') return json(res, 200, await integrations.complete(user, await readJson(req, 8192)));
+    if (path === '/api/integrations/complete' && method === 'POST') { const result = await integrations.complete(user, await readJson(req, 8192)); notifySelf(user, 'integration_connected'); return json(res, 200, result); }
     const integration = /^\/api\/integrations\/([a-z0-9]+)\/(connect|disconnect)$/u.exec(path);
     if (integration && method === 'POST') {
       fields(await readJson(req, 128, { allowEmpty: true }), []);

@@ -13,6 +13,10 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 73 (2026-12-01) : avis « Un service externe a été relié à votre compte »
+
+- Quand une connexion OAuth (Zoom, Google Agenda, DocuSign, Clio, QuickBooks…) réussit, la personne reçoit un avis direct (courriel confirmé + appareils inscrits) : si ce n'était pas elle, déconnecter le service, « Déconnecter mes autres appareils », écrire au service à la clientèle. Rien n'est envoyé si la connexion échoue ou est refusée. Fichiers : lib/notifications.mjs, server.mjs, test/integration-connected-notice.test.mjs.
+
 ## Lot 72 (2026-12-01) : l'arrivée d'un avocat dit si son numéro du Barreau est vérifié
 
 - Dans « Arrivées dans vos dossiers », un avocat arrivé porte « Membre du Barreau vérifié par BesoinAvocat » ou « numéro du Barreau pas encore vérifié », d'après la vérification faite par l'équipe (lot 58). Rien pour une personne cliente.

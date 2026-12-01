@@ -13,6 +13,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 77 (2026-12-01) : journal d'audit indexé (performance)
+
+- Le journal d'audit grandit à chaque ouverture de dossier et n'avait aucun index. La liste des dossiers (compteurs de non-lus) relisait tout le journal deux fois par dossier : 1,5 s par appel pour 40 dossiers et 200 000 lignes. Avec les index audit_case_action, audit_case_time, audit_subject_time et members_subject : 0,4 ms.
+- Les index sont créés au démarrage (une fois, quelques secondes au plus sur une grosse base). Le journal reste en ajout seul.
+- Fichiers : lib/store.mjs, test/audit-indexes.test.mjs.
+
 ## Lot 76 (2026-12-01) : la personne cliente voit quand le numéro du Barreau de son avocat n'est pas encore vérifié
 
 - Dans « Votre avocat », à côté de « Membre du Barreau vérifié par BesoinAvocat » (lot 58), un avocat du dossier dont le numéro n'est pas encore vérifié porte « Numéro du Barreau pas encore vérifié par BesoinAvocat ». Rien n'est dit de plus (ni « introuvable », ni le numéro).

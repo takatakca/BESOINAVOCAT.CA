@@ -51,8 +51,8 @@ Deux chemins :
 
 ## 3. Paiement Amazon de l'app (PR 235)
 
-- Fait : le portail lit la clé partagée Amazon sous `BESOINAVOCAT_AMAZON_SHARED_KEY`, le nom posé en production par
-  Matt (ancien nom encore lu). Membre (195 $/an, 24,70 $/mois) et Premium (63,70 $/mois, choix de Matt) sont « Ready to
+- Fait : le portail lit la clé partagée Amazon sous `BESOINAVOCAT_AMAZON_SHARED_SECRET`, le seul nom posé en
+  production par Matt (`_SHARED_KEY` retiré de Coolify, plus lu). Membre (195 $/an, 24,70 $/mois) et Premium (63,70 $/mois, choix de Matt) sont « Ready to
   Submit » dans la console Amazon, 14 jours gratuits.
 - **Geste de Matt :** écrire dans le fil, mot pour mot, « oui, copie AppstoreAuthenticationKey.pem vers
   BESOINAVOCAT\AMAZON et montre son contenu ». La session du PC refuse de lire ce fichier de clé (pourtant public) sur

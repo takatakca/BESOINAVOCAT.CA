@@ -8,9 +8,8 @@ import { CLIENT_PLANS, TRIAL_DAYS, storeAmount } from './pricing.mjs';
 // (lib/pricing.mjs, STORE_MARKUP_PERCENT), avec les mêmes 14 jours gratuits, offerts par Amazon.
 //
 // L'app achète un abonnement (SKU de durée ci-dessous), puis envoie le reçu ici. Le portail le vérifie auprès du
-// Receipt Verification Service d'Amazon avec la clé partagée du compte développeur (BESOINAVOCAT_AMAZON_SHARED_KEY,
-// posée dans Coolify par le propriétaire; ancien nom BESOINAVOCAT_AMAZON_SHARED_SECRET encore lu; jamais dans le dépôt
-// ni dans un journal) et l'inscrit dans la même table que
+// Receipt Verification Service d'Amazon avec la clé partagée du compte développeur (BESOINAVOCAT_AMAZON_SHARED_SECRET,
+// posée dans Coolify par le propriétaire; jamais dans le dépôt ni dans un journal) et l'inscrit dans la même table que
 // les abonnements Stripe (lib/billing.mjs, recordStoreSubscription). L'état payé vient seulement de cette vérification,
 // jamais de l'app. Un reçu ne sert qu'à un seul compte BesoinAvocat. Ce n'est pas un second module de facturation :
 // les droits, limites et forfaits restent ceux de lib/billing.mjs.
@@ -43,12 +42,13 @@ export function amazonCatalog() {
   });
 }
 
-// Nom posé dans Coolify (1er décembre 2026) : BESOINAVOCAT_AMAZON_SHARED_KEY. L'ancien nom reste lu s'il est seul.
-const SHARED_KEY_NAMES = ['BESOINAVOCAT_AMAZON_SHARED_KEY', 'BESOINAVOCAT_AMAZON_SHARED_SECRET'];
+// Seul nom lu : BESOINAVOCAT_AMAZON_SHARED_SECRET, posé en production dans Coolify par le propriétaire (1er décembre
+// 2026). Le nom BESOINAVOCAT_AMAZON_SHARED_KEY a été retiré de Coolify et n'est plus lu.
+export const AMAZON_SHARED_SECRET_NAME = 'BESOINAVOCAT_AMAZON_SHARED_SECRET';
 
 export function amazonConfiguration(env = process.env) {
-  const name = SHARED_KEY_NAMES.find(n => typeof env[n] === 'string' && env[n].trim());
-  const raw = name ? env[name].trim() : '';
+  const value = env[AMAZON_SHARED_SECRET_NAME];
+  const raw = typeof value === 'string' ? value.trim() : '';
   const secret = /^[\x21-\x7e]{16,512}$/u.test(raw) ? raw : null;
   // Achats faits avec l'App Tester d'Amazon : vérifiés par le bac à sable d'Amazon, seulement si on l'ouvre exprès.
   const sandbox = env.BESOINAVOCAT_AMAZON_RVS_SANDBOX === 'true';

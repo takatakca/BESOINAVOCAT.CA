@@ -535,8 +535,9 @@
   const BAR_STATUS = { verified: ['ok', 'Vérifié'], pending: ['wait', 'À vérifier'], rejected: ['warn', 'Introuvable au Barreau'], missing: ['off', 'Aucun numéro'] };
   async function paintLawyerVerify(node) {
     if (bridge.isDemo()) { node.hidden = true; node.innerHTML = ''; return; }
+    // Aucune requête vers la file pour une personne hors de l'équipe : /api/support dit déjà qui en fait partie.
     let o;
-    try { o = await api('/api/support/lawyers'); } catch { node.hidden = true; node.innerHTML = ''; return; }
+    try { if (!(await api('/api/support')).agent) throw new Error('hors équipe'); o = await api('/api/support/lawyers'); } catch { node.hidden = true; node.innerHTML = ''; return; }
     node.hidden = false;
     const todo = o.lawyers.filter(l => l.barStatus === 'pending').length;
     const rows = o.lawyers.length ? `<ul class="security-list">${o.lawyers.map(l => { const [tone, label] = BAR_STATUS[l.barStatus] || BAR_STATUS.missing; return `<li><span class="security-dot" data-tone="${tone === 'ok' ? 'ok' : tone === 'warn' ? 'late' : 'wait'}" aria-hidden="true"></span><span><strong>${esc(l.name)}</strong><small>${l.barNumber ? `Barreau n° <span class="mono">${esc(l.barNumber)}</span>` : 'Aucun numéro donné'}${l.firm ? ` · ${esc(l.firm)}` : ''} · ${pill(tone, label)}</small></span>

@@ -36,5 +36,24 @@ test('lot 70: a new member joining by invitation code notifies the other members
     assert.equal(sent[0].subject, 'BesoinAvocat · Une nouvelle personne a accès à votre dossier');
     assert.doesNotMatch(sent[0].text, /Dossier fictif|Avocate/u, 'no title or name in the email');
     assert.deepEqual(caseAudience(app.store.db, USERS.avocate, caseId, 'member_joined'), ['client-fictif']);
+    // Lot 71 : l'arrivée figure dans « Sécurité de mon compte » du client, pas chez la personne arrivée.
+    const client = (await req('/api/security/activity', 'client')).json;
+    assert.equal(client.arrivals.length, 1);
+    assert.equal(client.arrivals[0].who, 'Me Avocate Fictive');
+    assert.equal(client.arrivals[0].caseTitle, 'Dossier fictif');
+    assert.deepEqual((await req('/api/security/activity', 'avocate')).json.arrivals, []);
+    // Un membre déjà présent qui réutilise un code n'est pas une arrivée.
+    const again = await req(`/api/cases/${caseId}/invitations`, 'client', 'POST', {});
+    assert.equal((await req('/api/lawyer/join', 'avocate', 'POST', { code: again.json.code })).json.alreadyMember, true);
+    assert.equal((await req('/api/security/activity', 'client')).json.arrivals.length, 1);
   } finally { app.close(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('lot 71: the security panel lists arrivals between alerts and my activity', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
+  const panel = live.slice(live.indexOf('async function paintSecurity'), live.indexOf('// ---------- Échéances du dossier'));
+  assert.ok(panel.indexOf('Alertes de vos dossiers') < panel.indexOf('Arrivées dans vos dossiers'));
+  assert.ok(panel.indexOf('Arrivées dans vos dossiers') < panel.indexOf('Votre activité</h3>'));
+  assert.match(panel, /Signaler une arrivée inattendue/u);
 });

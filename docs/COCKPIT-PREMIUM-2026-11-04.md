@@ -13,6 +13,11 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 71 (2026-12-01) : « Arrivées dans vos dossiers »
+
+- « Sécurité de mon compte » montre, entre les alertes et votre activité, qui a rejoint vos dossiers par code d'invitation depuis 30 jours (nom, dossier, heure), tiré du journal. Un membre déjà présent qui réutilise un code n'est pas compté. La personne arrivée ne se voit pas elle-même dans cette liste.
+- Un bouton « Signaler une arrivée inattendue » ouvre une demande Sécurité au service à la clientèle.
+
 ## Lot 70 (2026-12-01) : avis « Une nouvelle personne a accès à votre dossier »
 
 - Quand quelqu'un rejoint un dossier avec un code d'invitation, les autres membres reçoivent aussitôt un avis (courriel confirmé et appareils inscrits) : « Une nouvelle personne a accès à votre dossier ». La personne qui arrive ne le reçoit pas; un membre déjà présent qui réutilise un code ne déclenche rien.

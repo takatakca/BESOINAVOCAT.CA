@@ -703,3 +703,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 14:10 UTC — Dashboard — DÉBUT ET PR lot 100 : temps d'attente dans la file de soutien (équipe seulement). Fichiers : lib/support.mjs, public/live.js, test/support-waiting-time.test.mjs, test/support.test.mjs.
 - 2026-12-01 14:25 UTC — Dashboard — FUSION lot 100 : PR #224 fusionnée (d5d87b0), déploiement demandé.
 - 2026-12-01 14:35 UTC — Dashboard — DÉBUT ET PR lot 101 : changer de nom relance la vérification du Barreau. Fichiers : lib/lawyer-accounts.mjs, public/avocat.js, test/bar-name-change.test.mjs.
+- 2026-12-01 14:50 UTC — Dashboard — FUSION lot 101 : PR #225 fusionnée (ba98759), déployée et vérifiée.
+- 2026-12-01 15:00 UTC — Dashboard — DÉBUT ET PR lot 102 : index auteur pour messages et temps (copie de mes renseignements). Fichiers : lib/store.mjs, test/export-indexes.test.mjs.

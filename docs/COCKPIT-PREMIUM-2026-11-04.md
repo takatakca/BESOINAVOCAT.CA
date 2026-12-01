@@ -13,6 +13,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 102 (2026-12-01) : index pour la copie de mes renseignements
+
+- `lib/store.mjs` : index `messages_author` et `time_author` (tenantId, authorSubject, createdAt). La copie de mes renseignements lit ce qu'une personne a écrit dans tous ses dossiers par index, sans parcourir les messages de tout le portail ni trier en mémoire. Créés au démarrage, sans migration.
+- Balayage QA complet (identifiants, téléphone, accessibilité, clavier, contraste, pages) : aucun constat.
+- Test : `test/export-indexes.test.mjs` (plan de requête SQLite).
+
 ## Lot 101 (2026-12-01) : changer de nom relance la vérification du Barreau
 
 - `lib/lawyer-accounts.mjs` : l'équipe vérifie un nom et un numéro ensemble au bottin du Barreau. Jusqu'ici, seul un nouveau numéro retirait « Membre du Barreau vérifié »; désormais un nouveau nom aussi (sinon : vérifié sous son nom, puis renommé en un autre avocat). Une correction de majuscules, d'accents ou d'espaces ne la retire pas. Même règle à la réactivation d'un espace. Le journal note `verificationReset`.

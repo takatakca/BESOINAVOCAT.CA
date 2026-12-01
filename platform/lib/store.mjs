@@ -66,6 +66,9 @@ export function createStore({ dbPath, blobDir, blobKey = null }) {
     CREATE INDEX IF NOT EXISTS documents_same_content ON documents(tenantId,caseId,sha256);
     CREATE INDEX IF NOT EXISTS messages_case ON messages(tenantId,caseId,createdAt);
     CREATE INDEX IF NOT EXISTS time_case ON time_entries(tenantId,caseId,createdAt);
+    -- Lot 102 : la copie de mes renseignements (lot 95) lit ce qu'une personne a écrit, tous dossiers confondus.
+    CREATE INDEX IF NOT EXISTS messages_author ON messages(tenantId,authorSubject,createdAt);
+    CREATE INDEX IF NOT EXISTS time_author ON time_entries(tenantId,authorSubject,createdAt);
     -- Lot 77 : le journal grossit à chaque ouverture de dossier. Sans index, la liste des dossiers (non-lus) et
     -- « Sécurité de mon compte » relisaient tout le journal à chaque appel (1,5 s pour 200 000 lignes).
     CREATE INDEX IF NOT EXISTS audit_case_action ON audit_events(tenantId,caseId,action,subject,createdAt);

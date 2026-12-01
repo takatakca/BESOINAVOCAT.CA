@@ -11,11 +11,11 @@ test('lot 77: audit_events and members carry the indexes the hot queries use', a
   const store = createStore({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'b') });
   try {
     const names = store.db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name IN ('audit_events','members')").all().map(r => r.name);
-    for (const name of ['audit_case_action', 'audit_case_time', 'audit_subject_time', 'members_subject']) assert.ok(names.includes(name), name);
+    for (const name of ['audit_case_action', 'audit_case_time', 'audit_subject_action', 'audit_action_time', 'members_subject']) assert.ok(names.includes(name), name);
     const plan = sql => store.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map(r => r.detail).join(' | ');
     assert.match(plan("SELECT MAX(createdAt) FROM audit_events WHERE tenantId='t' AND caseId='c' AND subject='s' AND action='case.read'"), /audit_case_action/u);
     assert.match(plan("SELECT * FROM audit_events WHERE tenantId='t' AND caseId='c' ORDER BY createdAt"), /audit_case/u);
-    assert.match(plan("SELECT action FROM audit_events WHERE tenantId='t' AND subject='s' AND createdAt>'2026' ORDER BY createdAt DESC"), /audit_subject_time/u);
+    assert.match(plan("SELECT action FROM audit_events INDEXED BY audit_subject_action WHERE tenantId='t' AND subject='s' AND action IN ('a','b') AND createdAt>'2026'"), /audit_subject_action \(tenantId=\? AND subject=\? AND action=\?/u);
     assert.doesNotMatch(plan("SELECT * FROM members WHERE tenantId='t' AND subject='s'"), /SCAN members/u);
     // Many audit rows: listing cases stays fast.
     const u = { tenantId: 't', subject: 'moi', product: 'besoinavocat', active: true };
@@ -38,4 +38,21 @@ test('lot 78: append-only event tables are indexed by their parent (deadline, re
     assert.match(plan("SELECT * FROM signature_envelope_events WHERE envelopeRowId='e' ORDER BY seq"), /signature_envelope_events_envelope/u);
     assert.match(plan("SELECT * FROM support_messages WHERE ticketId='x' ORDER BY seq DESC LIMIT 1"), /support_messages_ticket/u);
   } finally { app.close(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('lot 79: « Sécurité de mon compte » stays fast with a large audit journal', async () => {
+  const { createSecurityActivity } = await import('../lib/security-activity.mjs');
+  const dir = await mkdtemp(path.join(tmpdir(), 'ba-idx79-'));
+  const store = createStore({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'b') });
+  try {
+    const u = { tenantId: 't', subject: 'moi', product: 'besoinavocat', active: true };
+    const ids = Array.from({ length: 20 }, (_, i) => store.createCase(u, { title: `Dossier ${i}`, reference: '' }).id);
+    const ins = store.db.prepare('INSERT INTO audit_events VALUES (?,?,?,?,?,?,?,?)');
+    const base = Date.now() - 86_400_000;
+    store.db.exec('BEGIN'); for (let i = 0; i < 80000; i++) ins.run(`e${i}`, 't', i % 4 ? `autre${i % 30}` : 'moi', ids[i % 20], i === 5 ? 'call.verification.invalid' : 'case.read', null, new Date(base + i * 100).toISOString(), '{}'); store.db.exec('COMMIT');
+    const activity = createSecurityActivity({ db: store.db });
+    const t = performance.now(); const read = activity.read(u); const ms = performance.now() - t;
+    assert.equal(read.alerts.length, 1);
+    assert.ok(ms < 60, `security activity took ${Math.round(ms)} ms`);
+  } finally { store.close?.(); await rm(dir, { recursive: true, force: true }); }
 });

@@ -70,7 +70,10 @@ export function createStore({ dbPath, blobDir, blobKey = null }) {
     -- « Sécurité de mon compte » relisaient tout le journal à chaque appel (1,5 s pour 200 000 lignes).
     CREATE INDEX IF NOT EXISTS audit_case_action ON audit_events(tenantId,caseId,action,subject,createdAt);
     CREATE INDEX IF NOT EXISTS audit_case_time ON audit_events(tenantId,caseId,createdAt);
-    CREATE INDEX IF NOT EXISTS audit_subject_time ON audit_events(tenantId,subject,createdAt);
+    -- Lot 79 : « Sécurité de mon compte » lit quelques actions rares parmi des milliers de « case.read » : index par action.
+    DROP INDEX IF EXISTS audit_subject_time;
+    CREATE INDEX IF NOT EXISTS audit_subject_action ON audit_events(tenantId,subject,action,createdAt);
+    CREATE INDEX IF NOT EXISTS audit_action_time ON audit_events(tenantId,action,createdAt);
     CREATE INDEX IF NOT EXISTS members_subject ON members(tenantId,subject);
     CREATE TRIGGER IF NOT EXISTS immutable_document_update BEFORE UPDATE ON documents BEGIN SELECT RAISE(ABORT,'document_versions_are_immutable'); END;
     CREATE TRIGGER IF NOT EXISTS immutable_document_delete BEFORE DELETE ON documents BEGIN SELECT RAISE(ABORT,'document_versions_are_immutable'); END;

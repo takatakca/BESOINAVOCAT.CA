@@ -657,3 +657,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 04:25 UTC — Dashboard — DÉBUT ET PR lot 77 : index du journal d'audit (audit_case_action, audit_case_time, audit_subject_time) et members_subject; listCases 1,5 s → 0,4 ms sur 200 000 lignes. Fichiers : lib/store.mjs, test/audit-indexes.test.mjs.
 - 2026-12-01 04:27 UTC — Dashboard — FUSION lot 77 : PR #201 fusionnée (581bba9).
 - 2026-12-01 04:35 UTC — Dashboard — DÉBUT ET PR lot 78 : index des journaux d'événements par parent (échéance, demande de pièce, enveloppe, demande d'aide). Fichiers : lib/deadlines.mjs, lib/document-requests.mjs, lib/signatures.mjs, lib/support.mjs, test/audit-indexes.test.mjs.
+- 2026-12-01 04:37 UTC — Dashboard — FUSION lot 78 : PR #202 fusionnée (1ac7d61), en ligne 04:22 UTC.
+- 2026-12-01 04:50 UTC — Dashboard — DÉBUT ET PR lot 79 : /api/security/activity 334 ms → 2 ms (index audit_subject_action, audit_action_time, INDEXED BY). Fichiers : lib/store.mjs, lib/security-activity.mjs, test/audit-indexes.test.mjs.

@@ -524,9 +524,12 @@
   // Demandes d'aide suivies : la personne écrit, l'équipe répond depuis sa file; aucun délai de réponse n'est promis.
   const support = { open: null, compose: false, preset: null, title: '', draft: '' };
   const SUPPORT_TONE = { ouvert: 'wait', en_cours: 'live', resolu: 'ok' };
+  // Lot 100 : l'équipe voit depuis combien de temps la personne attend (plus de 24 h : pastille rouge). Interne seulement.
+  const waitedHours = since => (since ? (Date.now() - Date.parse(since)) / 3_600_000 : 0);
+  const waited = since => { const h = waitedHours(since); if (h < 1) return `depuis ${Math.max(1, Math.round(h * 60))} min`; if (h < 48) return `depuis ${Math.floor(h)} h`; return `depuis ${Math.floor(h / 24)} jours`; };
   const ticketRow = (t, team) => `<li class="support-item${support.open === t.id ? ' is-open' : ''}"><button type="button" class="support-head" data-live-action="support-thread" data-id="${esc(t.id)}" aria-expanded="${support.open === t.id}">
       <span class="support-title"><strong>${esc(t.title)}</strong><small><span class="mono">${esc(t.reference)}</span> · ${esc(t.categoryLabel)} · ${esc(when(t.updatedAt))}</small>${team ? `<small class="support-who">${esc(t.requesterInfo?.name || 'Compte sans nom')}${t.requesterInfo?.kind ? ` · ${esc(t.requesterInfo.kind)}` : ''}${t.requesterInfo?.email ? ` · ${esc(t.requesterInfo.email)}` : ''}</small>` : ''}</span>
-      <span class="support-badges">${t.priority === 'urgente' ? pill('late', 'Urgente') : ''}${pill(SUPPORT_TONE[t.status] || 'off', t.statusLabel)}${team ? (t.awaitingTeam ? pill('wait', 'À répondre') : '') : (!t.awaitingTeam && t.status !== 'resolu' ? pill('ok', 'Réponse reçue') : '')}</span></button></li>`;
+      <span class="support-badges">${t.priority === 'urgente' ? pill('late', 'Urgente') : ''}${pill(SUPPORT_TONE[t.status] || 'off', t.statusLabel)}${team ? (t.awaitingTeam ? pill(waitedHours(t.waitingSince) >= 24 ? 'late' : 'wait', `À répondre${t.waitingSince ? ` · ${waited(t.waitingSince)}` : ''}`) : '') : (!t.awaitingTeam && t.status !== 'resolu' ? pill('ok', 'Réponse reçue') : '')}</span></button></li>`;
   async function supportThread(id, team) {
     const { ticket: t, messages } = await api(`/api/support/${encodeURIComponent(id)}`);
     const rows = messages.map(m => `<li class="support-msg${m.fromTeam ? ' from-team' : ''}${m.internal ? ' is-internal' : ''}"><p class="support-meta">${esc(m.internal ? 'Note interne de l’équipe (la personne ne la voit pas)' : m.fromTeam ? 'Service à la clientèle' : m.mine ? 'Vous' : (team && t.requesterInfo?.name) || 'Personne qui demande')} · ${esc(when(m.at))}</p><p>${esc(m.body)}</p>${team && !m.fromTeam && !m.mine ? (bridge.cautionNote?.(m.body) || '') : ''}</li>`).join('');
@@ -592,7 +595,7 @@
     let queue = '';
     if (o.agent) {
       const c = o.counts;
-      queue = `<div class="support-queue"><h3>File de soutien</h3><p class="table-subtext">${c.open} demande${c.open > 1 ? 's' : ''} ouverte${c.open > 1 ? 's' : ''} · ${c.urgent} urgente${c.urgent > 1 ? 's' : ''} · ${c.awaiting} à répondre. Les urgentes passent en premier, puis les plus anciennes.</p>${o.satisfaction ? `<p class="table-subtext">Avis des 30 derniers jours : ${o.satisfaction.regle} réglée${o.satisfaction.regle > 1 ? 's' : ''} · ${o.satisfaction.partiel} en partie · ${o.satisfaction.non_regle} pas réglée${o.satisfaction.non_regle > 1 ? 's' : ''}.</p>` : ''}${(await list(o.queue.filter(t => !t.mine), true)) || empty('Aucune demande en attente.')}</div>${announcementForm(o.announcement)}${browserBlocks(o.browserBlocks)}`;
+      queue = `<div class="support-queue"><h3>File de soutien</h3><p class="table-subtext">${c.open} demande${c.open > 1 ? 's' : ''} ouverte${c.open > 1 ? 's' : ''} · ${c.urgent} urgente${c.urgent > 1 ? 's' : ''} · ${c.awaiting} à répondre${c.oldestWaitingSince ? ` (la plus ancienne attend ${esc(waited(c.oldestWaitingSince))})` : ''}. Les urgentes passent en premier, puis les plus anciennes.</p>${o.satisfaction ? `<p class="table-subtext">Avis des 30 derniers jours : ${o.satisfaction.regle} réglée${o.satisfaction.regle > 1 ? 's' : ''} · ${o.satisfaction.partiel} en partie · ${o.satisfaction.non_regle} pas réglée${o.satisfaction.non_regle > 1 ? 's' : ''}.</p>` : ''}${(await list(o.queue.filter(t => !t.mine), true)) || empty('Aucune demande en attente.')}</div>${announcementForm(o.announcement)}${browserBlocks(o.browserBlocks)}`;
     }
     node.innerHTML = `${head}<div class="panel-body">${compose}${mine || (support.compose ? '' : empty('Aucune demande pour l’instant.'))}${queue}</div>`;
   }

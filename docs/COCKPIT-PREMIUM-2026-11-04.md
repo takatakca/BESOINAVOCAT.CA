@@ -13,6 +13,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 100 (2026-12-01) : temps d'attente dans la file de soutien
+
+- `lib/support.mjs` : pour l'équipe seulement, chaque demande de la file porte `waitingSince`, le premier message de la personne après la dernière réponse de l'équipe (une note interne n'est pas une réponse). `counts.oldestWaitingSince` donne la plus ancienne attente. La personne ne voit jamais ces valeurs; aucun délai ne lui est promis.
+- `public/live.js` : pastille « À répondre · depuis 3 h » (rouge après 24 h) et, en haut de la file, « la plus ancienne attend depuis … ».
+- Tests : `test/support-waiting-time.test.mjs`, `test/support.test.mjs` mis à jour.
+
 ## Lot 99 (2026-12-01) : avis quand une copie de mes renseignements est téléchargée
 
 - `lib/notifications.mjs` : nouvel avis direct `privacy_exported`, « Une copie de vos renseignements a été téléchargée », envoyé à la personne elle-même seulement (courriel confirmé), avec les gestes à faire si ce n'était pas elle (déconnecter les autres appareils, vérifier l'accès, écrire au soutien, catégorie « Sécurité »).

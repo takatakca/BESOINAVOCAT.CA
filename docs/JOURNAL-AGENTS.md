@@ -701,3 +701,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 13:50 UTC — Dashboard — DÉBUT ET PR lot 99 : avis de sécurité quand une copie de mes renseignements est téléchargée. Fichiers : lib/notifications.mjs, server.mjs, test/privacy-export-notice.test.mjs.
 - 2026-12-01 14:00 UTC — Dashboard — FUSION lot 99 : PR #223 fusionnée (b05c337), déployée. Mesure du relais au lot 98 : 0 × 503, reste 1 × 502 et 1 délai; nouvel essai Traefik proposé à Matt (carte), non appliqué.
 - 2026-12-01 14:10 UTC — Dashboard — DÉBUT ET PR lot 100 : temps d'attente dans la file de soutien (équipe seulement). Fichiers : lib/support.mjs, public/live.js, test/support-waiting-time.test.mjs, test/support.test.mjs.
+- 2026-12-01 14:25 UTC — Dashboard — FUSION lot 100 : PR #224 fusionnée (d5d87b0), déploiement demandé.
+- 2026-12-01 14:35 UTC — Dashboard — DÉBUT ET PR lot 101 : changer de nom relance la vérification du Barreau. Fichiers : lib/lawyer-accounts.mjs, public/avocat.js, test/bar-name-change.test.mjs.

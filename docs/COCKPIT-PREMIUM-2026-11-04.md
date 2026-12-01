@@ -13,6 +13,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 101 (2026-12-01) : changer de nom relance la vérification du Barreau
+
+- `lib/lawyer-accounts.mjs` : l'équipe vérifie un nom et un numéro ensemble au bottin du Barreau. Jusqu'ici, seul un nouveau numéro retirait « Membre du Barreau vérifié »; désormais un nouveau nom aussi (sinon : vérifié sous son nom, puis renommé en un autre avocat). Une correction de majuscules, d'accents ou d'espaces ne la retire pas. Même règle à la réactivation d'un espace. Le journal note `verificationReset`.
+- `public/avocat.js` : « Changer votre nom ou ce numéro relance la vérification. » sous le statut vérifié.
+- Test : `test/bar-name-change.test.mjs`.
+
 ## Lot 100 (2026-12-01) : temps d'attente dans la file de soutien
 
 - `lib/support.mjs` : pour l'équipe seulement, chaque demande de la file porte `waitingSince`, le premier message de la personne après la dernière réponse de l'équipe (une note interne n'est pas une réponse). `counts.oldestWaitingSince` donne la plus ancienne attente. La personne ne voit jamais ces valeurs; aucun délai ne lui est promis.

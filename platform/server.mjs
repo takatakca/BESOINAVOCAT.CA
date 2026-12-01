@@ -243,6 +243,27 @@ export function compressAsset(data, type, acceptEncoding = '') {
   return body === data ? { encoding: null, body: data } : { encoding, body };
 }
 
+// Lot 63 : budget de requêtes par compte, en fenêtres fixes d'une minute. Mémoire bornée (purge à chaque minute).
+const positiveInt = (raw, fallback) => (/^[1-9][0-9]{0,6}$/u.test(String(raw ?? '')) ? Number(raw) : fallback);
+export function createRequestBudget({ clock = Date.now, reads = 900, writes = 120, windowMs = 60_000 } = {}) {
+  const counts = new Map();
+  let current = -1;
+  return {
+    take(user, kind, res) {
+      if (!user?.subject) return;
+      const slot = Math.floor(clock() / windowMs);
+      if (slot !== current) { counts.clear(); current = slot; }
+      const key = `${kind}\u0000${user.tenantId}\u0000${user.subject}`;
+      const used = (counts.get(key) || 0) + 1;
+      counts.set(key, used);
+      if (used > (kind === 'write' ? writes : reads)) {
+        res?.setHeader?.('Retry-After', String(Math.max(1, Math.ceil(((slot + 1) * windowMs - clock()) / 1000))));
+        throw new HttpError(429, 'RATE_LIMIT', 'Trop de requêtes en peu de temps. Attendez une minute, puis réessayez.');
+      }
+    },
+  };
+}
+
 export function createApp({
   dbPath = join(HERE, '.data', 'platform.sqlite'),
   blobDir = join(HERE, '.data', 'blobs'),
@@ -308,6 +329,8 @@ export function createApp({
   const documentRequests = createDocumentRequests({ db: store.db, access: store.access, audit: store.audit, clock });
   const deadlines = createDeadlines({ db: store.db, access: store.access, audit: store.audit, clock });
   
+  // Lot 63 : budget de requêtes par compte et par minute (BESOINAVOCAT_RATE_READS / _WRITES pour ajuster).
+  const requestBudget = createRequestBudget({ clock, reads: positiveInt(env.BESOINAVOCAT_RATE_READS, 900), writes: positiveInt(env.BESOINAVOCAT_RATE_WRITES, 300) });
   // Lot 57 : avis « Nouvelle connexion » (lib/login-devices.mjs). L'avis part vers la personne elle-même.
   const loginDevices = createLoginDevices({ db: store.db, audit: store.audit, clock, onNewDevice: (user, label) => notifyNewDevice(user, label) });
   function notifyNewDevice(user) {
@@ -687,6 +710,9 @@ export function createApp({
     } else {
       user = await authenticateRequest(req, verifyIdentity);
     }
+    // Lot 63 : plafond par compte (anti-abus, anti-robot). Au-delà, 429 avec Retry-After; aucun compte n'est bloqué
+    // plus d'une minute. Lectures et écritures ont chacune leur plafond.
+    requestBudget.take(user, ['GET', 'HEAD', 'OPTIONS'].includes(method) ? 'read' : 'write', res);
     // BesoinAvocat staff inbox of public requests. Anyone who is not a named reviewer gets 404, as for any unknown route.
     if (path === '/api/intakes' || path.startsWith('/api/intakes/')) {
       const parts = path.split('/').slice(3);

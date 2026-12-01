@@ -34,7 +34,7 @@ import { createCanlii } from './lib/canlii.mjs';
 import { createClio } from './lib/clio.mjs';
 import { createMembership, membershipConfiguration } from './lib/membership.mjs';
 import { billingConfiguration, createBilling } from './lib/billing.mjs';
-import { createLawyerAccounts, lawyerAccountsConfiguration } from './lib/lawyer-accounts.mjs';
+import { createLawyerAccounts, lawyerAccountsConfiguration, sameName } from './lib/lawyer-accounts.mjs';
 import { createFirmsDirectory, firmsDirectoryConfiguration } from './lib/firms-directory.mjs';
 import { createClientAccounts } from './lib/client-accounts.mjs';
 import { createCaseMatching } from './lib/case-matching.mjs';
@@ -925,7 +925,15 @@ export function createApp({
         const account = accounts.activate(user, await readJson(req, 2048));
         return json(res, 201, { account, membership: membership.startTrial(user) });
       }
-      if (path === '/api/lawyer/profile') return json(res, 200, { account: accounts.update(user, await readJson(req, 2048)) });
+      if (path === '/api/lawyer/profile') {
+        const previous = accounts.get(user)?.name ?? null;
+        const account = accounts.update(user, await readJson(req, 2048));
+        // Lot 103 : un vrai changement de nom est annoncé aux autres membres de chacun de ses dossiers.
+        if (previous !== null && sameName(previous) !== sameName(account.name)) {
+          for (const { caseId } of store.db.prepare('SELECT caseId FROM members WHERE tenantId=? AND subject=? LIMIT 500').all(user.tenantId, user.subject)) notify(user, caseId, 'lawyer_renamed');
+        }
+        return json(res, 200, { account });
+      }
       if (path === '/api/lawyer/join') {
         requireLawyerAccess(user);
         const joined = accounts.join(user, await readJson(req, 256));

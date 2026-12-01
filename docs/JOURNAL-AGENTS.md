@@ -675,3 +675,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 07:15 UTC — Dashboard — DÉBUT ET PR lot 86 : noms de fichiers piégés refusés (extensions exécutables, pages web, Office à macros, inversion du sens d'écriture). Fichiers : lib/validation.mjs, lib/store.mjs, test/dangerous-file-names.test.mjs.
 - 2026-12-01 07:30 UTC — Dashboard — FUSION lot 86 : PR #210 fusionnée (e30dddd), déploiement demandé.
 - 2026-12-01 07:45 UTC — Dashboard — DÉBUT ET PR lot 87 : liens qui imitent besoinavocat.ca signalés dans les messages reçus. Fichiers : public/app.js, test/lookalike-links.test.mjs.
+- 2026-12-01 08:05 UTC — Dashboard — FUSION lot 87 : PR #211 fusionnée (41cfcdf), déploiement demandé.
+- 2026-12-01 08:20 UTC — Dashboard — DÉBUT ET PR lot 88 : scripts, styles, polices et icônes du portail revalidés (ETag) et gardés en mémoire. Fichiers : server.mjs, test/asset-revalidation.test.mjs, test/demande.test.mjs (attente de cache seulement).

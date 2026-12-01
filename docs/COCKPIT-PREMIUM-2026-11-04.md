@@ -13,6 +13,13 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 91 (2026-12-01) : les navigateurs signalent leurs blocages
+
+- La politique de sécurité du contenu (CSP) nomme maintenant `report-uri /api/csp-report` et `report-to csp` (en-tête `Reporting-Endpoints`). Quand un navigateur bloque un script, un style ou une connexion interdite, il l'envoie au portail.
+- `lib/csp-reports.mjs` : les deux formats de rapport sont réduits à la règle, à l'origine bloquée et au chemin de la page, avec un compteur. Rien de personnel n'est gardé (pas d'IP, pas de session, pas de paramètres d'adresse). 120 rapports par minute au plus, 500 lignes au plus. Réponse toujours 204. Table `csp_reports` ajoutée à la liste de sauvegarde.
+- File de soutien (équipe seulement) : « Blocages du navigateur, 7 derniers jours » avec les 10 cas les plus fréquents. Un cas isolé vient souvent d'une extension; plusieurs sur une même page après une mise à jour signalent une page cassée ou une attaque.
+- Test : `test/csp-reports.test.mjs`.
+
 ## Lot 90 (2026-12-01) : l'équipe de soutien aussi est protégée des liens piégés
 
 - `public/live.js` : dans la file de soutien, chaque message d'une personne qui écrit porte, pour l'équipe, le même avertissement de lien que les messages de dossier (lots 59 et 87). Une adresse qui imite BesoinAvocat est signalée en nommant le vrai site. `cautionNote` passe de app.js à live.js par le pont `BALive.init`.

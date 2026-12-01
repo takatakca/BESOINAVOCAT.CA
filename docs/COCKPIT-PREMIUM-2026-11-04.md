@@ -13,6 +13,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 99 (2026-12-01) : avis quand une copie de mes renseignements est téléchargée
+
+- `lib/notifications.mjs` : nouvel avis direct `privacy_exported`, « Une copie de vos renseignements a été téléchargée », envoyé à la personne elle-même seulement (courriel confirmé), avec les gestes à faire si ce n'était pas elle (déconnecter les autres appareils, vérifier l'accès, écrire au soutien, catégorie « Sécurité »).
+- `server.mjs` : envoyé après la création et l'inscription de la copie dans le journal; jamais pour une copie refusée (plafond du lot 98). Ne bloque jamais le téléchargement.
+- Test : `test/privacy-export-notice.test.mjs`.
+
 ## Lot 98 (2026-12-01) : copie de mes renseignements, au plus 5 par jour
 
 - `lib/personal-export.mjs` : `EXPORTS_PER_DAY = 5` et `recentCount(user)`, lu dans le journal d'activité (`privacy.exported` des dernières 24 h), donc exact même après un redémarrage.

@@ -124,3 +124,7 @@
 .lawyer-announcement { display: flex; gap: 12px; align-items: flex-start; }
 .lawyer-announcement p { flex: 1; margin: 0; }
 .lawyer-announcement .text-button { white-space: nowrap; }
+
+/* Lot 83 : contraste AA de la marque sur le fond marine de l'en-tête avocat (les règles claires du portail la rendaient pâle). */
+.lawyer-top .brand-light { color: #c9d3e2; }
+.lawyer-top .brand small { color: #d9b86c; }

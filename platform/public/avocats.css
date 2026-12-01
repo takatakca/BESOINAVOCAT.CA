@@ -28,3 +28,7 @@
 @media (max-width: 900px) {
   .firm-list { grid-template-columns: 1fr; }
 }
+
+/* Lot 83 : contraste AA de la marque sur le fond marine de l’en-tête. */
+.directory-top .brand-light { color: #c9d3e2; }
+.directory-top .brand small { color: #d9b86c; }

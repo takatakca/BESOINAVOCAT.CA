@@ -582,7 +582,7 @@ test('lot 39: qa-sweep walks the public preview too, reports console errors in e
 
 test('lot 40: qa-sweep has a contrast mode that blends translucent backgrounds and applies the WCAG AA thresholds', async () => {
   const tool = await readFile(new URL('../tools/qa-sweep.mjs', import.meta.url), 'utf8');
-  assert.match(tool, /'keyboard', 'contrast'\]\)/u, 'contrast is swept by default');
+  assert.match(tool, /'keyboard', 'contrast', 'pages'\]\)/u, 'contrast is swept by default');
   assert.match(tool, /wanted\.has\('contrast'\)/u);
   assert.match(tool, /const large = size >= 24 \|\| \(size >= 18\.66 && bold\)/u);
   assert.match(tool, /\(large \? 3 : 4\.5\)/u);

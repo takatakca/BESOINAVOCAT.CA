@@ -13,6 +13,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 83 (2026-12-01) : accessibilité de toutes les pages
+
+- Balayage de toutes les vues du portail et des pages autonomes (client, avocat, bureau et téléphone) : noms des boutons, étiquettes des champs, identifiants en double, images sans alt, contraste WCAG AA. Corrigé : la marque (« avocat », sur-titre doré) était pâle sur le fond marine des en-têtes de /avocat, /avocats et /demandes (2,3:1 et 2,8:1); le sur-titre de /forfaits (2,9:1); le champ de fichiers caché porte un nom.
+- tools/qa-sweep.mjs : nouveau mode « pages » (inclus par défaut, donc en CI à chaque PR) qui vérifie a11y, contraste sur toute la page, défilement horizontal et erreurs de console sur /avocat, /avocats, /securite, /aide, /aide/zoom, /forfaits, /confidentialite, /conditions, /suppression-compte. Les vérifications a11y et contraste sont partagées (A11Y_CHECK, CONTRAST_CHECK).
+- Fichiers : public/avocat.css, public/avocats.css, public/demandes.css, public/forfaits.css, public/app.js, tools/qa-sweep.mjs, test/accessibility-contrast.test.mjs.
+
 ## Lot 82 (2026-12-01) : demande « Mes renseignements » depuis le portail
 
 - Nouvelle catégorie du service à la clientèle : « Mes renseignements personnels » (copie, correction, suppression du compte ou de certaines données). Dans « Sécurité de mon compte », section « Vos renseignements » : un bouton ouvre la demande déjà remplie (catégorie, sujet, texte à garder ou effacer). La demande part du compte déjà vérifié; la réponse arrive dans le service à la clientèle. Lien vers /suppression-compte (ce qui est supprimé et gardé), texte légal inchangé.

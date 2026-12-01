@@ -861,29 +861,26 @@ test('lot 13: the signed-out front page shows the logo, the promise, the sign-in
   assert.match(html, /data-action="guide-open">Ouvrir le guide /u);
   assert.match(html, /<section class="front-features" id="fonctionnalites"/u);
   assert.match(html, /<h3 class="front-group-title">Pour la personne qui prépare son dossier<\/h3><ul class="front-grid">(<li class="front-card">.*?<\/li>){8}<\/ul>/su, 'eight client features');
-  assert.match(html, /<h3 class="front-group-title">Pour l’avocat et le cabinet<\/h3><ul class="front-grid three">(<li class="front-card">.*?<\/li>){6}<\/ul>/su, 'six lawyer features');
-  for (const feature of ['Dossier par domaine de droit', 'Pièces avec leur provenance', 'Outils de travail intégrés', 'Recherche qui cite ses sources', 'Salle vidéo du dossier', 'Paquet pour le tribunal', 'Dossiers prêts à accepter', 'Journal scellé et actes PDF', 'Groupe Équipe et appels']) assert.match(html, new RegExp(`<strong>${feature}</strong>`, 'u'));
-  assert.match(html, /<strong>Groupe Équipe et appels<\/strong><span class="front-state key">En activation<\/span>/u, 'telephony is shown as activating, not live');
+  assert.match(html, /<h3 class="front-group-title">Pour l’avocat et le cabinet<\/h3><ul class="front-grid">(<li class="front-card">.*?<\/li>){5}<\/ul>/su, 'five lawyer features: the Équipe card waits for the public number');
+  for (const feature of ['Dossier par domaine de droit', 'Pièces avec leur provenance', 'Outils de travail intégrés', 'Recherche qui cite ses sources', 'Salle vidéo du dossier', 'Paquet pour le tribunal', 'Dossiers prêts à accepter', 'Journal scellé et actes PDF']) assert.match(html, new RegExp(`<strong>${feature}</strong>`, 'u'));
+  // Lot 108 : rien « en activation », « à venir » ni « en examen » sur l'accueil; seul ce qui marche est montré.
+  assert.doesNotMatch(html, /front-state (key|soon)|En activation|À venir|en examen|front-legend|Groupe Équipe et appels/u);
   assert.match(html, /<section class="front-integrations" id="integrations-accueil"/u);
   // 30 novembre : Google Agenda, Zoom, Outlook et Clio ont leur accès développeur sur le serveur; chaque avocat connecte son compte.
   // Zoom : connexion réelle vérifiée en production le 30 nov.; Google Agenda attend la vérification Google (écran « app non vérifiée »).
   for (const name of ['Outlook · Microsoft 365', 'Clio Manage', 'QuickBooks Online', 'Zoom']) assert.match(html, new RegExp(`<strong>${name}</strong><span class="front-state live">En ligne</span>`, 'u'), `${name} is live`);
-  for (const name of ['Google Agenda']) assert.match(html, new RegExp(`<strong>${name}</strong><span class="front-state key">En activation</span>`, 'u'), `${name} is not public yet`);
-  for (const name of ['Stripe', 'Google Agenda', 'Zoom', 'Outlook · Microsoft 365', 'Clio Manage', 'DocuSign', 'QuickBooks Online', 'CanLII', 'Téléphonie MIMT', 'Lexius', 'Notarius']) assert.match(html, new RegExp(`<strong>${name}</strong>`, 'u'), name);
+  for (const name of ['Stripe', 'Zoom', 'Outlook · Microsoft 365', 'Clio Manage', 'QuickBooks Online', 'Lexius']) assert.match(html, new RegExp(`<strong>${name}</strong>`, 'u'), name);
   assert.match(html, /<strong>Stripe<\/strong><span class="front-state live">En ligne<\/span>/u);
-  assert.match(html, /<strong>Notarius<\/strong><span class="front-state soon">À venir<\/span>/u);
-  assert.match(html, /<strong>Téléphonie MIMT<\/strong><span class="front-state key">En activation<\/span><\/div><small>Appels et textos au \(855\) 3-AVOCAT<\/small>/u, 'the decided public number (D-037), shown as activating');
+  for (const name of ['Google Agenda', 'DocuSign', 'CanLII', 'Téléphonie MIMT', 'Notarius', 'Google Play', 'Amazon Appstore', 'Microsoft Store', 'Apps natives v2']) assert.doesNotMatch(html, new RegExp(`<strong>${name}</strong>`, 'u'), `${name} is hidden until it works`);
   // Lot 14 : real screens of the portal on the feature cards, monogram tiles for integrations and apps, one line of text each.
-  for (const shot of ['dossiers', 'pieces', 'outils', 'recherche', 'echanges', 'avocat', 'temps', 'annuaire', 'equipe']) assert.match(html, new RegExp(`<li class="front-card"><img class="front-card-shot" src="/screenshots/front/${shot}\\.png" width="1440" height="900" alt="" loading="lazy">`, 'u'), shot);
+  for (const shot of ['dossiers', 'pieces', 'outils', 'recherche', 'echanges', 'avocat', 'temps', 'annuaire']) assert.match(html, new RegExp(`<li class="front-card"><img class="front-card-shot" src="/screenshots/front/${shot}\\.png" width="1440" height="900" alt="" loading="lazy">`, 'u'), shot);
   assert.equal((html.match(/<span class="front-card-art (live|key|soon)">/gu) || []).length, 5, 'five cards without a demo screen get an illustrated tile');
   assert.match(html, /<li class="front-logo"><span class="front-mono violet" aria-hidden="true">S<\/span><div><div class="front-logo-head"><strong>Stripe<\/strong>/u);
-  assert.match(html, /<li class="front-logo"><span class="front-mono green" aria-hidden="true">Play<\/span><div><div class="front-logo-head"><strong>Google Play<\/strong>/u);
   for (const shot of ['dossiers', 'pieces', 'outils', 'recherche', 'echanges', 'avocat', 'temps', 'annuaire', 'equipe']) assert.ok(existsSync(new URL(`../public/screenshots/front/${shot}.png`, import.meta.url)), `${shot}.png is shipped`);
   assert.match(html, /<section class="front-apps" id="applications"/u);
-  assert.match(html, /<strong>Google Play<\/strong><span class="front-state key">/u, 'store apps are shown as under review, never as published');
   assert.match(html, /<section class="front-steps" id="fonctionnement" aria-label="Comment ça marche">.*<ol class="front-step-grid">(<li class="front-step"><div class="front-step-shot"><img class="front-card-shot" src="\/screenshots\/front\/(inscription|pieces|avocat)\.png"[^>]*><span class="front-step-number">0[123]<\/span><\/div><div class="front-card-body"><h3>[^<]+<\/h3><p>[^<]+<\/p><\/div><\/li>){3}<\/ol><\/section>/su, 'lot 15: the three steps are illustrated cards with a real screen each');
   assert.ok(existsSync(new URL('../public/screenshots/front/inscription.png', import.meta.url)), 'lot 15: the signup screen used by step 1 is shipped');
-  assert.match(html, /<h3 class="front-group-title">Pour l’avocat et le cabinet<\/h3><ul class="front-grid three">/u, 'lot 15: the six lawyer cards sit on three columns');
+  assert.match(html, /<h3 class="front-group-title">Pour l’avocat et le cabinet<\/h3><ul class="front-grid">/u, 'lot 15: the six lawyer cards sit on three columns');
   assert.match(html, /<section class="front-plans" id="forfaits-accueil"/u);
   assert.match(html, /<section class="front-firms" id="avocats">.*<a class="button light" href="\.\/avocat">Espace avocat · 14 jours gratuits /su, 'the firms band links to the lawyer space the server announced');
   assert.match(html, /<section class="front-faq" id="faq"[^>]*><h2 id="front-faq-title">Questions fréquentes<\/h2><dl>(<div><dt>[^<]+<\/dt><dd>[^<]+<\/dd><\/div>){4}<\/dl><\/section>/u);
@@ -1300,4 +1297,13 @@ test('lot 106: when the server offers the assistant, the guide shows the questio
   assert.match(answered, /Ouvrez &lt;b&gt;le dossier&lt;\/b&gt;\./u, 'the answer is escaped');
   assert.match(answered, /sans conseil juridique/u);
   assert.equal(h.requests.filter(request => request.path === '/api/assistant').length, 0, 'nothing is sent before the person asks');
+});
+
+test('lot 108: an integration in activation appears on the front page, as live, once the server announces its developer access', () => {
+  const h = harness();
+  h.ui.state.mode = 'signedout'; h.ui.state.health = { ...FRONT_HEALTH, connectors: { google: true, docusign: false } };
+  h.ui.render();
+  const html = h.main();
+  assert.match(html, /<strong>Google Agenda<\/strong><span class="front-state live">En ligne<\/span>/u);
+  assert.doesNotMatch(html, /<strong>DocuSign<\/strong>/u, 'not configured, so not shown');
 });

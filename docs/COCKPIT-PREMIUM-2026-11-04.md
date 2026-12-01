@@ -13,6 +13,13 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 74 (2026-12-01) : un numéro du Barreau non confirmé bloque les nouveaux dossiers
+
+- Quand l'équipe marque un numéro « Introuvable » (lot 58), l'avocat ne peut plus rejoindre un dossier par code, accepter un dossier prêt ni voir la liste des dossiers prêts (403 BAR_REJECTED). Ses dossiers actuels restent ouverts. Un numéro corrigé dans « Mon profil » repasse « en attente » et débloque.
+- L'espace avocat affiche l'état de la vérification sous le numéro (vérifié, en attente, non confirmé, absent) et un encadré si le numéro n'est pas confirmé.
+- CSP stricte : les 4 attributs style restants de public/avocat.js sont retirés (barre d'essai réglée par le CSSOM, classes .is-spaced et .is-start).
+- Fichiers : server.mjs, public/avocat.js, public/avocat.css, test/bar-rejected-block.test.mjs. Captures : /mnt/project-files/dashboard/lot74/.
+
 ## Lot 73 (2026-12-01) : avis « Un service externe a été relié à votre compte »
 
 - Quand une connexion OAuth (Zoom, Google Agenda, DocuSign, Clio, QuickBooks…) réussit, la personne reçoit un avis direct (courriel confirmé + appareils inscrits) : si ce n'était pas elle, déconnecter le service, « Déconnecter mes autres appareils », écrire au service à la clientèle. Rien n'est envoyé si la connexion échoue ou est refusée. Fichiers : lib/notifications.mjs, server.mjs, test/integration-connected-notice.test.mjs.

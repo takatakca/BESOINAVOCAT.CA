@@ -323,6 +323,9 @@ export function createApp({
   // Essai ou abonnement en cours : exigé pour rejoindre ou accepter un dossier quand l'accès avocat est exigé.
   const requireLawyerAccess = user => {
     if (!accounts.has(user)) throw new HttpError(403, 'NOT_A_LAWYER', 'Ouvrez d’abord votre espace avocat.');
+    // Lot 74 : comme une plateforme qui suspend un chauffeur dont la vérification échoue, un numéro du Barreau que l'équipe n'a pas pu
+    // confirmer bloque les NOUVEAUX dossiers (rejoindre, accepter, voir les dossiers prêts). Les dossiers actuels restent ouverts.
+    if (accounts.get(user)?.barStatus === 'rejected') throw new HttpError(403, 'BAR_REJECTED', 'L’équipe BesoinAvocat n’a pas pu confirmer votre numéro de membre du Barreau. Corrigez-le dans « Mon profil » ou écrivez au service à la clientèle; en attendant, vous ne pouvez pas prendre de nouveaux dossiers.');
     if (lawyerAccessEnforced && !membership.isActive(user)) {
       const state = membership.state(user);
       throw new HttpError(402, 'PAYMENT_REQUIRED', state.cardRequired && !state.trial ? 'Activez vos 14 jours gratuits dans votre espace avocat : choisissez votre forfait et entrez votre carte chez Stripe.' : 'Votre essai gratuit est terminé. Choisissez un abonnement pour continuer.');

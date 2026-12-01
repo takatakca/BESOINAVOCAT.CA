@@ -3,7 +3,11 @@
 Ordre permanent du propriétaire (1er décembre 2026, 22:00 UTC) : travailler sans arrêt sur BesoinAvocat; un item qui exige
 un geste de Matt est garé ici, et le travail continue sur le reste. Aucun secret dans ce fichier.
 
-## 1. Secrets GitHub du déploiement du portail (garé)
+## 1. Secrets GitHub du déploiement du portail (à moitié fait)
+
+Fait le 1er décembre (~23:00 UTC) : `COOLIFY_BESOINAVOCAT_PORTAL_DEPLOY_WEBHOOK` est posé dans l'environnement
+`production` (adresse vérifiée sur la page Webhooks de Coolify). **Reste le jeton** : Claude ne crée ni ne colle de
+jeton; les étapes 1 et la ligne `COOLIFY_BESOINAVOCAT_API_TOKEN` de l'étape 2 ci-dessous restent à Matt.
 
 État vérifié : le workflow « BesoinAvocat Coolify deploy » (`.github/workflows/coolify-deploy.yml`) a échoué à chaque
 lancement manuel (30 novembre : runs 46341260505, 46377404094, 46493748499) parce que l'environnement GitHub
@@ -28,26 +32,12 @@ Geste de Matt (ou Colombo), environ 5 minutes :
 
 Tant que ce n'est pas fait, chaque fusion demande le bouton **Redeploy** de Coolify (onglet du Chrome de Matt).
 
-## 2. Rebranchement de besoinavocat.ca (garé en partie)
+## 2. Retrait du WordPress de besoinavocat.ca (décision du propriétaire, remplace l'ancien §2)
 
-État vérifié le 1er décembre 2026 à 22:10 UTC : `https://besoinavocat.ca/` est encore le WordPress de MochaHost
-(WordPress 7.1.5, Elementor 3.33.5). Ses boutons mènent toujours à `/demande`, `/demande/`, `/tableau-de-bord/` et
-`/professionnels/`, pas au portail. Le guide est [RACCORDEMENT-SITE-PUBLIC-2026-11-18.md](RACCORDEMENT-SITE-PUBLIC-2026-11-18.md) §3.
-
-Deux chemins :
-
-- **A. Rediriger les liens du WordPress (recommandé, rapide, réversible).** Trois redirections 301 couvrent presque
-  toutes les lignes du §3 sans toucher aux visuels :
-  `/demande` et `/demande/` → `https://portail.besoinavocat.ca/demande`;
-  `/tableau-de-bord/` → `https://portail.besoinavocat.ca/?signup=1`;
-  `/professionnels/` → `https://portail.besoinavocat.ca/avocat`.
-  Les boutons sans destination (« FIND MY LAWYER », « Parler à un avocat rapidement », « Contacte-nous ») se règlent
-  ensuite dans Elementor. **Geste de Matt : se connecter à `https://besoinavocat.ca/wp-admin/` dans le Chrome du PC**
-  (Claude ne tape pas de mot de passe). Claude pose ensuite les redirections et vérifie chaque lien en ligne.
-- **B. Faire pointer l'apex sur la vitrine `www/` (preview.besoinavocat.ca, déjà raccordée au portail).** Exige
-  d'abord de séparer le courrier de l'apex (MX), voir [REPRISE-MIKE-2026-10-30.md](REPRISE-MIKE-2026-10-30.md) §5 et
-  [DEV-A-FAIRE-2026-10-28.md](DEV-A-FAIRE-2026-10-28.md). Les agents ne touchent jamais au MX : **geste de Mike ou de
-  Colombo**, puis bascule de l'A de l'apex vers le serveur de la vitrine.
+Plan complet et état : [RETRAIT-WORDPRESS-2026-12-01.md](RETRAIT-WORDPRESS-2026-12-01.md). Fait : étiquettes Coolify
+(apex et www) et renvoi dans le portail. **Gestes de Matt :** choisir sur la carte du fil comment garder le courriel
+(MX), et se connecter à MochaHost dans le Chrome du PC. Claude fait ensuite le DNS et vérifie en ligne. Le WordPress
+n'est supprimé qu'après la vérification, et l'hébergement MochaHost reste (zone DNS et courriel).
 
 ## 3. Paiement Amazon de l'app (PR 235)
 

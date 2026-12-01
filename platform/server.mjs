@@ -190,6 +190,36 @@ function audio(res, { bytes, type }) {
   return res.end(bytes);
 }
 
+// Décision du propriétaire du 1er décembre 2026 : le WordPress de MochaHost est retiré; besoinavocat.ca et
+// www.besoinavocat.ca mènent au portail bâti depuis ce dépôt. Le portail garde une seule adresse (APP_ORIGIN,
+// portail.besoinavocat.ca par défaut) : la connexion Google, les retours Stripe et des connecteurs, les avis push et
+// l'app Google Play y sont liés. Les autres noms reçus par Coolify sont donc renvoyés (301, ou 308 hors GET/HEAD) vers
+// cette adresse, en gardant le chemin des pages du portail. Les anciennes adresses du WordPress vont à leur page
+// du portail, et toute autre adresse à l'accueil. BESOINAVOCAT_REDIRECT_HOSTS remplace la liste des noms (vide : aucun).
+const LEGACY_SITE_PATHS = new Map([
+  ['/tableau-de-bord', '/?signup=1'], ['/tableau-de-bord/', '/?signup=1'],
+  ['/professionnels', '/avocat'], ['/professionnels/', '/avocat'],
+  ['/faq', '/aide'], ['/faq/', '/aide'],
+]);
+export function domainRedirect({ host = '', url = '/', method = 'GET' } = {}, env = {}) {
+  const list = env.BESOINAVOCAT_REDIRECT_HOSTS === undefined ? 'besoinavocat.ca,www.besoinavocat.ca' : String(env.BESOINAVOCAT_REDIRECT_HOSTS);
+  const hosts = new Set(list.split(',').map(value => value.trim().toLowerCase()).filter(value => /^[a-z0-9.-]{1,253}$/u.test(value)));
+  const name = String(host).trim().toLowerCase().replace(/:\d{1,5}$/u, '').replace(/\.$/u, '');
+  if (!hosts.has(name)) return null;
+  let origin = 'https://portail.besoinavocat.ca';
+  try { const u = new URL(env.APP_ORIGIN || ''); if (u.protocol === 'https:') origin = u.origin; } catch { /* défaut */ }
+  if (new URL(origin).hostname === name) return null;
+  const raw = String(url || '/');
+  const path = raw.split('?')[0] || '/';
+  const query = raw.includes('?') ? raw.slice(raw.indexOf('?')) : '';
+  const safe = path.startsWith('/') && !path.startsWith('//') && !/[\\\s]/u.test(path);
+  let target = '/';
+  if (safe && LEGACY_SITE_PATHS.has(path)) target = LEGACY_SITE_PATHS.get(path);
+  else if (safe && (assets.has(path) || path.startsWith('/api/') || path.startsWith('/.well-known/') || path === '/auth/callback' || path === '/partager')) target = path + query;
+  const status = method === 'GET' || method === 'HEAD' ? 301 : 308;
+  return { status, location: origin + target };
+}
+
 // Digital Asset Links for the Google Play app (Trusted Web Activity) that opens this portal full screen.
 // BESOINAVOCAT_ANDROID_CERT_SHA256: one or more SHA-256 signing-certificate fingerprints (AA:BB:…, comma separated),
 // copied from Play Console › App integrity. BESOINAVOCAT_ANDROID_PACKAGE: the app id (default ca.besoinavocat.portail).
@@ -1321,6 +1351,11 @@ export function createApp({
   const app = createServer({ maxHeaderSize: 16384, requestTimeout: 30000, headersTimeout: 15000 }, (req, res) => {
     securityHeaders(res, req.url || '');
     if (draining) res.setHeader('Connection', 'close');
+    const moved = domainRedirect({ host: req.headers.host, url: req.url, method: req.method }, env);
+    if (moved) {
+      res.writeHead(moved.status, { Location: moved.location, 'Cache-Control': 'public, max-age=3600', 'Content-Length': '0' });
+      return res.end();
+    }
     route(req, res).catch(error => {
       if (res.headersSent) return res.destroy();
       const safe = error instanceof HttpError ? error : new HttpError(500, 'INTERNAL_ERROR', 'Une erreur interne empêche cette opération.');

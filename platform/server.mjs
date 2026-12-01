@@ -837,7 +837,13 @@ export function createApp({
         return json(res, 201, { account, membership: membership.startTrial(user) });
       }
       if (path === '/api/lawyer/profile') return json(res, 200, { account: accounts.update(user, await readJson(req, 2048)) });
-      if (path === '/api/lawyer/join') { requireLawyerAccess(user); return json(res, 200, accounts.join(user, await readJson(req, 256))); }
+      if (path === '/api/lawyer/join') {
+        requireLawyerAccess(user);
+        const joined = accounts.join(user, await readJson(req, 256));
+        // Lot 70 : un nouveau membre est annoncé aux autres membres du dossier (courriel confirmé + appareils).
+        if (!joined.alreadyMember) notify(user, joined.case.id, 'member_joined');
+        return json(res, 200, joined);
+      }
       if (path === '/api/lawyer/accept') {
         requireLawyerAccess(user);
         const body = fields(await readJson(req, 256), ['caseId'], ['caseId']);

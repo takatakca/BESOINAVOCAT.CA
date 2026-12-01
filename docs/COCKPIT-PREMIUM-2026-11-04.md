@@ -13,6 +13,11 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 70 (2026-12-01) : avis « Une nouvelle personne a accès à votre dossier »
+
+- Quand quelqu'un rejoint un dossier avec un code d'invitation, les autres membres reçoivent aussitôt un avis (courriel confirmé et appareils inscrits) : « Une nouvelle personne a accès à votre dossier ». La personne qui arrive ne le reçoit pas; un membre déjà présent qui réutilise un code ne déclenche rien.
+- L'avis ne contient ni titre de dossier ni nom; il invite à écrire au service à la clientèle (catégorie « Sécurité ») si l'arrivée n'était pas attendue.
+
 ## Lot 69 (2026-12-01) : l'ancienne adresse est prévenue quand l'adresse des avis change
 
 - Quand l'adresse courriel confirmée qui reçoit les avis est remplacée, l'ancienne reçoit « L'adresse de vos avis a changé », avec la nouvelle adresse masquée (p•••@domaine). Quand elle est retirée, elle reçoit un dernier avis. Comme une banque : un pirate qui détourne les avis ne le fait pas en silence.

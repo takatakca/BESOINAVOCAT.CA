@@ -687,3 +687,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 10:20 UTC — Dashboard — DÉBUT ET PR lot 92 : carte « Aide et sécurité » et liens de pied de page dans l'espace avocat. Fichiers : public/avocat.js, avocat.html, avocat.css, test/lawyer-help.test.mjs.
 - 2026-12-01 10:35 UTC — Dashboard — FUSION lot 92 : PR #216 fusionnée (39f093d), déploiement demandé.
 - 2026-12-01 10:50 UTC — Dashboard — DÉBUT ET PR lot 93 : désabonnement des avis en un clic (List-Unsubscribe, RFC 8058). Fichiers : lib/notifications.mjs, server.mjs, public/aide.css, tools/backup-corpus.py, test/notification-one-click-stop.test.mjs.
+- 2026-12-01 11:05 UTC — Dashboard — FUSION lot 93 : PR #217 fusionnée (c457431), déploiement demandé.
+- 2026-12-01 11:20 UTC — Dashboard — DÉBUT ET PR lot 94 : relais de 5 s à l'arrêt (SIGTERM) pour éviter le 502 pendant une mise en ligne. Fichiers : server.mjs, test/graceful-drain.test.mjs.

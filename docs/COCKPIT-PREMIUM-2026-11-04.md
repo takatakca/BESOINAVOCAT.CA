@@ -13,6 +13,13 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 94 (2026-12-01) : mise en ligne sans coupure
+
+- Constat du fil de déploiement (lot 92) : juste après « Finished » dans Coolify, une requête a reçu un 502 pendant le changement de conteneur.
+- `server.mjs`, `app.drain(ms)` : à SIGTERM (arrêt par Coolify ou Docker), l'ancien conteneur continue de répondre 5 s (`BESOINAVOCAT_DRAIN_MS`, facultatif) pendant que le nouveau prend le relais. Pendant ce temps, `/api/health` répond 503 `{"status":"draining"}` et chaque réponse porte `Connection: close`, pour qu'aucune connexion ne reste accrochée à l'ancien conteneur. Ensuite le serveur se ferme et le processus sort. SIGINT (Ctrl+C) ferme tout de suite.
+- Vérifié en vrai : après SIGTERM, /api/health répond « draining » puis le processus sort en 7 s environ, sous le délai de 10 s de Docker.
+- Test : `test/graceful-drain.test.mjs`.
+
 ## Lot 93 (2026-12-01) : suspendre les courriels d'avis en un clic
 
 - `lib/notifications.mjs` : chaque courriel d'avis porte les en-têtes `List-Unsubscribe` et `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058, exigés par Gmail et Yahoo pour une bonne livraison), et une ligne « Pour suspendre ces avis en un clic : … ». Le jeton (table `notification_tokens`, aléatoire, un par compte) ne sert qu'à suspendre et change quand l'adresse change.

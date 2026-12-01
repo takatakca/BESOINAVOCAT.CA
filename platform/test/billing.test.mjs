@@ -187,7 +187,7 @@ test('with Stripe: the Découverte plan limits videos, cases and space; Premium 
   const f = await fixture(t, { env: LEGACY_TRIAL_ENV });
   const client = await f.clientSignup();
   const caps = (await f.request('/api/capabilities', { cookie: client })).json;
-  assert.deepEqual(caps.billing, { configured: true, enforced: true });
+  assert.deepEqual(caps.billing, { configured: true, enforced: true, amazon: false });
   // During the trial: Premium, videos allowed, several cases.
   const first = (await f.request('/api/cases', { method: 'POST', cookie: client, body: { title: 'Sinistre' } })).json.case;
   assert.equal((await f.request(`/api/cases/${first.id}/documents`, { method: 'POST', cookie: client, body: VIDEO })).status, 201);

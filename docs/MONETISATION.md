@@ -131,6 +131,45 @@ Aucune clé ne va dans le dépôt, le clavardage ou la mémoire : seulement dans
 
 Les anciens prix live (Membre 15 $, Premium 39 $, Intégrations 19 $, avocat 100 $/semaine et 300 $/mois) ont été **archivés** le 27 novembre 2026, avec l'accord du propriétaire. Aucun abonnement ne les utilisait. L'avocat à l'année a son propre produit, « BesoinAvocat Accès avocat (annuel) ».
 
+## 4 bis. Vente par l'Amazon Appstore (app native Android, 1er décembre 2026)
+
+Amazon a refusé l'app le 1er décembre 2026 : une app de l'Amazon Appstore qui vend un abonnement numérique doit passer
+par l'achat intégré d'Amazon. Le propriétaire a choisi « Paiement par Amazon » puis « +30% » : Membre et Premium vendus
+par Amazon coûtent 30 % de plus que sur le site, avec les mêmes 14 jours gratuits (offerts par Amazon). Le site et
+Stripe ne changent pas. Code : `platform/lib/billing-amazon.mjs` (portail), `mobile/modules/amazon-iap` et
+`mobile/src/lib/amazonStore.ts` (app).
+
+| SKU de durée (console Amazon, In-App Items) | Forfait | Prix Amazon (CAD) | Essai |
+|---|---|---|---|
+| `ca.besoinavocat.membre.annuel` | Membre, par année | 195,00 $ | 14 jours |
+| `ca.besoinavocat.membre.mensuel` | Membre, par mois | 24,70 $ | 14 jours |
+| `ca.besoinavocat.premium.mensuel` | Premium, par mois | 63,70 $ | 14 jours |
+| `ca.besoinavocat.premium.semestriel` | Premium, tous les 6 mois | 253,50 $ : **non offert** (choix du propriétaire), reconnu par le portail seulement | n/a |
+| `ca.besoinavocat.premium.annuel` | Premium, par année | 507,00 $ : **impossible chez Amazon** (plafond 399,99 $ CAD par période), non créé dans la console | n/a |
+
+Console Amazon (1er décembre 2026) : abonnement parent `ca.besoinavocat.membre` (annuel 195 $ et mensuel 24,70 $) et
+`ca.besoinavocat.premium` (**mensuel 63,70 $ seulement** : choix du propriétaire du 1er décembre 2026 à 21:44 UTC, puisque
+507 $ par année dépasse le plafond d'Amazon). Essai gratuit 14 jours sur chaque durée; prix des autres pays calculés
+par Amazon à partir du prix CAD. Les deux sont « Ready to Submit » : la soumission (Submit IAP) attend le oui du
+propriétaire. Le portail reconnaît encore les cinq SKU (sans effet tant qu'Amazon ne les vend pas); l'app n'affiche
+que les durées qu'Amazon lui rend comme offertes, donc Premium au mois seulement.
+
+- L'app achète, puis envoie `{ userId, receiptId }` à `POST /api/billing/amazon`. Le portail vérifie le reçu auprès du
+  Receipt Verification Service d'Amazon et l'inscrit dans `billing_subscriptions` (`amzn_…`). L'app ne confirme
+  l'achat à Amazon (notifyFulfillment) qu'après cette vérification. Un reçu ne sert qu'à un compte BesoinAvocat.
+- La lecture de « Mon forfait » (`GET /api/billing`) revérifie les reçus Amazon toutes les 12 heures, et chaque heure
+  quand une période arrive à terme. Trois jours sans vérification réussie : le forfait retombe à Découverte.
+- Coolify (application du portail) : `BESOINAVOCAT_AMAZON_SHARED_SECRET` (clé partagée du compte développeur Amazon,
+  page « Shared Key » des réglages du compte), **posée en production par le propriétaire le 1er décembre 2026**. C'est
+  le seul nom lu; `BESOINAVOCAT_AMAZON_SHARED_KEY` a été retiré de Coolify et n'est plus lu. Facultatif :
+  `BESOINAVOCAT_AMAZON_RVS_SANDBOX=true` pour accepter les achats faits avec l'App Tester d'Amazon.
+- L'APK pour Amazon est construit avec `-PbesoinavocatStore=amazon` (SDK Amazon, récepteur). L'AAB pour Google Play
+  n'a ni le SDK ni le bouton d'achat (CI : `mobile.yml`).
+- La clé publique de l'app `AppstoreAuthenticationKey.pem` n'est jamais dans le dépôt (règle de Matt, `*.pem` ignoré) :
+  elle reste sur le PC dans `BESOINAVOCAT\AMAZON`, et `mobile/store-kit/SIGNER.ps1` l'ajoute dans `assets/` de l'APK
+  Amazon juste avant la signature, sans en afficher le contenu. La CI rejoue cette étape avec une fausse clé jetable
+  et vérifie qu'elle est dans l'APK Amazon et absente de l'AAB Google Play.
+
 ## 5. Ce qui n'est pas fait (volontairement)
 
 - Engagement d'un an du forfait avocat mensuel : Stripe Checkout ne sait pas l'imposer; il est écrit dans les conditions et dans la métadonnée de l'abonnement. Dans le portail client de Stripe, désactiver l'annulation immédiate pour ce prix si l'on veut le faire respecter techniquement.

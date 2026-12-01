@@ -7,6 +7,8 @@ import { File } from 'expo-file-system';
 import { PORTAL_ORIGIN, SESSION_COOKIE } from './config';
 import { sessionFromSetCookie } from './cookie';
 import type * as T from './types';
+import { isAmazonBuild } from '../../modules/amazon-iap';
+import { amazonErrorMessage } from './amazon';
 
 const TOKEN_KEY = 'ba.session.v1';
 let token: string | null = null;
@@ -64,7 +66,9 @@ async function request<R>(method: string, path: string, body?: unknown, extra?: 
   if (text) { try { data = JSON.parse(text); } catch { data = null; } }
   if (!response.ok) {
     const code = data?.error?.code ?? data?.code ?? `HTTP_${response.status}`;
-    const message = data?.error?.message ?? data?.message ?? messageFor(response.status);
+    const raw = data?.error?.message ?? data?.message ?? messageFor(response.status);
+    // Version Amazon : un refus « forfait requis » renvoie à l'achat Amazon de l'app, jamais à une carte.
+    const message = isAmazonBuild ? amazonErrorMessage(code, raw) : raw;
     if (response.status === 401 && token) { await saveSession(null); onUnauthorized?.(); }
     throw new ApiError(response.status, code, message);
   }
@@ -101,6 +105,8 @@ export const api = {
   me: () => request<{ user: T.User }>('GET', '/api/me'),
   capabilities: () => request<T.Capabilities>('GET', '/api/capabilities'),
   billing: () => request<T.Billing>('GET', '/api/billing'),
+  // Reçu d'un achat Amazon : le portail le vérifie chez Amazon avant d'activer le forfait (lib/billing-amazon.mjs).
+  amazonReceipt: (body: { userId: string; receiptId: string }) => request<T.AmazonVerification>('POST', '/api/billing/amazon', body),
   upcoming: (days = 30) => request<{ deadlines: T.Deadline[] }>('GET', `/api/deadlines/upcoming?days=${days}`),
   search: (q: string) => request<{ results: T.SearchHit[] }>('GET', `/api/search?q=${enc(q)}`),
 
@@ -137,7 +143,9 @@ export const api = {
     let data: any = null;
     try { data = JSON.parse(result.body); } catch { data = null; }
     if (result.status < 200 || result.status >= 300) {
-      throw new ApiError(result.status, data?.error?.code ?? `HTTP_${result.status}`, data?.error?.message ?? messageFor(result.status));
+      const code = data?.error?.code ?? `HTTP_${result.status}`;
+      const raw = data?.error?.message ?? messageFor(result.status);
+      throw new ApiError(result.status, code, isAmazonBuild ? amazonErrorMessage(code, raw) : raw);
     }
     return data as { document: T.Document };
   },

@@ -44,7 +44,7 @@ export type Capabilities = {
   caseMatching: { domains: Domain[] };
   maxDocumentBytes: number;
   caseStorageQuotaBytes: number;
-  billing: { configured: boolean; enforced: boolean };
+  billing: { configured: boolean; enforced: boolean; amazon?: boolean };
 };
 
 export type Plan = { id: string; label: string; rank: number; tagline: string; storageBytes: number; maxCases: number | null; video: boolean; prices: { month?: number; year?: number }; features: string[] };
@@ -59,7 +59,10 @@ export type Billing = {
   plan?: { id: string; label: string; source: string };
   trial?: { endsAt?: string; active?: boolean } | null;
   usage?: { bytes: number; quotaBytes: number; percent: number; cases: number; maxCases: number | null } | null;
+  subscriptions?: { member?: Subscription | null; premium?: Subscription | null };
 };
+export type Subscription = { status: string; live: boolean; currentPeriodEnd?: string | null; cancelAtPeriodEnd?: boolean; store?: 'amazon' | 'stripe' };
+export type AmazonVerification = { verified: boolean; item: 'member' | 'premium'; interval: string; status: string; currentPeriodEnd: string; cancelAtPeriodEnd: boolean };
 
 export type LawyerMe = { account: { name?: string; domains?: string[]; [k: string]: unknown } | null; cases: Case[]; domains: Domain[]; trialDays: number };
 export type ReadyCase = { id: string; title: string; domain: string; domainLabel: string; summary: string; documents?: number; readyAt: string };

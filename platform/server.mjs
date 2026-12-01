@@ -34,6 +34,7 @@ import { createCanlii } from './lib/canlii.mjs';
 import { createClio } from './lib/clio.mjs';
 import { createMembership, membershipConfiguration } from './lib/membership.mjs';
 import { billingConfiguration, createBilling } from './lib/billing.mjs';
+import { amazonConfiguration, createAmazonBilling } from './lib/billing-amazon.mjs';
 import { createLawyerAccounts, lawyerAccountsConfiguration, sameName } from './lib/lawyer-accounts.mjs';
 import { createFirmsDirectory, firmsDirectoryConfiguration } from './lib/firms-directory.mjs';
 import { createClientAccounts } from './lib/client-accounts.mjs';
@@ -189,6 +190,36 @@ function audio(res, { bytes, type }) {
   return res.end(bytes);
 }
 
+// Décision du propriétaire du 1er décembre 2026 : le WordPress de MochaHost est retiré; besoinavocat.ca et
+// www.besoinavocat.ca mènent au portail bâti depuis ce dépôt. Le portail garde une seule adresse (APP_ORIGIN,
+// portail.besoinavocat.ca par défaut) : la connexion Google, les retours Stripe et des connecteurs, les avis push et
+// l'app Google Play y sont liés. Les autres noms reçus par Coolify sont donc renvoyés (301, ou 308 hors GET/HEAD) vers
+// cette adresse, en gardant le chemin des pages du portail. Les anciennes adresses du WordPress vont à leur page
+// du portail, et toute autre adresse à l'accueil. BESOINAVOCAT_REDIRECT_HOSTS remplace la liste des noms (vide : aucun).
+const LEGACY_SITE_PATHS = new Map([
+  ['/tableau-de-bord', '/?signup=1'], ['/tableau-de-bord/', '/?signup=1'],
+  ['/professionnels', '/avocat'], ['/professionnels/', '/avocat'],
+  ['/faq', '/aide'], ['/faq/', '/aide'],
+]);
+export function domainRedirect({ host = '', url = '/', method = 'GET' } = {}, env = {}) {
+  const list = env.BESOINAVOCAT_REDIRECT_HOSTS === undefined ? 'besoinavocat.ca,www.besoinavocat.ca' : String(env.BESOINAVOCAT_REDIRECT_HOSTS);
+  const hosts = new Set(list.split(',').map(value => value.trim().toLowerCase()).filter(value => /^[a-z0-9.-]{1,253}$/u.test(value)));
+  const name = String(host).trim().toLowerCase().replace(/:\d{1,5}$/u, '').replace(/\.$/u, '');
+  if (!hosts.has(name)) return null;
+  let origin = 'https://portail.besoinavocat.ca';
+  try { const u = new URL(env.APP_ORIGIN || ''); if (u.protocol === 'https:') origin = u.origin; } catch { /* défaut */ }
+  if (new URL(origin).hostname === name) return null;
+  const raw = String(url || '/');
+  const path = raw.split('?')[0] || '/';
+  const query = raw.includes('?') ? raw.slice(raw.indexOf('?')) : '';
+  const safe = path.startsWith('/') && !path.startsWith('//') && !/[\\\s]/u.test(path);
+  let target = '/';
+  if (safe && LEGACY_SITE_PATHS.has(path)) target = LEGACY_SITE_PATHS.get(path);
+  else if (safe && (assets.has(path) || path.startsWith('/api/') || path.startsWith('/.well-known/') || path === '/auth/callback' || path === '/partager')) target = path + query;
+  const status = method === 'GET' || method === 'HEAD' ? 301 : 308;
+  return { status, location: origin + target };
+}
+
 // Digital Asset Links for the Google Play app (Trusted Web Activity) that opens this portal full screen.
 // BESOINAVOCAT_ANDROID_CERT_SHA256: one or more SHA-256 signing-certificate fingerprints (AA:BB:…, comma separated),
 // copied from Play Console › App integrity. BESOINAVOCAT_ANDROID_PACKAGE: the app id (default ca.besoinavocat.portail).
@@ -331,6 +362,8 @@ export function createApp({
   // le paiement est raccordé; la garde des pièces s'exécute dans la transaction d'ajout.
   const billing = createBilling({ db: store.db, config: billingConfiguration(env), fetch: paymentsFetch, clock, isClient: clients.has, isLawyer: accounts.has, cardTrial: env.BESOINAVOCAT_CARD_TRIAL !== 'false' });
   store.setUploadGuard((actor, caseId, info) => billing.checkUpload(actor, caseId, info));
+  // Achats faits dans l'app Android de l'Amazon Appstore (+30 %, propriétaire 1er décembre 2026), vérifiés chez Amazon.
+  const amazonBilling = createAmazonBilling({ db: store.db, billing, config: amazonConfiguration(env), fetch: paymentsFetch, clock });
   // Accès avocat payant (propriétaire, 20 novembre 2026, D-044) : 14 jours gratuits, puis 100 $ par semaine ou 300 $
   // par mois avec engagement d'un an (lib/pricing.mjs). Par défaut, l'essai expiré ne bloque que lorsque Stripe est
   // raccordé (on n'empêche jamais quelqu'un qui ne peut pas payer); BESOINAVOCAT_LAWYER_ACCESS=paid bloque même sans
@@ -975,7 +1008,8 @@ export function createApp({
     // Forfait du compte : plan, essai, espace utilisé, modules d'intégration; paiement par Stripe Checkout (D-041).
     if (path === '/api/billing' || path.startsWith('/api/billing/')) {
       if (url.search) throw invalid('Paramètre URL non autorisé.');
-      if (path === '/api/billing' && method === 'GET') return json(res, 200, billing.overview(user));
+      if (path === '/api/billing' && method === 'GET') { await amazonBilling.refresh(user).catch(() => 0); return json(res, 200, billing.overview(user)); }
+      if (path === '/api/billing/amazon' && method === 'POST') return json(res, 201, await amazonBilling.receipt(user, await readJson(req, 2048)));
       if (path === '/api/billing/checkout' && method === 'POST') return json(res, 201, await billing.checkout(user, await readJson(req, 256)));
       if (path === '/api/billing/portal' && method === 'POST') { fields(await readJson(req, 128, { allowEmpty: true }), []); return json(res, 201, await billing.portal(user)); }
       throw new HttpError(404, 'NOT_FOUND', 'Ressource introuvable.');
@@ -1052,7 +1086,7 @@ export function createApp({
       if (integration[2] === 'connect') billing.checkPlugin(user, integration[1]);
       return json(res, 200, integration[2] === 'connect' ? integrations.connect(user, integration[1]) : await integrations.disconnect(user, integration[1]));
     }
-    if (path === '/api/capabilities' && method === 'GET') return json(res, 200, { intakeReview: intake.isReviewer(user), lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays, account: accounts.has(user) }, clientAccount: clients.has(user), caseMatching: { domains: matching.domains }, ai: assistant.configured(), structuredSearch: true, telephony: telephony.overview(user), video: { builtIn: true }, documentGeneration: true, documentRequests: true, deadlines: true, calendarFeed: calendarFeed.configured(), signatures: signatures.ready(), emailNotices: notifications.configured(), canlii: canlii.configured(), clio: clio.ready(), auditSeal: true, payments: false, lawyerSubscription: membershipConfiguration(env).configured, lawyerAccessFree, lawyerAccessEnforced, billing: { configured: billing.configured(), enforced: billing.enforced() }, addons: publicAddonCatalog(), communications: { appointments: true, manualServerTimer: true, providers: COMMUNICATION_PROVIDERS, billingEnabled: false }, integrations: { engineReady: integrations.engineReady() }, maxDocumentBytes: MAX_DOCUMENT_BYTES, caseStorageQuotaBytes: CASE_STORAGE_QUOTA_BYTES, pageCitations: true });
+    if (path === '/api/capabilities' && method === 'GET') return json(res, 200, { intakeReview: intake.isReviewer(user), lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays, account: accounts.has(user) }, clientAccount: clients.has(user), caseMatching: { domains: matching.domains }, ai: assistant.configured(), structuredSearch: true, telephony: telephony.overview(user), video: { builtIn: true }, documentGeneration: true, documentRequests: true, deadlines: true, calendarFeed: calendarFeed.configured(), signatures: signatures.ready(), emailNotices: notifications.configured(), canlii: canlii.configured(), clio: clio.ready(), auditSeal: true, payments: false, lawyerSubscription: membershipConfiguration(env).configured, lawyerAccessFree, lawyerAccessEnforced, billing: { configured: billing.configured(), enforced: billing.enforced(), amazon: amazonBilling.configured() }, addons: publicAddonCatalog(), communications: { appointments: true, manualServerTimer: true, providers: COMMUNICATION_PROVIDERS, billingEnabled: false }, integrations: { engineReady: integrations.engineReady() }, maxDocumentBytes: MAX_DOCUMENT_BYTES, caseStorageQuotaBytes: CASE_STORAGE_QUOTA_BYTES, pageCitations: true });
     // Annuaire des clients de l'avocat ou du responsable (lot 17b) : les personnes clientes de ses dossiers, jamais au-delà.
     if (path === '/api/clients') {
       if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Méthode non autorisée.');
@@ -1317,6 +1351,11 @@ export function createApp({
   const app = createServer({ maxHeaderSize: 16384, requestTimeout: 30000, headersTimeout: 15000 }, (req, res) => {
     securityHeaders(res, req.url || '');
     if (draining) res.setHeader('Connection', 'close');
+    const moved = domainRedirect({ host: req.headers.host, url: req.url, method: req.method }, env);
+    if (moved) {
+      res.writeHead(moved.status, { Location: moved.location, 'Cache-Control': 'public, max-age=3600', 'Content-Length': '0' });
+      return res.end();
+    }
     route(req, res).catch(error => {
       if (res.headersSent) return res.destroy();
       const safe = error instanceof HttpError ? error : new HttpError(500, 'INTERNAL_ERROR', 'Une erreur interne empêche cette opération.');

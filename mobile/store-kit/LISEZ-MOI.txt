@@ -8,11 +8,14 @@ Votre clé de signature ne quitte jamais votre PC. Rien n'est envoyé sur Intern
    - Le fichier signing.keystore ET signing-key-info.txt du ZIP PWABuilder de BesoinAvocat
      (déjà sur votre PC, dossier BESOINAVOCAT). Il faut la même clé pour que Google accepte la mise à jour.
    (Si la clé n'est pas dans le dossier, une fenêtre vous demande de la choisir.)
+   - Pour Amazon : le fichier AppstoreAuthenticationKey.pem (console Amazon de l'app) doit être dans
+     BESOINAVOCAT\AMAZON. SIGNER.bat l'ajoute à l'APK Amazon sans l'afficher. Il n'est jamais mis dans GitHub.
+     (S'il n'est pas trouvé, une fenêtre vous demande de le choisir.)
 3. Double-cliquez sur SIGNER.bat.
    - Si Java n'est pas installé, la page de téléchargement gratuite s'ouvre : installez-le, puis recommencez.
 4. À la fin, le dossier s'ouvre avec deux nouveaux fichiers :
    - ...-v2-google-play.aab : à téléverser dans Google Play Console (Tests > Nouvelle version).
    - ...-v2-amazon.apk      : à téléverser dans Amazon Appstore (Nouvelle version > Fichiers).
 
-Le numéro de version (2.0.0, code 100) est plus élevé que celui de la version PWABuilder :
+Le numéro de version (2.1.0, code 101) est plus élevé que celui de la version PWABuilder :
 les magasins l'acceptent comme une mise à jour, au même nom de paquet.

@@ -298,7 +298,9 @@ export function createApp({
   const matching = createCaseMatching({ db: store.db, access: store.access, audit: store.audit, clock });
   // Fiche de demande (30 novembre 2026) : les réponses de /demande suivent la personne jusqu'à son premier dossier.
   const fiches = createCaseIntake({ db: store.db, access: store.access, audit: store.audit, clock });
-  browserSessions ??= createBrowserSessions({ config: browserSessionConfiguration(env), fetchImpl: identityFetch, now: clock, extraGrants: subject => accounts.grantFor(subject) ?? clients.grantFor(subject) });
+  browserSessions ??= createBrowserSessions({ config: browserSessionConfiguration(env), fetchImpl: identityFetch, now: clock, extraGrants: subject => accounts.grantFor(subject) ?? clients.grantFor(subject),
+    // Lot 65 : coupure « Déconnecter mes autres appareils » (loginDevices est créé plus bas, lu seulement à la requête).
+    sessionCutoff: (tenantId, subject) => loginDevices.cutoff(tenantId, subject) });
   if (!browserSessions || ['login', 'resolve', 'logout', 'assertMutation', 'clear'].some(name => typeof browserSessions[name] !== 'function')) throw new TypeError('Invalid browser session adapter');
   const loginConfigured = browserSessions.configured === true;
   const emailCodeConfigured = loginConfigured && browserSessions.emailCodeConfigured === true;
@@ -764,7 +766,15 @@ export function createApp({
     }
     // Open deadlines of every case of the user in the next days (lib/deadlines.mjs).
     // Sécurité de mon compte (lot 53).
-    if (path === '/api/security/activity' && method === 'GET') return json(res, 200, securityActivity.read(user));
+    if (path === '/api/security/activity' && method === 'GET') return json(res, 200, { ...securityActivity.read(user), canSignOutOthers: hasSessionCookie && typeof browserSessions.sessionKey === 'function' });
+    // Lot 65 : déconnecter tous mes autres appareils (sessions du navigateur seulement; celle-ci reste ouverte).
+    if (path === '/api/security/sign-out-others') {
+      if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Méthode non autorisée.');
+      fields(await readJson(req, 128, { allowEmpty: true }), []);
+      const keepKey = hasSessionCookie && typeof browserSessions.sessionKey === 'function' ? browserSessions.sessionKey(cookieHeader) : null;
+      if (!keepKey) throw new HttpError(409, 'SESSION_REQUIRED', 'Cette action se fait depuis le portail ouvert dans un navigateur.');
+      return json(res, 200, loginDevices.signOutOthers(user, keepKey));
+    }
     // Service à la clientèle (lot 52).
     // Lot 58 : vérification du numéro du Barreau des avocats, par l'équipe de soutien seulement.
     if (path === '/api/support/lawyers' || path.startsWith('/api/support/lawyers/')) {

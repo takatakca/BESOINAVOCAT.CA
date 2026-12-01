@@ -13,6 +13,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 65 (2026-12-01) : « Déconnecter mes autres appareils »
+
+- Dans Réglages, « Sécurité de mon compte », sous la liste des appareils : un bouton « Déconnecter mes autres appareils ». Le premier clic demande « Confirmer », le second ferme toutes les autres sessions ouvertes dans un navigateur. L'appareil qui fait la demande reste connecté; les autres devront entrer un nouveau code. La ligne « Autres appareils déconnectés » s'ajoute au journal de sécurité.
+- Le serveur garde, par personne, l'heure de coupure et l'empreinte (hachée) de la session à garder, dans la table session_cutoffs (sauvegardée). Toute session ouverte avant cette heure est refusée, puis effacée. Le bouton n'apparaît que pour une session de navigateur (pas pour un accès par jeton).
+- Le portail relance une seule fois, sans rien afficher, une lecture refusée par le plafond du lot 63, après la pause demandée (au plus 5 s). Une écriture n'est jamais relancée toute seule.
+
 ## Lot 64 (2026-12-01) : réponses rapides avant d'écrire au service à la clientèle
 
 - Au-dessus du formulaire « Nouvelle demande d'aide », 5 réponses se déplient : code de connexion, ajout de pièces, appel suspect (avec le code d'appel et un lien vers /securite), rendez-vous et visioconférence, intégrations.

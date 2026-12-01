@@ -21,6 +21,9 @@ export function createLoginDevices({ db, audit, onNewDevice = () => {}, clock = 
       tenantId TEXT NOT NULL, subject TEXT NOT NULL, deviceHash TEXT NOT NULL, label TEXT NOT NULL,
       firstSeen TEXT NOT NULL, lastSeen TEXT NOT NULL, PRIMARY KEY (tenantId, subject, deviceHash)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS session_cutoffs (
+      tenantId TEXT NOT NULL, subject TEXT NOT NULL, cutoff INTEGER NOT NULL, keepKey TEXT NOT NULL, PRIMARY KEY (tenantId, subject)
+    ) STRICT;
   `);
   const sql = query => db.prepare(query);
   return {
@@ -43,6 +46,20 @@ export function createLoginDevices({ db, audit, onNewDevice = () => {}, clock = 
       audit(user, null, 'security.new_device', null, { label });
       try { onNewDevice(user, label); } catch { /* l'avis ne bloque jamais la connexion */ }
       return { known: false, first: false, label };
+    },
+    // Lot 65 : « Déconnecter mes autres appareils ». Toute session ouverte avant ce moment est refusée, sauf celle
+    // qui a fait la demande (keepKey = empreinte de son jeton, jamais le jeton lui-même). Les autres appareils
+    // devront entrer un nouveau code. Rien n'est supprimé du journal.
+    signOutOthers(user, keepKey) {
+      if (!user?.tenantId || !user?.subject || typeof keepKey !== 'string' || !keepKey) throw new Error('signOutOthers requires a browser session');
+      const at = clock();
+      sql('INSERT INTO session_cutoffs (tenantId,subject,cutoff,keepKey) VALUES (?,?,?,?) ON CONFLICT(tenantId,subject) DO UPDATE SET cutoff=excluded.cutoff, keepKey=excluded.keepKey')
+        .run(user.tenantId, user.subject, at, keepKey);
+      audit(user, null, 'security.sign_out_others', null, {});
+      return { signedOutOthers: true, at: new Date(at).toISOString() };
+    },
+    cutoff(tenantId, subject) {
+      return sql('SELECT cutoff, keepKey FROM session_cutoffs WHERE tenantId=? AND subject=?').get(tenantId, subject) ?? null;
     },
     list(user) {
       return sql('SELECT label, firstSeen, lastSeen FROM login_devices WHERE tenantId=? AND subject=? ORDER BY lastSeen DESC').all(user.tenantId, user.subject);

@@ -588,6 +588,8 @@
   }
 
   // ---------- Sécurité de mon compte (lot 53, lib/security-activity.mjs) ----------
+  // Lot 65 : premier clic = armer (le bouton demande confirmation), second clic = déconnecter les autres appareils.
+  let signOutArmed = false;
   async function paintSecurity(node) {
     if (bridge.isDemo()) { node.innerHTML = demo('Sécurité de mon compte'); return; }
     const o = await api('/api/security/activity');
@@ -597,7 +599,7 @@
     const mine = o.mine.length ? `<ul class="security-list">${o.mine.map(m => `<li><span class="security-dot" data-tone="${m.action.endsWith('invalid') || m.action.endsWith('blocked') || m.action.endsWith('denied') ? 'late' : 'ok'}" aria-hidden="true"></span><span><strong>${esc(m.label)}</strong><small>${m.detail ? `${esc(m.detail)} · ` : ''}${m.caseTitle ? `${esc(m.caseTitle)} · ` : ''}${esc(when(m.at))}</small></span></li>`).join('')}</ul>` : empty('Aucune activité de sécurité depuis 30 jours.');
     // Lot 57 : les appareils qui ont ouvert ce compte (navigateur et système seulement, jamais l'adresse IP).
     const devices = (o.devices || []).length ? `<ul class="security-list">${o.devices.map(d => `<li><span class="security-dot" data-tone="ok" aria-hidden="true"></span><span><strong>${esc(d.label)}</strong><small>Première fois ${esc(when(d.firstSeen))} · dernière fois ${esc(when(d.lastSeen))}</small></span></li>`).join('')}</ul>
-      <p class="table-subtext">Un appareil que vous ne reconnaissez pas ? Changez votre mot de passe ou votre accès Google, puis signalez-le.</p><div class="tile-actions"><button type="button" class="button small subtle" data-live-action="support-report">${icon('info')}Signaler une connexion douteuse</button></div>` : empty('Aucun appareil noté pour l’instant.');
+      <p class="table-subtext">Un appareil que vous ne reconnaissez pas ? Déconnectez vos autres appareils, vérifiez votre accès Google ou votre courriel, puis signalez-le.</p><div class="tile-actions">${o.canSignOutOthers ? `<button type="button" class="button small" data-live-action="sign-out-others">${icon('lock')}${signOutArmed ? 'Confirmer : déconnecter les autres appareils' : 'Déconnecter mes autres appareils'}</button>` : ''}<button type="button" class="button small subtle" data-live-action="support-report">${icon('info')}Signaler une connexion douteuse</button></div>` : empty('Aucun appareil noté pour l’instant.');
     node.innerHTML = `<div class="panel-heading"><div><h2>Sécurité de mon compte</h2><p>Les 30 derniers jours, tirés du journal du portail. Rien n’est ajouté ni supprimé à la main.</p></div><span class="badge outline">Journal</span></div>
       <div class="panel-body"><h3 class="security-h">Alertes de vos dossiers</h3>${alerts}<h3 class="security-h">Votre activité</h3>${mine}<h3 class="security-h">Appareils qui ont ouvert votre compte</h3>${devices}<p class="table-subtext"><a href="/securite">Comment BesoinAvocat vous protège de la fraude</a></p></div>`;
   }
@@ -998,6 +1000,13 @@
     else if (action === 'notice-remove') { await post('/api/notifications/remove'); repaint('notices'); bridge.notify('Adresse retirée. Aucun avis ne sera envoyé.'); }
     else if (action === 'clio-time') { const r = await post(`${caseBase()}/clio/time`); repaint('case-clio'); bridge.notify(`${r.sent} entrée${r.sent > 1 ? 's' : ''} de temps envoyée${r.sent > 1 ? 's' : ''} à Clio.`); }
     else if (action === 'feed-create') { feedLink = await post('/api/calendar-feed', { detail: document.getElementById('feed-detail')?.value || 'discreet' }); repaint('calendar-feed'); bridge.notify('Lien d’agenda créé. Copiez-le avant de quitter la page.'); }
+    else if (action === 'sign-out-others') {
+      if (!signOutArmed) { signOutArmed = true; repaint('security'); return; }
+      signOutArmed = false;
+      await post('/api/security/sign-out-others');
+      repaint('security');
+      bridge.notify('Vos autres appareils sont déconnectés. Ils devront entrer un nouveau code pour revenir.');
+    }
     else if (action === 'feed-revoke') { await post('/api/calendar-feed/revoke'); feedLink = null; repaint('calendar-feed'); bridge.notify('Lien d’agenda désactivé.'); }
     else if (action === 'feed-copy') { const field = document.getElementById('feed-url'); if (field) { try { await navigator.clipboard.writeText(field.value); bridge.notify('Lien copié.'); } catch { field.select(); bridge.notify('Sélectionné : copiez avec Ctrl+C.'); } } }
     else if (action === 'member-unlink') { cache.overview = await post('/api/telephony/member/unlink'); repaint('phone'); }

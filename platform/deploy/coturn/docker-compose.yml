@@ -22,7 +22,6 @@ services:
       - --no-tls
       - --no-dtls
       - --no-multicast-peers
-      - --no-loopback-peers
       - --stale-nonce=600
       - --user-quota=12
       - --total-quota=300

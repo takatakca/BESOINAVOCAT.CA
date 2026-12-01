@@ -54,5 +54,6 @@ test('lot 95: my data export has my account, cases, my own messages and activity
 
 test('lot 95: the security panel offers the download', async () => {
   const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
-  assert.match(live, /<a class="button small" href="\/api\/me\/export" download="mes-renseignements-besoinavocat\.json">\$\{icon\('download'\)\}Télécharger mes renseignements<\/a>/u);
+  // Lot 98 : bouton qui télécharge par l'API (refus affichés en clair).
+  assert.match(live, /<button type="button" class="button small" data-live-action="privacy-export">\$\{icon\('download'\)\}Télécharger mes renseignements<\/button>/u);
 });

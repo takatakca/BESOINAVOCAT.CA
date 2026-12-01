@@ -23,7 +23,7 @@ import { createDeadlines } from './lib/deadlines.mjs';
 import { createCallVerification } from './lib/call-verification.mjs';
 import { createSupport } from './lib/support.mjs';
 import { createCspReports, readReportBody } from './lib/csp-reports.mjs';
-import { createPersonalExport } from './lib/personal-export.mjs';
+import { createPersonalExport, EXPORTS_PER_DAY } from './lib/personal-export.mjs';
 import { createLoginDevices } from './lib/login-devices.mjs';
 import { createSecurityActivity } from './lib/security-activity.mjs';
 import { calendarFeedConfiguration, createCalendarFeed } from './lib/calendar-feed.mjs';
@@ -830,6 +830,11 @@ export function createApp({
     // Lot 95 : copie de mes renseignements (Loi 25, portabilité), en JSON. Notée dans « Votre activité ».
     if (path === '/api/me/export' && method === 'GET') {
       if (url.search) throw invalid('Paramètre URL non autorisé.');
+      // Lot 98 : plafond quotidien (anti-aspiration). Retry-After en secondes, une heure.
+      if (personalExport.recentCount(user) >= EXPORTS_PER_DAY) {
+        res.setHeader('Retry-After', '3600');
+        throw new HttpError(429, 'EXPORT_LIMIT', `Vous avez déjà téléchargé ${EXPORTS_PER_DAY} copies de vos renseignements dans les dernières 24 heures. Réessayez plus tard.`);
+      }
       const data = personalExport.build(user);
       store.audit(user, null, 'privacy.exported', null, {});
       res.statusCode = 200;

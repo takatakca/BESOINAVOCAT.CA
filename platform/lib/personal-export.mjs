@@ -4,6 +4,8 @@
 // aucun secret (jeton, empreinte de code, clé de navigateur, identifiant d'appareil) ne sort, et rien de ce qu'une
 // autre personne a écrit dans un dossier n'y est copié (les pièces se téléchargent dossier par dossier).
 const LIMIT = 1000;
+// Lot 98 : au plus 5 copies par 24 h. Une session volée ne peut pas aspirer le compte en boucle, et la requête est lourde.
+export const EXPORTS_PER_DAY = 5;
 
 export function createPersonalExport({ db, clock = Date.now }) {
   const exists = new Map();
@@ -62,5 +64,10 @@ export function createPersonalExport({ db, clock = Date.now }) {
       activite: all('audit_events', `SELECT action, caseId, createdAt FROM audit_events WHERE tenantId=? AND subject=? ORDER BY createdAt DESC LIMIT ${LIMIT}`, t, s),
     };
   }
-  return { build };
+  // Nombre de copies déjà téléchargées dans les dernières 24 h (lu dans le journal, donc vrai après un redémarrage).
+  function recentCount(user) {
+    const since = new Date(clock() - 86_400_000).toISOString();
+    return one('audit_events', "SELECT COUNT(*) AS n FROM audit_events WHERE tenantId=? AND subject=? AND action='privacy.exported' AND createdAt>?", user.tenantId, user.subject, since)?.n ?? 0;
+  }
+  return { build, recentCount };
 }

@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { HttpError, externalIdentifier, fields, identifier, invalid, text } from './validation.mjs';
+import { HttpError, displayName, externalIdentifier, fields, identifier, invalid, text } from './validation.mjs';
 import { validDomains } from './case-matching.mjs';
 
 // Espace avocat : inscription libre d'un avocat, essai gratuit, et rattachement aux dossiers de ses clients.
@@ -71,9 +71,9 @@ export function createLawyerAccounts({ db, store, audit, config = lawyerAccounts
   function profileInput(body, required = ['name']) {
     fields(body, ['name', 'barNumber', 'firm', 'domains'], required);
     return {
-      name: text(body.name, 'Nom', 160).trim(),
+      name: displayName(body.name, 'Nom', 160),
       barNumber: text(body.barNumber, 'Numéro de membre du Barreau', 40, { optional: true }).trim(),
-      firm: text(body.firm, 'Cabinet', 160, { optional: true }).trim(),
+      firm: displayName(body.firm, 'Cabinet', 160, { firm: true, optional: true }),
       domains: validDomains(body.domains),
     };
   }

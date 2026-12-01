@@ -73,6 +73,19 @@ export function checkFileName(name) {
   return name;
 }
 
+// Lot 89 : un nom affiché aux autres personnes d'un dossier ne peut pas se faire passer pour BesoinAvocat ou pour son
+// équipe (« Service à la clientèle », « Équipe BesoinAvocat », « Sécurité »…), ni cacher du texte par un caractère
+// d'inversion du sens d'écriture. Le nom d'un cabinet peut contenir « Services », mais jamais la marque.
+const flatText = value => value.normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toLowerCase();
+const BRAND = value => /besoinavocat|takatak/u.test(flatText(value).replace(/[^a-z0-9]/gu, '').replace(/0/gu, 'o').replace(/1/gu, 'l'));
+const STAFF = /\b(?:support|soutien|service (?:a la )?client(?:ele)?|service clients?|customer service|equipe|team|administrat\w*|admin|moderat\w*|securite|security|staff|helpdesk|assistance technique)\b/u;
+export function displayName(value, label = 'Nom', max = 160, { firm = false, optional = false } = {}) {
+  const name = text(value, label, max, { optional }).trim();
+  if (BIDI_CONTROLS.test(name)) throw invalid(`${label} contient des caractères invisibles. Retapez-le sans copier-coller.`);
+  if (BRAND(name) || (!firm && STAFF.test(flatText(name)))) throw invalid(`${label} ne peut pas reprendre le nom de BesoinAvocat ou de son équipe. Inscrivez votre propre nom.`);
+  return name;
+}
+
 export function invalid(message = 'Les données transmises sont invalides.') {
   return new HttpError(400, 'INVALID_INPUT', message);
 }

@@ -677,3 +677,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 07:45 UTC — Dashboard — DÉBUT ET PR lot 87 : liens qui imitent besoinavocat.ca signalés dans les messages reçus. Fichiers : public/app.js, test/lookalike-links.test.mjs.
 - 2026-12-01 08:05 UTC — Dashboard — FUSION lot 87 : PR #211 fusionnée (41cfcdf), déploiement demandé.
 - 2026-12-01 08:20 UTC — Dashboard — DÉBUT ET PR lot 88 : scripts, styles, polices et icônes du portail revalidés (ETag) et gardés en mémoire. Fichiers : server.mjs, test/asset-revalidation.test.mjs, test/demande.test.mjs (attente de cache seulement).
+- 2026-12-01 08:35 UTC — Dashboard — FUSION lot 88 : PR #212 fusionnée (759902a), déploiement demandé.
+- 2026-12-01 08:50 UTC — Dashboard — DÉBUT ET PR lot 89 : noms qui imitent BesoinAvocat ou son équipe refusés. Fichiers : lib/validation.mjs, lib/client-accounts.mjs, lib/lawyer-accounts.mjs, server.mjs, test/impersonation-names.test.mjs.

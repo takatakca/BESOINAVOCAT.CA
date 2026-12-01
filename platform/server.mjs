@@ -41,7 +41,7 @@ import { createAuditSeal } from './lib/audit-seal.mjs';
 import { createDocumentGenerator } from './lib/document-generator.mjs';
 import { createCaseTimeline } from './lib/case-timeline.mjs';
 import { bordereau, exhibitName, readme, safeFileName, writeZip } from './lib/court-package.mjs';
-import { HttpError, fields, text, invalid, identifier, caseInput, documentInput, documentHeaderInput, readJson, readRawBody, MAX_DOCUMENT_JSON_BYTES, MAX_DOCUMENT_BYTES, CASE_STORAGE_QUOTA_BYTES } from './lib/validation.mjs';
+import { HttpError, fields, text, displayName, invalid, identifier, caseInput, documentInput, documentHeaderInput, readJson, readRawBody, MAX_DOCUMENT_JSON_BYTES, MAX_DOCUMENT_BYTES, CASE_STORAGE_QUOTA_BYTES } from './lib/validation.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(HERE, 'public');
@@ -665,7 +665,7 @@ export function createApp({
         let intent = null;
         if (mode === 'signup') {
           if (body.consent !== true) throw invalid('Le consentement aux conditions d’utilisation est requis.');
-          intent = { signup: { name: body.name === undefined || body.name === '' ? '' : text(body.name, 'Nom', 160).trim() } };
+          intent = { signup: { name: body.name === undefined || body.name === '' ? '' : displayName(body.name, 'Nom', 160) } };
         }
         if (body.demande !== undefined) intent = { ...(intent || {}), demande: sanitizeFiche(body.demande, clock()) };
         const started = browserSessions.googleStart({ intent });

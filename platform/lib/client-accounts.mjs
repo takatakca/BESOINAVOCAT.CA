@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { HttpError, externalIdentifier, fields, invalid, text } from './validation.mjs';
+import { HttpError, displayName, externalIdentifier, fields, invalid, text } from './validation.mjs';
 
 // Tableau de bord d'une personne cliente : inscription libre par code courriel (D-036).
 //
@@ -52,7 +52,7 @@ export function createClientAccounts({ db, audit, tenantId, clock = Date.now }) 
       if (body.consent !== true) throw invalid('Le consentement aux conditions d’utilisation est requis.');
       const email = normalizeEmail(body.email);
       if (!validEmail(email)) throw invalid('Adresse courriel invalide.');
-      const name = text(body.name, 'Nom', 160).trim();
+      const name = displayName(body.name, 'Nom', 160);
       const at = clock();
       sql('DELETE FROM client_signups WHERE expiresAt<=?').run(new Date(at).toISOString());
       sql('INSERT INTO client_signups (emailHash,name,createdAt,expiresAt) VALUES (?,?,?,?) ON CONFLICT(emailHash) DO UPDATE SET name=excluded.name,createdAt=excluded.createdAt,expiresAt=excluded.expiresAt')
@@ -83,7 +83,9 @@ export function createClientAccounts({ db, audit, tenantId, clock = Date.now }) 
       if (!externalIdentifier(subject) || typeof email !== 'string' || !validEmail(email)) throw invalid();
       const existing = sql('SELECT * FROM client_accounts WHERE subject=?').get(subject);
       if (existing?.active) return { subject, tenantId: existing.tenantId, created: false };
-      const cleanName = typeof name === 'string' && name.trim() ? text(name.trim(), 'Nom', 160) : email.split('@')[0].slice(0, 160);
+      // Lot 89 : un nom repris du courriel (« support@… ») qui imiterait l'équipe est remplacé par « Client ».
+      const safe = candidate => { try { return displayName(candidate, 'Nom', 160); } catch { return null; } };
+      const cleanName = typeof name === 'string' && name.trim() ? displayName(name.trim(), 'Nom', 160) : safe(email.split('@')[0].slice(0, 160)) ?? 'Client';
       return transaction(() => {
         const at = now();
         if (existing) sql('UPDATE client_accounts SET active=1,email=?,name=?,updatedAt=? WHERE subject=?').run(email, cleanName, at, subject);
@@ -96,7 +98,7 @@ export function createClientAccounts({ db, audit, tenantId, clock = Date.now }) 
     update(user, body) {
       fields(body, ['name'], ['name']);
       if (!accountOf(user)) throw new HttpError(404, 'NOT_A_CLIENT', 'Aucun compte client pour cette session.');
-      sql('UPDATE client_accounts SET name=?,updatedAt=? WHERE subject=? AND tenantId=?').run(text(body.name, 'Nom', 160).trim(), now(), user.subject, user.tenantId);
+      sql('UPDATE client_accounts SET name=?,updatedAt=? WHERE subject=? AND tenantId=?').run(displayName(body.name, 'Nom', 160), now(), user.subject, user.tenantId);
       return publicAccount(accountOf(user));
     },
   };

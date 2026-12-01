@@ -145,10 +145,15 @@ Stripe ne changent pas. Code : `platform/lib/billing-amazon.mjs` (portail), `mob
 | `ca.besoinavocat.membre.mensuel` | Membre, par mois | 24,70 $ | 14 jours |
 | `ca.besoinavocat.premium.mensuel` | Premium, par mois | 63,70 $ | 14 jours |
 | `ca.besoinavocat.premium.semestriel` | Premium, tous les 6 mois | 253,50 $ | 14 jours |
-| `ca.besoinavocat.premium.annuel` | Premium, par année | 507,00 $ : **refusé par Amazon** (plafond 399,99 $ CAD par période) | 14 jours |
+| `ca.besoinavocat.premium.annuel` | Premium, par année | 507,00 $ : **impossible chez Amazon** (plafond 399,99 $ CAD par période), non créé dans la console | n/a |
 
-Le choix entre six mois, 399,99 $ par année ou Premium au mois seulement appartient au propriétaire. Le portail
-reconnaît les cinq SKU; l'app n'affiche que les durées qu'Amazon lui rend comme offertes.
+Console Amazon (1er décembre 2026) : abonnement parent `ca.besoinavocat.membre` (annuel 195 $ et mensuel 24,70 $) et
+`ca.besoinavocat.premium` (mensuel 63,70 $ et six mois 253,50 $), essai gratuit 14 jours sur chaque durée, prix des
+autres pays calculés par Amazon à partir du prix CAD. Les deux sont « Ready to Submit » : la soumission (Submit IAP)
+attend le oui du propriétaire. Premium tous les 6 mois est l'option recommandée sur la carte de décision; si le
+propriétaire choisit autre chose (399,99 $ par année, ou mensuel seulement), on retire ou remplace la durée dans la
+console avant la soumission. Le portail reconnaît les cinq SKU; l'app n'affiche que les durées qu'Amazon lui rend
+comme offertes.
 
 - L'app achète, puis envoie `{ userId, receiptId }` à `POST /api/billing/amazon`. Le portail vérifie le reçu auprès du
   Receipt Verification Service d'Amazon et l'inscrit dans `billing_subscriptions` (`amzn_…`). L'app ne confirme

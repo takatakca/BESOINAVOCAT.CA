@@ -663,3 +663,5 @@ PR 167 fusionnée (squash) dans main : e4aa24b. Le contrôle « qa-sweep » a pa
 - 2026-12-01 05:10 UTC — Dashboard — DÉBUT ET PR lot 80 : avis de service publié par l'équipe (support_announcements, /api/announcement, bandeau #announcement-banner). Fichiers : lib/support.mjs, server.mjs, public/index.html, public/app.js, public/live.js, public/styles.css, tools/backup-corpus.py, test/support-announcement.test.mjs.
 - 2026-12-01 05:13 UTC — Dashboard — FUSION lot 80 : PR #204 fusionnée (6c40023).
 - 2026-12-01 05:25 UTC — Dashboard — DÉBUT ET PR lot 81 : avis de service dans l'espace avocat. Fichiers : public/avocat.js, public/avocat.css, test/support-announcement.test.mjs.
+- 2026-12-01 05:28 UTC — Dashboard — FUSION lot 81 : PR #205 fusionnée (1480bea), en ligne 04:54 UTC.
+- 2026-12-01 05:40 UTC — Dashboard — DÉBUT ET PR lot 82 : catégorie de soutien « Mes renseignements personnels » + bouton prérempli dans Sécurité de mon compte. Fichiers : lib/support.mjs, public/live.js, test/privacy-request.test.mjs.

@@ -5,7 +5,8 @@ import { HttpError, fields, identifier, invalid, text } from './validation.mjs';
 // suit sa réponse et y répond; l'équipe de soutien (réviseurs des demandes et BESOINAVOCAT_SUPPORT_AGENTS) voit la file
 // du locataire, répond, change l'état. Les messages sont en ajout seul (déclencheurs SQL). Aucun délai de réponse n'est
 // promis. Une demande « sécurité » (appel suspect, accès douteux) est marquée urgente et passe en tête de file.
-export const CATEGORIES = Object.freeze({ securite: 'Sécurité ou appel suspect', acces: 'Connexion et accès', dossier: 'Mon dossier', paiement: 'Forfait et paiement', technique: 'Problème technique', autre: 'Autre question' });
+export const CATEGORIES = Object.freeze({ securite: 'Sécurité ou appel suspect', acces: 'Connexion et accès', dossier: 'Mon dossier', paiement: 'Forfait et paiement', confidentialite: 'Mes renseignements personnels', technique: 'Problème technique', autre: 'Autre question' });
+// Lot 82 : « Mes renseignements » : demande d'accès, de copie, de correction ou de suppression (Loi 25), faite depuis le compte déjà vérifié.
 export const STATUSES = Object.freeze({ ouvert: 'Ouverte', en_cours: 'En cours', resolu: 'Résolue' });
 // Lot 68 : après une demande résolue, la personne dit si c'est réglé (comme l'avis après une course).
 export const RATINGS = Object.freeze({ regle: 'Oui, c’est réglé', partiel: 'En partie', non_regle: 'Non, pas réglé' });

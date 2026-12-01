@@ -679,7 +679,7 @@ test('lot 53: the security panel shows alerts first, then my activity; the verif
   assert.match(panel, /await api\('\/api\/security\/activity'\)/u);
   assert.ok(panel.indexOf('Alertes de vos dossiers') < panel.indexOf('Votre activité'));
   assert.match(live, /fiez-vous au code, jamais au numéro/u);
-  assert.match(live, /action === 'support-report'\) \{ support\.compose = true; support\.preset = 'securite'; bridge\.navigate\('settings'\)/u);
+  assert.match(live, /action === 'support-report'\) \{ support\.compose = true; support\.preset = 'securite'; support\.title = ''; support\.draft = ''; bridge\.navigate\('settings'\)/u);
   assert.match(live, /security: paintSecurity/u);
   const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(app, /data-live="security" id="securite" aria-label="Sécurité de mon compte"/u);
@@ -709,7 +709,7 @@ test('lot 59: a received message about off-platform payment, a password or code,
   assert.match(note('Voir https://exemple-douteux.test/x'), /lien vers un autre site/u);
   assert.equal(note('Voir https://portail.besoinavocat.ca/#case/x'), '');
   assert.equal(note('Bonjour, voici la pièce demandée.'), '');
-  assert.match(src, /message\.authorSubject !== state\.user\?\.subject \? cautionNote\(message\.body\)/u, 'only on messages from someone else');
+  assert.match(src, /message\.authorSubject !== state\.user\?\.subject \? `\$\{cautionNote\(message\.body\)\}/u, 'only on messages from someone else');
 });
 
 test('lot 60: the public « Votre sécurité » page lists only protections that exist and is linked from help and the security panel', async () => {
@@ -740,4 +740,16 @@ test('lot 64: quick answers appear above the help request form, taken from the p
   assert.match(live, /Réponses rapides/u);
   assert.ok(aide.includes('« Ajouter avec provenance »') && live.includes('« Ajouter avec provenance »'), 'same wording as /aide');
   assert.match(live, /<a href="\/securite">Votre sécurité<\/a>/u);
+});
+
+test('lot 66: « Signaler ce message » copies a received message into a priority security request that the person sends', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  const live = await readFile(new URL('../public/live.js', import.meta.url), 'utf8');
+  assert.match(app, /message\.authorSubject !== state\.user\?\.subject \? `\$\{cautionNote\(message\.body\)\}<button type="button" class="message-report" data-live-action="report-message">Signaler ce message<\/button>`/u, 'only on messages from others');
+  assert.match(live, /else if \(action === 'report-message'\) \{/u);
+  assert.match(live, /support\.preset = 'securite'; support\.title = 'Message suspect';/u);
+  assert.match(live, /\.slice\(0, 1500\)/u, 'the excerpt fits in a request');
+  assert.match(live, /<textarea id="sp-body"[^>]*>\$\{esc\(support\.draft\)\}<\/textarea>/u, 'the draft is escaped and editable before sending');
+  assert.doesNotMatch(live, /report-message[^\n]*post\('\/api\/support'/u, 'nothing is sent without the person’s click');
 });

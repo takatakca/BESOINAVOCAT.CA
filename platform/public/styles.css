@@ -1933,6 +1933,8 @@ tr.is-revealed { outline-offset: -2px; }
 /* Lot 59 : avertissement anti-fraude sous un message reçu */
 .message-caution { display: flex; gap: .45rem; align-items: flex-start; margin: .45rem 0 0; padding: .5rem .65rem; border-radius: 10px; background: #fff6e5; color: #6b4a00; border: 1px solid #f1d9a6; font-size: .86rem; line-height: 1.4; }
 .message-caution svg { flex: none; width: 16px; height: 16px; margin-top: .1rem; }
+.message-report { display: inline-block; margin: .35rem 0 0; padding: .15rem 0; border: 0; background: none; color: var(--muted, #6b6b6b); font: inherit; font-size: .8rem; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.message-report:hover, .message-report:focus-visible { color: var(--wine, #7a2331); }
 
 /* Lot 61 : qui écrit, dans la file de soutien */
 .support-who { display: block; color: var(--muted, #5b6170); }

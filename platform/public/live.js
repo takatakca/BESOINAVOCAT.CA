@@ -522,7 +522,7 @@
 
   // ---------- Service à la clientèle (lot 52, lib/support.mjs) ----------
   // Demandes d'aide suivies : la personne écrit, l'équipe répond depuis sa file; aucun délai de réponse n'est promis.
-  const support = { open: null, compose: false, preset: null };
+  const support = { open: null, compose: false, preset: null, title: '', draft: '' };
   const SUPPORT_TONE = { ouvert: 'wait', en_cours: 'live', resolu: 'ok' };
   const ticketRow = (t, team) => `<li class="support-item${support.open === t.id ? ' is-open' : ''}"><button type="button" class="support-head" data-live-action="support-thread" data-id="${esc(t.id)}" aria-expanded="${support.open === t.id}">
       <span class="support-title"><strong>${esc(t.title)}</strong><small><span class="mono">${esc(t.reference)}</span> · ${esc(t.categoryLabel)} · ${esc(when(t.updatedAt))}</small>${team ? `<small class="support-who">${esc(t.requesterInfo?.name || 'Compte sans nom')}${t.requesterInfo?.kind ? ` · ${esc(t.requesterInfo.kind)}` : ''}${t.requesterInfo?.email ? ` · ${esc(t.requesterInfo.email)}` : ''}</small>` : ''}</span>
@@ -566,8 +566,8 @@
     const options = Object.entries(o.categories).map(([k, v]) => `<option value="${esc(k)}"${support.preset === k ? ' selected' : ''}>${esc(v)}</option>`).join('');
     const compose = support.compose ? `${SUPPORT_FAQ}<form data-live-form="support-create" class="live-form support-compose"><div class="form-grid">
         <div class="field"><label for="sp-cat">Sujet de la demande</label><select id="sp-cat" name="category">${options}</select></div>
-        <div class="field"><label for="sp-title">En une phrase</label><input id="sp-title" name="title" maxlength="160" required${support.preset === 'securite' ? ' value="Appel suspect"' : ''}></div></div>
-        <div class="field"><label for="sp-body">Votre message</label><textarea id="sp-body" name="body" rows="4" maxlength="4000" required></textarea></div>
+        <div class="field"><label for="sp-title">En une phrase</label><input id="sp-title" name="title" maxlength="160" required${support.preset === 'securite' ? ` value="${esc(support.title || 'Appel suspect')}"` : ''}></div></div>
+        <div class="field"><label for="sp-body">Votre message</label><textarea id="sp-body" name="body" rows="4" maxlength="4000" required>${esc(support.draft)}</textarea></div>
         ${caseId ? '<label class="check"><input type="checkbox" name="withCase" checked> Joindre le dossier ouvert (l’équipe voit seulement son numéro)</label>' : ''}
         <p class="table-subtext">Appel suspect ou accès douteux ? Choisissez « Sécurité ou appel suspect » : votre demande passe en tête de file. N’écrivez jamais de mot de passe ni de numéro de carte.</p>
         <p class="form-error" role="alert" hidden></p><div class="form-actions"><button type="button" class="button secondary small" data-live-action="support-compose">Annuler</button><button class="button small" type="submit">${icon('message')}Envoyer ma demande</button></div></form>` : '';
@@ -1028,8 +1028,20 @@
     else if (action === 'video-end') await videoLeave(true);
     else if (action === 'video-mic') toggleTrack('mic', button);
     else if (action === 'video-cam') toggleTrack('cam', button);
-    else if (action === 'support-report') { support.compose = true; support.preset = 'securite'; bridge.navigate('settings'); setTimeout(() => { document.getElementById('support')?.scrollIntoView?.({ block: 'start' }); document.getElementById('sp-body')?.focus(); }, 400); }
-    else if (action === 'support-compose') { support.compose = !support.compose; support.preset = null; repaint('support'); if (support.compose) setTimeout(() => document.getElementById('sp-cat')?.focus(), 0); }
+    // Lot 66 : « Signaler ce message ». Le message reçu est recopié dans une demande « Sécurité » (prioritaire) que la
+    // personne relit et envoie elle-même; rien ne part sans son clic. L'équipe ne voit sinon que le numéro du dossier.
+    else if (action === 'report-message') {
+      const article = button.closest('.message');
+      const who = article?.querySelector('.message-meta strong')?.textContent?.trim() || 'une personne du dossier';
+      const at = article?.querySelector('.message-meta time')?.textContent?.trim() || '';
+      const quoted = (article?.querySelector('.message-text')?.textContent || '').trim().slice(0, 1500);
+      support.compose = true; support.preset = 'securite'; support.title = 'Message suspect';
+      support.draft = `Message reçu de ${who}${at ? ` le ${at}` : ''} dans ce dossier :\n« ${quoted} »\n\nPourquoi il me semble suspect : `;
+      bridge.navigate('settings');
+      setTimeout(() => { document.getElementById('support')?.scrollIntoView?.({ block: 'start' }); const f = document.getElementById('sp-body'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, 400);
+    }
+    else if (action === 'support-report') { support.compose = true; support.preset = 'securite'; support.title = ''; support.draft = ''; bridge.navigate('settings'); setTimeout(() => { document.getElementById('support')?.scrollIntoView?.({ block: 'start' }); document.getElementById('sp-body')?.focus(); }, 400); }
+    else if (action === 'support-compose') { support.compose = !support.compose; support.preset = null; support.title = ''; support.draft = ''; repaint('support'); if (support.compose) setTimeout(() => document.getElementById('sp-cat')?.focus(), 0); }
     else if (action === 'support-thread') { support.open = support.open === id ? null : id; repaint('support'); }
     else if (action === 'bar-check') { await post(`/api/support/lawyers/${encodeURIComponent(id)}/bar`, { result: button.dataset.result }); bridge.notify(button.dataset.result === 'verified' ? 'Avocat marqué comme vérifié.' : button.dataset.result === 'rejected' ? 'Avocat marqué comme introuvable au Barreau.' : 'Vérification annulée.'); repaint('lawyer-verify'); }
     else if (action === 'support-status') { await post(`/api/support/${encodeURIComponent(id)}/status`, { status: button.dataset.status }); bridge.notify(button.dataset.status === 'resolu' ? 'Demande marquée comme résolue.' : button.dataset.status === 'en_cours' ? 'Demande prise en charge.' : 'Demande rouverte.'); repaint('support'); }
@@ -1053,7 +1065,7 @@
     if (button) button.disabled = true;
     try {
       if (kind === 'video-chat') { await sendChat(form); return; }
-      if (kind === 'support-create') { const made = await post('/api/support', { category: String(data.get('category') || 'autre'), title: String(data.get('title') || '').trim(), body: String(data.get('body') || '').trim(), ...(data.get('withCase') === 'on' && bridge.caseId() ? { caseId: bridge.caseId() } : {}) }); support.compose = false; support.preset = null; support.open = made.ticket.id; bridge.notify(`Demande ${made.ticket.reference} envoyée. La réponse arrivera ici.`); repaint('support'); return; }
+      if (kind === 'support-create') { const made = await post('/api/support', { category: String(data.get('category') || 'autre'), title: String(data.get('title') || '').trim(), body: String(data.get('body') || '').trim(), ...(data.get('withCase') === 'on' && bridge.caseId() ? { caseId: bridge.caseId() } : {}) }); support.compose = false; support.preset = null; support.title = ''; support.draft = ''; support.open = made.ticket.id; bridge.notify(`Demande ${made.ticket.reference} envoyée. La réponse arrivera ici.`); repaint('support'); return; }
       if (kind === 'support-reply') { await post(`/api/support/${encodeURIComponent(form.dataset.id)}/messages`, { body: String(data.get('body') || '').trim() }); repaint('support'); return; }
       if (kind === 'verify-check') { verifyResult = await post(`${caseBase()}/verification/check`, { code: String(data.get('code') || '').replace(/\s+/gu, '') }); repaint('call-verify'); return; }
       if (kind === 'phone') cache.overview = await post('/api/telephony/phone', { phone: String(data.get('phone') || ''), consent: data.get('consent') === 'on' });

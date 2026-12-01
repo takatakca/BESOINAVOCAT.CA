@@ -28,6 +28,11 @@ export function createSupport({ db, audit, isAgent = () => false, memberOf = () 
       fromTeam INTEGER NOT NULL CHECK(fromTeam IN (0,1)), body TEXT NOT NULL, at TEXT NOT NULL
     ) STRICT;
     CREATE INDEX IF NOT EXISTS support_messages_ticket ON support_messages(ticketId,seq);
+    CREATE TABLE IF NOT EXISTS support_announcements (
+      id TEXT PRIMARY KEY, tenantId TEXT NOT NULL, level TEXT NOT NULL CHECK(level IN ('info','alerte')), body TEXT NOT NULL,
+      createdBy TEXT NOT NULL, createdAt TEXT NOT NULL, endsAt TEXT NOT NULL, clearedAt TEXT
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS support_announcements_active ON support_announcements(tenantId,clearedAt,endsAt);
     CREATE TABLE IF NOT EXISTS support_ratings (
       ticketId TEXT PRIMARY KEY, tenantId TEXT NOT NULL, subject TEXT NOT NULL, rating TEXT NOT NULL CHECK(rating IN ('regle','partiel','non_regle')),
       comment TEXT, at TEXT NOT NULL
@@ -70,6 +75,7 @@ export function createSupport({ db, audit, isAgent = () => false, memberOf = () 
       const tally = Object.fromEntries(Object.keys(RATINGS).map(k => [k, 0]));
       for (const r of sql('SELECT rating, COUNT(*) AS n FROM support_ratings WHERE tenantId=? AND at>? GROUP BY rating').all(user.tenantId, since)) tally[r.rating] = r.n;
       result.satisfaction = tally;
+      result.announcement = announcement(user);
     }
     return result;
   }
@@ -157,5 +163,35 @@ export function createSupport({ db, audit, isAgent = () => false, memberOf = () 
     return get(user, id);
   }
 
-  return { overview, create, get, reply, setStatus, rate, isAgent: agent };
+  // Lot 80 : avis de service (panne, entretien, appel frauduleux qui circule) publié par l'équipe et affiché en haut du portail
+  // pour tout le locataire. Un seul avis à la fois; il expire seul (1 à 72 heures) ou l'équipe le retire.
+  const LEVELS = ['info', 'alerte'];
+  const publicAnnouncement = row => (row ? { id: row.id, level: row.level, body: row.body, createdAt: row.createdAt, endsAt: row.endsAt } : null);
+  function announcement(user) {
+    return publicAnnouncement(sql('SELECT * FROM support_announcements WHERE tenantId=? AND clearedAt IS NULL AND endsAt>? ORDER BY createdAt DESC LIMIT 1').get(user.tenantId, now()));
+  }
+  function announce(user, input) {
+    if (!agent(user)) throw missing();
+    const value = fields(input, ['body', 'level', 'hours'], ['body', 'level', 'hours']);
+    if (!LEVELS.includes(value.level)) throw invalid('Niveau inconnu.');
+    const message = text(value.body, 'Avis', 280).trim();
+    if (!message) throw invalid('Écrivez l’avis.');
+    if (!Number.isInteger(value.hours) || value.hours < 1 || value.hours > 72) throw invalid('Durée attendue entre 1 et 72 heures.');
+    const at = now(), id = randomUUID(), endsAt = new Date(clock() + value.hours * 3_600_000).toISOString();
+    tx(() => {
+      sql('UPDATE support_announcements SET clearedAt=? WHERE tenantId=? AND clearedAt IS NULL').run(at, user.tenantId);
+      sql('INSERT INTO support_announcements (id,tenantId,level,body,createdBy,createdAt,endsAt) VALUES (?,?,?,?,?,?,?)').run(id, user.tenantId, value.level, message, user.subject, at, endsAt);
+    });
+    audit(user, null, 'support.announcement.published', id, { level: value.level, hours: value.hours });
+    return { announcement: announcement(user) };
+  }
+  function clearAnnouncement(user) {
+    if (!agent(user)) throw missing();
+    const at = now();
+    const changed = sql('UPDATE support_announcements SET clearedAt=? WHERE tenantId=? AND clearedAt IS NULL').run(at, user.tenantId).changes;
+    if (changed) audit(user, null, 'support.announcement.cleared', null, {});
+    return { announcement: null };
+  }
+
+  return { overview, create, get, reply, setStatus, rate, isAgent: agent, announcement, announce, clearAnnouncement };
 }

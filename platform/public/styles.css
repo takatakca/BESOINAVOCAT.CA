@@ -1952,3 +1952,13 @@ tr.is-revealed { outline-offset: -2px; }
 .support-rating p { margin: 0 0 .5rem; }
 .support-rating-done { display: flex; gap: .4rem; align-items: center; margin: .5rem 0; font-size: .9rem; }
 .support-rating-done svg { flex: none; width: 16px; height: 16px; }
+
+/* Lot 80 : avis de service publié par l'équipe BesoinAvocat. */
+.announcement-banner { display: flex; gap: 12px; align-items: flex-start; padding: 10px 32px; background: var(--navy, #13233d); color: #fff; font-size: 14px; line-height: 1.45; }
+.announcement-banner[hidden] { display: none; }
+.announcement-banner[data-level="alerte"] { background: var(--red-bg); color: var(--red); border-bottom: 1px solid #efc7cc; }
+.announcement-banner svg { width: 18px; height: 18px; flex: 0 0 auto; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.announcement-banner p { margin: 0; flex: 1; }
+.announcement-banner strong { display: block; font-weight: 650; }
+.announcement-banner .text-button { color: inherit; font-weight: 600; white-space: nowrap; }
+@media (max-width: 720px) { .announcement-banner { padding: 10px 16px; } }

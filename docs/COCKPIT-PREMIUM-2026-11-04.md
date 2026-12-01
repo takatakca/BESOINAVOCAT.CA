@@ -13,6 +13,12 @@ Auteur : Claude (Claude Code, projet BESOINAVOCAT COMPLETE, fil « Revamp portal
 
 
 
+## Lot 80 (2026-12-01) : avis de service de l'équipe (bandeau en haut du portail)
+
+- L'équipe de soutien publie un avis (Information ou Alerte, 280 caractères, 2 h à 3 jours) depuis Réglages, « Service à la clientèle », « Avis de service ». Toutes les personnes connectées du locataire le voient en bandeau en haut du portail; chacune peut le masquer pour la session. Un seul avis à la fois; il expire seul ou l'équipe le retire. L'agent n'est jamais nommé.
+- API : GET /api/announcement (toute personne connectée), POST /api/support/announcement et /api/support/announcement/clear (équipe seulement, 404 sinon). Table support_announcements (ajoutée à la sauvegarde). Audit support.announcement.published / cleared.
+- Fichiers : lib/support.mjs, server.mjs, public/index.html, public/app.js, public/live.js, public/styles.css, tools/backup-corpus.py, test/support-announcement.test.mjs. Captures : /mnt/project-files/dashboard/lot80/.
+
 ## Lot 79 (2026-12-01) : « Sécurité de mon compte » rapide sur un gros journal
 
 - Mesure de toutes les routes principales avec 300 000 lignes de journal et 20 000 messages : seule /api/security/activity restait lente (334 ms). SQLite relisait chaque dossier au complet pour trouver quelques actions rares. Deux index par action (audit_subject_action, audit_action_time) imposés par INDEXED BY quand ils existent : 2 ms. L'index audit_subject_time du lot 77 est remplacé.

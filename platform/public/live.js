@@ -589,9 +589,18 @@
     let queue = '';
     if (o.agent) {
       const c = o.counts;
-      queue = `<div class="support-queue"><h3>File de soutien</h3><p class="table-subtext">${c.open} demande${c.open > 1 ? 's' : ''} ouverte${c.open > 1 ? 's' : ''} · ${c.urgent} urgente${c.urgent > 1 ? 's' : ''} · ${c.awaiting} à répondre. Les urgentes passent en premier, puis les plus anciennes.</p>${o.satisfaction ? `<p class="table-subtext">Avis des 30 derniers jours : ${o.satisfaction.regle} réglée${o.satisfaction.regle > 1 ? 's' : ''} · ${o.satisfaction.partiel} en partie · ${o.satisfaction.non_regle} pas réglée${o.satisfaction.non_regle > 1 ? 's' : ''}.</p>` : ''}${(await list(o.queue.filter(t => !t.mine), true)) || empty('Aucune demande en attente.')}</div>`;
+      queue = `<div class="support-queue"><h3>File de soutien</h3><p class="table-subtext">${c.open} demande${c.open > 1 ? 's' : ''} ouverte${c.open > 1 ? 's' : ''} · ${c.urgent} urgente${c.urgent > 1 ? 's' : ''} · ${c.awaiting} à répondre. Les urgentes passent en premier, puis les plus anciennes.</p>${o.satisfaction ? `<p class="table-subtext">Avis des 30 derniers jours : ${o.satisfaction.regle} réglée${o.satisfaction.regle > 1 ? 's' : ''} · ${o.satisfaction.partiel} en partie · ${o.satisfaction.non_regle} pas réglée${o.satisfaction.non_regle > 1 ? 's' : ''}.</p>` : ''}${(await list(o.queue.filter(t => !t.mine), true)) || empty('Aucune demande en attente.')}</div>${announcementForm(o.announcement)}`;
     }
     node.innerHTML = `${head}<div class="panel-body">${compose}${mine || (support.compose ? '' : empty('Aucune demande pour l’instant.'))}${queue}</div>`;
+  }
+
+  // Lot 80 : l'équipe publie un avis de service (bandeau en haut du portail pour tout le monde), 1 à 72 heures.
+  function announcementForm(current) {
+    const now = current ? `<div class="callout${current.level === 'alerte' ? ' warning' : ''}">${icon('info')}<p><strong>Avis affiché jusqu’au ${esc(when(current.endsAt))}</strong>${esc(current.body)}</p></div><div class="tile-actions"><button type="button" class="button secondary small" data-live-action="announcement-clear">Retirer l’avis</button></div>` : '<p class="table-subtext">Aucun avis affiché.</p>';
+    return `<div class="support-announce"><h3>Avis de service</h3><p class="table-subtext">Un bandeau en haut du portail pour toutes les personnes connectées : panne, entretien, appel frauduleux qui circule. Un seul avis à la fois. N’y mettez jamais de renseignement sur un dossier ou une personne.</p>${now}
+      <form data-live-form="announcement" class="live-form"><div class="field"><label for="live-announce-body">Texte de l’avis (280 caractères au plus)</label><textarea id="live-announce-body" name="body" rows="2" maxlength="280" required></textarea></div>
+      <div class="form-grid"><div class="field"><label for="live-announce-level">Type</label><select id="live-announce-level" name="level"><option value="info">Information</option><option value="alerte">Alerte (sécurité, fraude)</option></select></div><div class="field"><label for="live-announce-hours">Durée</label><select id="live-announce-hours" name="hours"><option value="2">2 heures</option><option value="12">12 heures</option><option value="24" selected>24 heures</option><option value="72">3 jours</option></select></div></div>
+      <div class="form-actions"><button class="button small" type="submit">${icon('send')}${current ? 'Remplacer l’avis' : 'Publier l’avis'}</button></div></form></div>`;
   }
 
   // ---------- Sécurité de mon compte (lot 53, lib/security-activity.mjs) ----------
@@ -1060,6 +1069,7 @@
       bridge.notify(button.dataset.rating === 'non_regle' ? 'Merci. La demande est rouverte : l’équipe la reprend.' : 'Merci pour votre avis.');
       repaint('support');
     }
+    else if (action === 'announcement-clear') { await post('/api/support/announcement/clear', {}); bridge.notify('Avis retiré.'); repaint('support'); }
     else if (action === 'support-status') { await post(`/api/support/${encodeURIComponent(id)}/status`, { status: button.dataset.status }); bridge.notify(button.dataset.status === 'resolu' ? 'Demande marquée comme résolue.' : button.dataset.status === 'en_cours' ? 'Demande prise en charge.' : 'Demande rouverte.'); repaint('support'); }
     else if (action === 'verify-qr') { verifyQr = !verifyQr; repaint('call-verify'); }
     else if (action === 'journal-verify') {
@@ -1082,6 +1092,7 @@
     try {
       if (kind === 'video-chat') { await sendChat(form); return; }
       if (kind === 'support-create') { const made = await post('/api/support', { category: String(data.get('category') || 'autre'), title: String(data.get('title') || '').trim(), body: String(data.get('body') || '').trim(), ...(data.get('withCase') === 'on' && bridge.caseId() ? { caseId: bridge.caseId() } : {}) }); support.compose = false; support.preset = null; support.title = ''; support.draft = ''; support.open = made.ticket.id; bridge.notify(`Demande ${made.ticket.reference} envoyée. La réponse arrivera ici.`); repaint('support'); return; }
+      if (kind === 'announcement') { await post('/api/support/announcement', { body: String(data.get('body') || '').trim(), level: String(data.get('level') || 'info'), hours: Number(data.get('hours') || 24) }); bridge.notify('Avis publié. Il s’affiche au prochain chargement du portail.'); repaint('support'); return; }
       if (kind === 'support-reply') { await post(`/api/support/${encodeURIComponent(form.dataset.id)}/messages`, { body: String(data.get('body') || '').trim() }); repaint('support'); return; }
       if (kind === 'verify-check') { verifyResult = await post(`${caseBase()}/verification/check`, { code: String(data.get('code') || '').replace(/\s+/gu, '') }); repaint('call-verify'); return; }
       if (kind === 'phone') cache.overview = await post('/api/telephony/phone', { phone: String(data.get('phone') || ''), consent: data.get('consent') === 'on' });

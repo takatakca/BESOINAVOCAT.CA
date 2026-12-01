@@ -234,6 +234,13 @@
     });
     document.getElementById('case-count').textContent = state.cases.length || '';
     document.getElementById('demo-banner').hidden = !state.demo;
+    const notice = !state.demo && state.mode === 'authenticated' && state.announcement && state.announcement.id !== state.announcementHidden ? state.announcement : null;
+    const banner = document.getElementById('announcement-banner');
+    if (banner) {
+      banner.hidden = !notice;
+      banner.dataset.level = notice?.level || '';
+      banner.innerHTML = notice ? `${icon(notice.level === 'alerte' ? 'lock' : 'info')}<p><strong>${notice.level === 'alerte' ? 'Alerte de BesoinAvocat' : 'Avis de BesoinAvocat'}</strong>${esc(notice.body)}</p><button type="button" class="text-button" data-action="announcement-hide" aria-label="Masquer cet avis">Masquer</button>` : '';
+    }
     document.getElementById('environment-badge').innerHTML = `<span class="status-dot" aria-hidden="true"></span>${state.demo ? 'Aperçu fictif' : state.mode === 'authenticated' ? 'Session active' : 'Portail sécurisé'}`;
     document.getElementById('profile-name').textContent = state.demo ? 'Compte de démonstration' : state.mode === 'authenticated' ? 'Session vérifiée' : 'Espace personnel';
     document.getElementById('profile-state').textContent = state.demo ? 'Lecture seule · données fictives' : state.mode === 'authenticated' ? 'Droits par dossier' : state.health?.loginConfigured ? 'Connexion disponible' : 'Connexion non activée';
@@ -2603,6 +2610,7 @@
     if (action === 'new-drawing') workspaceTool('openStudio');
     if (action === 'record-video') workspaceTool('recordVideo');
     if (action === 'new-presentation') workspaceTool('openPresentation');
+    if (action === 'announcement-hide') { state.announcementHidden = state.announcement?.id || null; header(); return; }
     if (action === 'call-lawyer') openCall();
     if (action === 'pick-files') pickFiles();
     if (action === 'doc-layout') {
@@ -2716,6 +2724,8 @@
     // An older server without connectors still opens the workspace.
     state.integrations = await api('/api/integrations').catch(error => { if (error.status === 401) throw error; return null; });
     state.cases = (await api('/api/cases')).cases || [];
+    // Lot 80 : avis de service publié par l'équipe (panne, entretien, fraude qui circule). Jamais bloquant.
+    state.announcement = await api('/api/announcement').then(result => result.announcement || null).catch(error => { if (error.status === 401) throw error; return null; });
     state.mode = 'authenticated';
     if (state.cases.length) { state.selectedId = state.cases[0].id; await refreshDetail(); void loadOverview(); }
     void loadReadyCases(true);

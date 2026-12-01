@@ -800,6 +800,10 @@ export function createApp({
       }
       throw new HttpError(404, 'NOT_FOUND', 'Ressource introuvable.');
     }
+    // Lot 80 : avis de service. Lecture pour toute personne connectée; publication et retrait par l'équipe seulement (404 sinon).
+    if (path === '/api/announcement' && method === 'GET') return json(res, 200, { announcement: support.announcement(user) });
+    if (path === '/api/support/announcement' && method === 'POST') return json(res, 200, support.announce(user, await readJson(req, 1024)));
+    if (path === '/api/support/announcement/clear' && method === 'POST') { fields(await readJson(req, 128, { allowEmpty: true }), []); return json(res, 200, support.clearAnnouncement(user)); }
     if (path === '/api/support' && method === 'GET') return json(res, 200, support.overview(user));
     if (path === '/api/support' && method === 'POST') return json(res, 201, support.create(user, await readJson(req, 8192)));
     const supportRoute = /^\/api\/support\/([^/]+)(\/messages|\/status|\/rating)?$/u.exec(path);

@@ -173,3 +173,13 @@ traefik.http.middlewares.portail-retry.retry.initialinterval=200ms
 ```
 
 puis ajouter `portail-retry` à la liste `middlewares` du routeur https existant. Matt l'a approuvé le 1er décembre 2026 (15:41 et 15:43 UTC), en mode d'étiquettes **personnalisé** : Coolify ne permet pas d'ajouter ces lignes autrement. Conséquence : **Coolify ne régénère plus les étiquettes du portail**. Au changement de domaine ou de certificat (par exemple la bascule de besoinavocat.ca), il faut corriger les étiquettes à la main. Routeurs : `https-1-…` (portail.besoinavocat.ca) `middlewares=gzip-sse,portail-retry`; `https-0-…` (sslip.io) `middlewares=gzip-sse,0-fluzlqgkhifrgkmygknj4mjj-noindex,portail-retry`.
+
+## Relais vidéo TURN (lot 105, approuvé par Matt le 1er décembre 2026)
+
+Fichier prêt : `platform/deploy/coturn/docker-compose.yml` (coturn, réseau de l'hôte, secret partagé, refus de relayer vers les adresses privées ou locales).
+
+1. Coolify, projet BESOINAVOCAT, serveur vps1 : nouvelle ressource « Docker Compose », coller le fichier.
+2. Dans cette ressource, poser `TURN_SECRET` (au moins 32 caractères aléatoires, sans espace; jamais dans GitHub ni dans le clavardage).
+3. Pare-feu du serveur : ouvrir 3478 en TCP et UDP, et 49160 à 49200 en UDP.
+4. Dans le portail : `BESOINAVOCAT_TURN_SECRET` = la même valeur, et `BESOINAVOCAT_TURN_URLS=turn:31.220.96.134:3478?transport=udp,turn:31.220.96.134:3478?transport=tcp`, puis redéployer.
+5. Vérifier : un appel vidéo entre deux réseaux différents indique « relais » dans la salle; sinon, regarder les journaux de coturn.

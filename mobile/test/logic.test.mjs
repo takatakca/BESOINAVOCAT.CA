@@ -76,3 +76,14 @@ test('Amazon: one subscription at a time, and messages never point to a card', a
   assert.match(card, /Amazon/u);
   assert.equal(amazonErrorMessage('PLAN_REQUIRED', 'Passez au forfait Membre dans Réglages, « Mon forfait ».'), 'Passez au forfait Membre dans Compte, « Mon forfait ».');
 });
+
+test('Amazon: the Amazon build shows no link to the web portal, where plans are paid by card', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../src/app/(tabs)/account.tsx', import.meta.url), 'utf8');
+  // La ligne « Ouvrir le portail Web » n'existe que hors de la version Amazon (refus Amazon du 1er décembre 2026).
+  assert.match(source, /isAmazonBuild \? null : <Row icon="globe" title="Ouvrir le portail Web"/);
+  assert.equal((source.match(/LINKS\.web/g) ?? []).length, 1);
+  // L'écran des forfaits ne renvoie au portail que hors de la version Amazon.
+  const plans = await readFile(new URL('../src/app/plans.tsx', import.meta.url), 'utf8');
+  assert.match(plans, /\) : isAmazonBuild \? null : \(\s*<Notice icon="globe">Pour changer de forfait/);
+});

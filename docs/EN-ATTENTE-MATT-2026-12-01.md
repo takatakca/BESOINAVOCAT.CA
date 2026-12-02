@@ -54,3 +54,26 @@ hors du web (archive réversible). **Geste de Matt, au choix :** dire s'il faut 
   à l'APK Amazon sur le PC, juste avant la signature (la CI vérifie ce chemin avec une fausse clé jetable).
 - **Gestes de Matt après :** signer le nouvel APK sur le PC (SIGNER.bat), puis dire oui à l'envoi des abonnements
   (Submit IAP) et de l'app à Amazon.
+- **État au 2 décembre 2026 (fil « Connecter et activer toutes les intégrations ») :**
+  - Premium et Membre : tous les champs sont remplis (titre, description, icônes, SKU, prix, essai de 14 jours).
+    La console calcule « Ready for Submission » et le bouton Submit IAP est actif. Le mot « Incomplete » affiché sur
+    le terme Monthly et dans la liste est seulement l'état enregistré « pas encore soumis » : il change au Submit.
+  - Nouvelle version de l'app créée en brouillon (Release Tracks, « Add Upcoming Version », release
+    `amzn1.devportal.apprelease.9f428eec803c450f9da025661b4a4751`). Notes de version et instructions aux testeurs
+    remplies en anglais seulement (règle Amazon du 21 novembre), enregistrées automatiquement par la console.
+    Le fichier de l'ancienne version (BesoinAvocat.aab, code 1, refusé) y est encore : Matt le remplace par le nouvel
+    APK signé (bouton « Replace », sélecteur de fichier = geste de Matt).
+  - Correctif de l'app : la version Amazon n'affiche plus « Ouvrir le portail Web » dans Mon compte (le portail
+    vend les forfaits par carte, ce qu'Amazon refuse). Test ajouté. **Prendre le kit `besoinavocat-store-kit` de la
+    CI qui suit ce correctif, pas celui du run 46766049087.**
+  - Risque restant, signalé : les pages Conditions et Aide (liens obligatoires) mènent encore au site, où l'on peut
+    payer par carte. Les conditions ne parlent pas encore des achats faits par Amazon : texte juridique, à faire
+    relire par Matt ou un avocat.
+
+## 4. Numéro MIMT public du portail (2 décembre 2026)
+
+- Le port du (855) 328-6228 vers Twilio se termine le 2 décembre entre 11 h 30 et 13 h 00 (heure de l'Est),
+  soit 16 h 30 à 18 h 00 UTC.
+- Après le port, le fil « Connecter et activer toutes les intégrations » pose `BESOINAVOCAT_MIMT_PUBLIC_NUMBER=+18553286228`
+  dans Coolify (portail, production), redéploie (workflow « BesoinAvocat Coolify deploy », cible portal) et vérifie la
+  santé. Un rappel est programmé vers 18 h 05 UTC. Aucun geste de Matt, sauf l'appel de test réel.

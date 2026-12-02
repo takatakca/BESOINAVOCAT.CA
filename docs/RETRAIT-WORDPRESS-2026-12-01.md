@@ -52,11 +52,16 @@ Les anciens liens du WordPress arrivent au bon endroit (`platform/server.mjs`, `
    - **Fait (1er décembre, ~22:33 UTC, choix de Matt sur la carte à 22:31) :** MX `0 besoinavocat.ca` →
      `0 mail.besoinavocat.ca`. Le courriel reste livré localement chez MochaHost (`Email/list_mxs` : local). Google
      voit le nouveau MX à 22:45 UTC.
-   - **Reste :** après l'ancien TTL du MX (7200 s, donc vers 00:35 UTC) **et** après le déploiement du portail avec la
-     PR 235 : apex `A 209.42.24.127` → `A 31.220.96.134` (`www` suit). Facultatif : cibles SRV CalDAV/CardDAV vers
+   - **Fait (2 décembre, 00:39 UTC), après l'ancien TTL du MX et le déploiement de la PR 235 :** apex
+     `A 209.42.24.127` → `A 31.220.96.134` (TTL 300, série 2026120200; `www` suit). Courriel toujours local
+     (`Email/list_mxs`). Facultatif : cibles SRV CalDAV/CardDAV vers
      `mail.besoinavocat.ca`. Les TXT, `webmail`, `autodiscover`, `send`, `resend._domainkey` et `portail` ne changent
      pas; le SPF garde `ip4:209.42.24.127`, donc les envois de MochaHost restent valides.
-4. **Vérifier en ligne.** `https://besoinavocat.ca/`, `/demande`, `/?signup=1`, `/api/health` et
+4. **Vérifié en ligne le 2 décembre, 00:46 UTC.** Il a fallu un second déploiement du portail (00:39) pour que
+   Traefik demande le certificat Let's Encrypt une fois le DNS en place. Résultats : `https://besoinavocat.ca/` →
+   `portail…/` (200), `/tableau-de-bord` → `portail…/?signup=1` (200), `https://www.besoinavocat.ca/professionnels` →
+   `portail…/avocat` (200), `https://www.besoinavocat.ca/faq` → `portail…/aide` (200), `/api/health` → santé du
+   portail (200), certificats valides. Contrôle prévu au départ : `https://besoinavocat.ca/`, `/demande`, `/?signup=1`, `/api/health` et
    `https://www.besoinavocat.ca/` répondent 301 vers `portail.besoinavocat.ca` avec un certificat valide; la cible
    répond 200; un courriel de test arrive à une adresse @besoinavocat.ca. Si Traefik n'a pas encore son certificat, un
    Redeploy du portail le redemande.
@@ -68,9 +73,14 @@ Les anciens liens du WordPress arrivent au bon endroit (`platform/server.mjs`, `
    - Le WordPress vit dans `/home/bolonca/besoinavocat.ca` (racine du domaine; `mail.besoinavocat.ca` y mène aussi)
      et dans la base `bolonca_wp817` (préfixe `wpxn_`, ~265 Mo). Une archive `besoinavocatca_backup.zip` (~293 Mo,
      28 octobre 2026) est déjà dans ce dossier.
-   - Méthode retenue, la moins destructive : **déplacer** le dossier vers `/home/bolonca/ARCHIVE-wordpress-besoinavocat-2026-12-01`
-     (hors du web) et recréer une racine vide avec une page qui renvoie vers `https://portail.besoinavocat.ca`. La base
-     reste en place, inutilisée. Rien n'est perdu et c'est réversible (renommer en sens inverse).
+   - **Fait (2 décembre, ~00:50 UTC), la méthode la moins destructive :** le dossier a été **déplacé** vers
+     `/home/bolonca/ARCHIVE-wordpress-besoinavocat-2026-12-01` (hors du web) et une racine neuve
+     `/home/bolonca/besoinavocat.ca` (0755) ne contient qu'un `index.html` qui renvoie vers
+     `https://portail.besoinavocat.ca/` (vérifié par `https://mail.besoinavocat.ca/`). La base `bolonca_wp817` reste en
+     place, inutilisée. Retour en arrière : supprimer la racine neuve et renommer l'archive en `besoinavocat.ca`.
+   - Le certificat AutoSSL de MochaHost (mail, webmail, autodiscover…) expire le 2 décembre à 07:16 UTC : AutoSSL le
+     renouvelle seul pour les noms qui pointent encore vers MochaHost (besoinavocat.ca et www ont maintenant leur
+     certificat chez Traefik).
    - **Effacement définitif** (dossier archivé + base `bolonca_wp817`, ~560 Mo libérés) : seulement avec un oui exprès
      de Matt, après lui avoir dit que c'est irréversible. À noter : le produit « cPanel Reseller bolon.ca » du même
      client MochaHost est en « Pending Cancellation » (il n'héberge pas besoinavocat.ca, vérifié dans son WHM).

@@ -3,11 +3,13 @@
 Ordre permanent du propriétaire (1er décembre 2026, 22:00 UTC) : travailler sans arrêt sur BesoinAvocat; un item qui exige
 un geste de Matt est garé ici, et le travail continue sur le reste. Aucun secret dans ce fichier.
 
-## 1. Secrets GitHub du déploiement du portail (à moitié fait)
+## 1. Secrets GitHub du déploiement du portail (FAIT)
 
-Fait le 1er décembre (~23:00 UTC) : `COOLIFY_BESOINAVOCAT_PORTAL_DEPLOY_WEBHOOK` est posé dans l'environnement
-`production` (adresse vérifiée sur la page Webhooks de Coolify). **Reste le jeton** : Claude ne crée ni ne colle de
-jeton; les étapes 1 et la ligne `COOLIFY_BESOINAVOCAT_API_TOKEN` de l'étape 2 ci-dessous restent à Matt.
+**Fait le 1er décembre.** `COOLIFY_BESOINAVOCAT_PORTAL_DEPLOY_WEBHOOK` (posé par Claude, adresse vérifiée sur la page
+Webhooks de Coolify) et `COOLIFY_BESOINAVOCAT_API_TOKEN` (jeton Coolify « besoinavocat-portal-deploy », deploy + read,
+créé et collé par Matt) sont dans l'environnement `production`. Le workflow a déployé la PR 235 (run 46766075428).
+Coolify met parfois le déploiement en file (« Queued ») : « Force Start » sur la page du déploiement le lance.
+L'historique ci-dessous est gardé pour mémoire.
 
 État vérifié : le workflow « BesoinAvocat Coolify deploy » (`.github/workflows/coolify-deploy.yml`) a échoué à chaque
 lancement manuel (30 novembre : runs 46341260505, 46377404094, 46493748499) parce que l'environnement GitHub
@@ -34,10 +36,10 @@ Tant que ce n'est pas fait, chaque fusion demande le bouton **Redeploy** de Cool
 
 ## 2. Retrait du WordPress de besoinavocat.ca (décision du propriétaire, remplace l'ancien §2)
 
-Plan complet et état : [RETRAIT-WORDPRESS-2026-12-01.md](RETRAIT-WORDPRESS-2026-12-01.md). Fait : étiquettes Coolify
-(apex et www) et renvoi dans le portail. **Gestes de Matt :** choisir sur la carte du fil comment garder le courriel
-(MX), et se connecter à MochaHost dans le Chrome du PC. Claude fait ensuite le DNS et vérifie en ligne. Le WordPress
-n'est supprimé qu'après la vérification, et l'hébergement MochaHost reste (zone DNS et courriel).
+Plan complet et état : [RETRAIT-WORDPRESS-2026-12-01.md](RETRAIT-WORDPRESS-2026-12-01.md). **Fait le 2 décembre :**
+besoinavocat.ca et www mènent au portail (vérifié en ligne, certificats valides), courriel inchangé, WordPress déplacé
+hors du web (archive réversible). **Geste de Matt, au choix :** dire s'il faut effacer pour de bon l'archive et la base
+`bolonca_wp817` (irréversible) ou les garder un temps. L'hébergement MochaHost reste (zone DNS, courriel, autres sites).
 
 ## 3. Paiement Amazon de l'app (PR 235)
 

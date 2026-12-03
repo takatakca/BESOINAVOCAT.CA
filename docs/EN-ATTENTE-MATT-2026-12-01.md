@@ -77,3 +77,10 @@ hors du web (archive réversible). **Geste de Matt, au choix :** dire s'il faut 
 - Après le port, le fil « Connecter et activer toutes les intégrations » pose `BESOINAVOCAT_MIMT_PUBLIC_NUMBER=+18553286228`
   dans Coolify (portail, production), redéploie (workflow « BesoinAvocat Coolify deploy », cible portal) et vérifie la
   santé. Un rappel est programmé vers 18 h 05 UTC. Aucun geste de Matt, sauf l'appel de test réel.
+- **État au 3 décembre 2026, 08 h 00 UTC (fait)** : port terminé dans Twilio le 2 décembre à 12 h 59 (relayé par
+  Taktak). La variable n'existait pas encore : `BESOINAVOCAT_MIMT_PUBLIC_NUMBER=+18553286228` est créée dans Coolify
+  (portail, production) ; workflow de déploiement lancé sur main `0c6df35` (run 47062157409, succès) ; déploiement Coolify
+  réussi en 1 min 45 ; `/api/health` répond 200 « ok ». Le portail affiche ce numéro comme « 855 328-6228 ».
+- **Reste à Matt** : l'appel de test réel au (855) 3-AVOCAT, et un coup d'œil connecté au panneau « Équipe · appel de
+  groupe », qui doit montrer « Numéro public 855 328-6228 » (cette route est réservée aux comptes connectés, Claude ne
+  peut pas la lire sans session).

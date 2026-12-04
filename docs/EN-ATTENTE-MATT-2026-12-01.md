@@ -66,9 +66,18 @@ hors du web (archive réversible). **Geste de Matt, au choix :** dire s'il faut 
   - Correctif de l'app : la version Amazon n'affiche plus « Ouvrir le portail Web » dans Mon compte (le portail
     vend les forfaits par carte, ce qu'Amazon refuse). Test ajouté. **Prendre le kit `besoinavocat-store-kit` de la
     CI qui suit ce correctif, pas celui du run 46766049087.**
-  - Risque restant, signalé : les pages Conditions et Aide (liens obligatoires) mènent encore au site, où l'on peut
-    payer par carte. Les conditions ne parlent pas encore des achats faits par Amazon : texte juridique, à faire
-    relire par Matt ou un avocat.
+  - Risque restant, signalé le 2 décembre : les pages Conditions et Aide (liens obligatoires) mènent encore au site, où
+    l'on peut payer par carte. Les conditions ne parlent pas encore des achats faits par Amazon : texte juridique, à
+    faire relire par Matt ou un avocat.
+  - **Corrigé le 4 décembre (PR 238)** : la version Amazon ouvre Aide, Conditions, Confidentialité et Suppression du
+    compte avec `?app=amazon`. Le portail (`platform/public/app-mode.js`) y retire alors tout lien vers le portail, les
+    forfaits et l'inscription, et affiche en tête : les forfaits de l'app Amazon s'achètent uniquement par l'achat
+    intégré d'Amazon; renouvellement et annulation dans le compte Amazon. Le texte des conditions n'est pas modifié
+    (la phrase sur Amazon dans les conditions elles-mêmes reste à faire relire). Sans `?app=amazon`, rien ne change.
+  - **Ordre pour la resoumission** : 1. Matt fusionne la PR 238; 2. le fil redéploie le portail (sinon le mode Amazon
+    n'est pas encore en ligne) et le vérifie en direct; 3. Matt prend le kit `besoinavocat-store-kit` de la CI qui
+    suit le dernier commit de la PR 238 (ou de main après la fusion), signe avec SIGNER.bat, clique « Replace » dans le
+    brouillon et dit « soumets ».
 
 ## 4. Numéro MIMT public du portail (2 décembre 2026)
 

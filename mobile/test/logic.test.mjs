@@ -87,3 +87,11 @@ test('Amazon: the Amazon build shows no link to the web portal, where plans are 
   const plans = await readFile(new URL('../src/app/plans.tsx', import.meta.url), 'utf8');
   assert.match(plans, /\) : isAmazonBuild \? null : \(\s*<Notice icon="globe">Pour changer de forfait/);
 });
+
+test('Amazon: help and legal pages open with ?app=amazon in the Amazon build, so the portal hides card-paid plans there', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const config = await readFile(new URL('../src/lib/config.ts', import.meta.url), 'utf8');
+  assert.match(config, /const PAGE_MODE = isAmazonBuild \? '\?app=amazon' : '';/);
+  for (const page of ['confidentialite', 'conditions', 'suppression-compte', 'aide']) assert.ok(config.includes(`/${page}\${PAGE_MODE}\``), page);
+  assert.match(config, /web: PORTAL_ORIGIN,/);
+});

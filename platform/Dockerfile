@@ -26,6 +26,7 @@ RUN install -d -o node -g node -m 0700 /data
 
 USER node
 EXPOSE 8787
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+# Lot 35 : contrôle toutes les 10 s (au lieu de 30) pour que Coolify sorte de « Degraded » en quelques secondes après une bascule.
+HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:8787/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
 CMD ["node", "server.mjs"]

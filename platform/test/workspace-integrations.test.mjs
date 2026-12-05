@@ -78,7 +78,7 @@ test('the preview shows no account and sends nothing', async () => {
   assert.equal(h.requests.length, 0);
 });
 
-test('appointment buttons appear for a lawyer with a connected account, never for a client', () => {
+test('appointment buttons: Zoom for a lawyer only; a client adds the appointment to their own calendar', () => {
   const h = harness();
   signedIn(h, 'lawyer', [provider('zoom', 'connected', connectedAs('a@example.test')), provider('microsoft365', 'connected', connectedAs('a@example.test')), provider('google', 'available')]);
   h.ui.state.view = 'communications'; h.ui.render();
@@ -91,9 +91,9 @@ test('appointment buttons appear for a lawyer with a connected account, never fo
   assert.match(h.main(), /Réunion Zoom créée/u);
   assert.ok(button(h.main()).some(entry => /appointment-unlink/u.test(entry.attrs) && /data-provider="zoom"/u.test(entry.attrs)));
   const client = harness();
-  signedIn(client, 'client', [provider('zoom', 'connected', connectedAs('c@example.test'))]);
+  signedIn(client, 'client', [provider('zoom', 'connected', connectedAs('c@example.test')), provider('google', 'connected', connectedAs('c@example.test'))]);
   client.ui.state.view = 'communications'; client.ui.render();
-  assert.equal(button(client.main()).filter(entry => /appointment-(link|unlink)/u.test(entry.attrs)).length, 0);
+  assert.deepEqual(button(client.main()).filter(entry => /appointment-link/u.test(entry.attrs)).map(entry => entry.text.trim()), ['Ajouter à Google Agenda']);
 });
 
 test('connecting opens the provider’s HTTPS consent page only; appointment actions post to the server route', async () => {

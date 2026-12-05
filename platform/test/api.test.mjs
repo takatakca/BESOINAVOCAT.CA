@@ -28,7 +28,7 @@ test('structured search HTTP supports bounded global results, valid citations an
   const alien = await f.createCase('otherTenant', 'Another tenant');
   const sources = [];
   for (const [item, token] of [[first, 'alice'], [second, 'alice'], [privateCase, 'colleague'], [alien, 'otherTenant']]) {
-    const uploaded = await f.upload(item.id, 'Synthetic FournisseurDemo bytes', { name: 'Facture FournisseurDemo.pdf', extractedText: 'Facture FournisseurDemo', mimeType: 'application/pdf' }, token);
+    const uploaded = await f.upload(item.id, '%PDF-1.4 Synthetic FournisseurDemo bytes', { name: 'Facture FournisseurDemo.pdf', extractedText: 'Facture FournisseurDemo', mimeType: 'application/pdf' }, token);
     assert.equal(uploaded.status, 201);
     sources.push(uploaded.json.document);
   }
@@ -224,6 +224,27 @@ test('a new case grants client role only, and public membership/role escalation 
   const grant = await f.request(`/api/cases/${item.id}/members`, { method: 'POST', body: { subject: 'alice', role: 'owner' } });
   assert.equal(grant.status, 404);
   assert.equal((await f.request(`/api/cases/${item.id}`)).json.case.role, 'client');
+});
+
+test('lot 17b: the client directory lists the clients of the cases one follows as lawyer or owner, nothing else', async t => {
+  const f = await fixture(t);
+  const first = await f.createCase('alice', 'Bail commercial'), second = await f.createCase('colleague', 'Succession');
+  const foreign = await f.createCase('stranger', 'Dossier étranger');
+  f.member(first.id, 'lawyer', 'lawyer'); f.member(second.id, 'lawyer', 'lawyer'); f.member(first.id, 'owner', 'owner');
+  f.app.store.db.prepare('INSERT INTO client_accounts (subject,tenantId,email,name,active,createdAt,updatedAt) VALUES (?,?,?,?,1,?,?)').run('alice', 'tenant-a', 'alice@example.test', 'Alice Tremblay', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z');
+  assert.equal((await f.request(`/api/cases/${first.id}/profile`, { method: 'POST', body: { domain: 'civil', summary: 'Un bail' } })).status, 200);
+  await f.upload(first.id);
+  assert.equal((await f.request('/api/clients?x=1', { token: 'lawyer' })).status, 400);
+  assert.equal((await f.request('/api/clients', { token: 'lawyer', method: 'POST', body: {} })).status, 405);
+  const list = (await f.request('/api/clients', { token: 'lawyer' })).json.clients;
+  assert.deepEqual(list.map(p => p.subject), ['alice', 'colleague'], 'the most recently active client first; the stranger’s case is not followed');
+  assert.equal(list[0].name, 'Alice Tremblay'); assert.equal(list[0].email, 'alice@example.test');
+  assert.equal(list[1].name, null, 'no account row: nothing invented');
+  assert.deepEqual(list[0].cases.map(c => [c.title, c.domain, c.domainLabel, c.status, Boolean(c.lastActivity)]), [['Bail commercial', 'civil', 'Civil et contrats', 'preparation', true]]);
+  assert.deepEqual((await f.request('/api/clients', { token: 'owner' })).json.clients.map(p => p.subject), ['alice']);
+  assert.deepEqual((await f.request('/api/clients')).json.clients, [], 'a client is not a lawyer: empty directory');
+  assert.deepEqual((await f.request('/api/clients', { token: 'stranger' })).json.clients, [], 'own cases as client do not list oneself');
+  assert.ok(foreign.id);
 });
 
 test('tenant isolation applies to lists, detail, download, search, writes and audit even for the same subject', async t => {
@@ -464,4 +485,112 @@ test('audit access is role-restricted, append-only, and does not copy message or
   const event = audit.json.events[0];
   assert.throws(() => f.app.store.db.prepare('UPDATE audit_events SET action=? WHERE id=?').run('forged', event.id), /append_only/);
   assert.throws(() => f.app.store.db.prepare('DELETE FROM audit_events WHERE id=?').run(event.id), /append_only/);
+});
+
+test('lot 19: the case timeline gathers what the modules already record, newest first, with each member’s own rights', async t => {
+  const f = await fixture(t);
+  const created = await f.createCase('alice', 'Dossier chronologie');
+  f.member(created.id, 'lawyer', 'lawyer');
+  const base = `/api/cases/${created.id}`;
+  assert.equal((await f.upload(created.id, 'premiere piece')).status, 201);
+  assert.equal((await f.request(`${base}/messages`, { method: 'POST', body: { body: 'Bonjour, voici ma première pièce.' } })).status, 201);
+  assert.equal((await f.request(`${base}/time`, { token: 'lawyer', method: 'POST', body: { description: 'Lecture du dossier', minutes: 45 } })).status, 201);
+  assert.equal((await f.request(`${base}/deadlines`, { token: 'lawyer', method: 'POST', body: { title: 'Note interne', kind: 'autre', dueDate: '2027-01-20' } })).status, 201);
+  assert.equal((await f.request(`${base}/deadlines`, { token: 'lawyer', method: 'POST', body: { title: 'Audience', kind: 'audience', dueDate: '2027-02-03', dueTime: '09:30', visibleToClient: true } })).status, 201);
+  assert.equal((await f.request(`${base}/requests`, { token: 'lawyer', method: 'POST', body: { title: 'Relevé bancaire' } })).status, 201);
+
+  const lawyer = await f.request(`${base}/timeline`, { token: 'lawyer' });
+  assert.equal(lawyer.status, 200, lawyer.text);
+  const types = lawyer.json.events.map(e => e.type);
+  assert.deepEqual([...new Set(types)].sort(), ['demande', 'dossier', 'echeance', 'message', 'piece', 'temps']);
+  assert.equal(lawyer.json.total, 7);
+  assert.deepEqual(lawyer.json.counts, { dossier: 1, piece: 1, message: 1, temps: 1, echeance: 2, demande: 1 });
+  const ats = lawyer.json.events.map(e => e.at);
+  assert.deepEqual(ats, [...ats].sort().reverse(), 'newest first');
+  assert.equal(lawyer.json.events[0].title, 'Audience : Audience');
+  assert.equal(lawyer.json.events[0].at, '2027-02-03T09:30:00');
+  const piece = lawyer.json.events.find(e => e.type === 'piece');
+  assert.equal(piece.title, 'Pièce versée : piece.txt'); assert.equal(piece.by, 'alice'); assert.equal(piece.tone, 'warning'); assert.deepEqual(piece.ref, { kind: 'document', id: piece.ref.id });
+  assert.equal(lawyer.json.events.find(e => e.type === 'temps').title, '45 min · Lecture du dossier');
+  assert.equal(lawyer.json.events.find(e => e.type === 'message').title, 'Bonjour, voici ma première pièce.');
+  assert.equal(lawyer.json.role, 'lawyer');
+
+  const client = await f.request(`${base}/timeline`);
+  assert.equal(client.status, 200);
+  assert.equal(client.json.role, 'client');
+  assert.deepEqual(client.json.events.filter(e => e.type === 'echeance').map(e => e.title), ['Audience : Audience'], 'a client sees only the deadlines shared with them');
+  assert.equal(client.json.total, 6);
+  assert.equal(client.json.events.some(e => e.type === 'signature'), false);
+  f.member(created.id, 'owner', 'owner');
+  const owner = await f.request(`${base}/timeline`, { token: 'owner' });
+  assert.equal(owner.json.role, 'owner');
+  assert.deepEqual(owner.json.events.filter(e => e.type === 'echeance').map(e => e.title), ['Audience : Audience', 'Autre : Note interne'], 'the owner is a manager and sees both');
+
+  // Lot 34 : les appels de la chronologie nomment les personnes du dossier à partir de leurs comptes.
+  const stamp = new Date().toISOString();
+  f.app.store.db.prepare("INSERT INTO lawyer_accounts (subject, tenantId, email, name, barNumber, firm, active, createdAt, updatedAt, source) VALUES (?,?,?,?,?,?,1,?,?,'signup')").run('lawyer', 'tenant-a', 'avocat@exemple.test', 'Me Paul Essai', '000000', 'Cabinet Essai', stamp, stamp);
+  f.app.store.db.prepare("INSERT INTO telephony_calls (id,tenantId,caseId,kind,callerSubject,calleeSubject,via,status,createdAt,durationSeconds) VALUES (?,?,?,'case_call',?,?,'app','completed',?,?)").run('call-34', 'tenant-a', created.id, 'lawyer', 'alice', '2027-03-01T10:00:00.000Z', 125);
+  const named = await f.request(`${base}/timeline`, { token: 'lawyer' });
+  const call = named.json.events.find(e => e.type === 'appel');
+  assert.equal(call.title, 'Appel MIMT : Me Paul Essai → alice', 'account name for the lawyer, identifier kept when no account');
+  assert.equal(call.by, 'lawyer');
+  assert.equal(named.json.people.lawyer.name, 'Me Paul Essai');
+
+  assert.equal((await f.request(`${base}/timeline`, { token: 'stranger' })).status, 404);
+  assert.equal((await f.request(`${base}/timeline`, { token: 'otherTenant' })).status, 404);
+  assert.equal((await f.request(`${base}/timeline`, { method: 'POST', body: {} })).status, 405);
+  assert.equal((await f.request(`${base}/timeline?x=1`)).status, 400);
+});
+
+test('lot 21: /api/cases counts the pieces and messages others added since this person last opened the dossier', async t => {
+  const f = await fixture(t);
+  const created = await f.createCase('alice', 'Dossier nouveautés');
+  f.member(created.id, 'lawyer', 'lawyer');
+  const base = `/api/cases/${created.id}`;
+  const wait = () => new Promise(resolve => setTimeout(resolve, 3));
+  const unreadOf = async (token) => (await f.request('/api/cases', { token })).json.cases.find(c => c.id === created.id).unread;
+
+  assert.equal((await f.request(base)).status, 200, 'alice opens the dossier');
+  await wait();
+  assert.equal((await f.upload(created.id, 'piece de l avocat', {}, 'lawyer')).status, 201);
+  assert.equal((await f.request(`${base}/messages`, { token: 'lawyer', method: 'POST', body: { body: 'Bonjour, j’ai versé une pièce.' } })).status, 201);
+  assert.equal((await f.request(`${base}/messages`, { token: 'lawyer', method: 'POST', body: { body: 'Et un second mot.' } })).status, 201);
+  assert.equal((await f.request(`${base}/messages`, { method: 'POST', body: { body: 'Merci (de moi-même).' } })).status, 201);
+
+  assert.deepEqual(await unreadOf('alice'), { documents: 1, messages: 2, total: 3 }, 'what the lawyer added counts; alice’s own message does not');
+  const lawyer = await unreadOf('lawyer');
+  assert.equal(lawyer.documents, 0, 'the lawyer’s own piece is not news for the lawyer');
+  assert.equal(lawyer.messages, 1, 'alice’s reply is news for the lawyer who never opened the dossier');
+
+  assert.equal((await f.request(base)).status, 200, 'alice opens the dossier again');
+  assert.deepEqual(await unreadOf('alice'), { documents: 0, messages: 0, total: 0 }, 'opening the dossier resets the count without any extra write');
+  await wait();
+  assert.equal((await f.request(`${base}/messages`, { token: 'lawyer', method: 'POST', body: { body: 'Une suite.' } })).status, 201);
+  assert.deepEqual(await unreadOf('alice'), { documents: 0, messages: 1, total: 1 });
+});
+
+test('lot 25: the dossier detail names its people (role, and the account name when one exists) so the app never shows a bare identifier', async t => {
+  const f = await fixture(t);
+  const created = await f.createCase('alice', 'Dossier personnes');
+  f.member(created.id, 'lawyer', 'lawyer');
+  const now = new Date().toISOString();
+  f.app.store.db.prepare('INSERT INTO client_accounts (subject, tenantId, email, name, active, createdAt, updatedAt) VALUES (?,?,?,?,1,?,?)').run('alice', 'tenant-a', 'alice@example.test', 'Alice Fictive', now, now);
+  const detail = (await f.request(`/api/cases/${created.id}`)).json;
+  assert.equal(JSON.stringify(detail.people.alice), JSON.stringify({ role: 'client', name: 'Alice Fictive' }));
+  assert.equal(JSON.stringify(detail.people.lawyer), JSON.stringify({ role: 'lawyer', name: null }), 'no lawyer account: role only');
+  assert.equal(Object.keys(detail.people).length, 2);
+  const asLawyer = (await f.request(`/api/cases/${created.id}`, { token: 'lawyer' })).json;
+  assert.equal(asLawyer.people.alice.name, 'Alice Fictive', 'the lawyer sees the client name too');
+});
+
+test('lot 30: /api/cases names the client of each dossier for the lawyer (account name when one exists), never for the client herself', async t => {
+  const f = await fixture(t);
+  const created = await f.createCase('alice', 'Dossier client nommé');
+  f.member(created.id, 'lawyer', 'lawyer');
+  const now = new Date().toISOString();
+  f.app.store.db.prepare('INSERT INTO client_accounts (subject, tenantId, email, name, active, createdAt, updatedAt) VALUES (?,?,?,?,1,?,?)').run('alice', 'tenant-a', 'alice@example.test', 'Alice Fictive', now, now);
+  const asLawyer = (await f.request('/api/cases', { token: 'lawyer' })).json.cases.find(c => c.id === created.id);
+  assert.equal(JSON.stringify(asLawyer.client), JSON.stringify({ subject: 'alice', name: 'Alice Fictive' }));
+  const asClient = (await f.request('/api/cases')).json.cases.find(c => c.id === created.id);
+  assert.equal(asClient.client, null);
 });

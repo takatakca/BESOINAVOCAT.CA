@@ -1,22 +1,39 @@
 // Builds the deployable besoinavocat.ca from www/site, the exact copy of the WordPress site (tools/mirror-wordpress.mjs).
 //   node www/build.mjs           BA_REQUEST_URL overrides the request page (default: portal /demande)
+//                                BA_STYLE=wordpress (default, D-031) keeps the WordPress colours, logo and cookie banner;
+//                                BA_STYLE=legal applies the D-026 legal colours and the French cookie labels.
+//   With the default style the copy is exact (D-032): no button destination is added or changed, no head tag, heading level or
+//   language is changed, forms look and behave as on WordPress (no notice), and the sitemaps, robots.txt and feeds are WordPress's own.
 // The owner's design and every word stay as built on WordPress. Only these changes are made:
-//  - colours move to legal tones (palette.mjs), and the recoloured logo and icon come from overrides/;
+//  - with BA_STYLE=legal only: colours move to legal tones (palette.mjs), and the recoloured logo and icon come from overrides/;
 //  - links to the site work on any host (canonical and sharing tags keep the real address);
-//  - "Trouver mon avocat" leads to the portal request page, with the page's law domain preselected;
+//  - the call to action reads "Préparer mon dossier" (D-035) and, with BA_STYLE=legal, leads to the portal request page with the page's law domain preselected;
 //    buttons that had no destination on WordPress get one;
 //  - WordPress-only parts that cannot work without WordPress are bridged (forms, login, cookie consent) or removed (REST, feeds);
-//  - the cookie banner's own labels are in French (consent.mjs); search metadata is added in <head> (seo.mjs).
+//  - with BA_STYLE=legal only: the cookie banner's own labels are in French (consent.mjs);
+//  - search metadata is added in <head> (seo.mjs).
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { frenchConsent } from './consent.mjs';
 import { withSearchMetadata } from './seo.mjs';
 import { createHash } from 'node:crypto';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { keepReadable, recolour } from './palette.mjs';
+import { keepReadable as legalReadable, recolour as legalRecolour } from './palette.mjs';
+
+const STYLE = process.env.BA_STYLE === 'legal' ? 'legal' : 'wordpress';
+const LEGAL = STYLE === 'legal';
+// D-032: with the WordPress style the copy changes nothing a visitor or a crawler can see; only what cannot work without WordPress is bridged.
+const EXACT = !LEGAL;
+// WordPress style: colours, logo and cookie labels stay exactly as served by WordPress.
+const recolour = LEGAL ? legalRecolour : (text) => text;
+const keepReadable = LEGAL ? legalReadable : (text) => text;
+const consentLabels = LEGAL ? frenchConsent : (html) => html;
 
 const ROOT = fileURLToPath(new URL('./', import.meta.url));
 const SITE = join(ROOT, 'site'), DIST = join(ROOT, 'dist'), OVERRIDES = join(ROOT, 'overrides');
+// The recoloured logo and icon (overrides/wp-content/) and the palette fixes belong to the legal style only.
+const LEGAL_ONLY = (path) => path.startsWith('/wp-content/') || path === '/assets/palette-fixes.css';
+const overridden = (path) => existsSync(join(OVERRIDES, path)) && (LEGAL || !LEGAL_ONLY(path));
 const ORIGIN = 'https://besoinavocat.ca';
 const REQUEST_URL = process.env.BA_REQUEST_URL || 'https://portail.besoinavocat.ca/demande';
 const PORTAL = new URL('/', REQUEST_URL).href;
@@ -98,15 +115,35 @@ function wireButtons(html, domainId, page) {
   });
 }
 
+// Owner's instruction of 13 November 2026 (D-035): the pink call to action no longer says « find a lawyer » but
+// « prepare my file » (the file is prepared on the platform, then a lawyer in the field accepts it). Only these labels
+// change, in both styles; destinations, colours and every other word stay as on WordPress (D-032).
+const CTA_LABELS = [['TROUVER MON AVOCAT', 'PRÉPARER MON DOSSIER'], ['Trouver mon avocat', 'Préparer mon dossier'], ['Trouver un avocat', 'Préparer mon dossier'], ['FIND MY LAWYER', 'PREPARE MY FILE'], ['Find my lawyer', 'Prepare my file']];
+function repositionCta(html) {
+  return html.replace(/(<(?:a|span|button)\b[^>]*>)(\s*)([^<]*?)(\s*)(<\/(?:a|span|button)>)/g, (m, open, before, text, after, close) => {
+    const pair = CTA_LABELS.find(([from]) => from === text.trim());
+    return pair ? `${open}${before}${pair[1]}${after}${close}` : m;
+  });
+}
+
+// Owner's instruction of 30 November 2026 (D-056): the site's request and dashboard links open the portal, where the
+// guided request leads to signup and every answer becomes the person's first file. Only the destination changes; words,
+// layout and colours stay as on WordPress. A page of a domain of law opens the request with that domain already chosen.
+function toPortal(html, domainId) {
+  return html
+    .replace(/(\shref=["'])\/demande\/?(["'])/g, (m, before, after) => before + requestHref(domainId) + after)
+    .replace(/(\shref=["'])\/tableau-de-bord\/?(["'])/g, (m, before, after) => before + new URL('/?signup=1', PORTAL).href + after);
+}
+
 // Approved migration repairs: keep the mirror unchanged and repair only known dead destinations in the build.
-function repairKnownReferences(html) {
+function repairKnownReferences(html, { loginLinks = true } = {}) {
   const images = {
     'https://jurigo.ca/images/regroupement-familial-quebec/document-parrainage-familial?': '/wp-content/uploads/2025/10/fonctionnement-demande-parrainage-canada.webp',
     'https://jurigo.ca/images/regroupement-familial-quebec/restrictions-parrainage-familial?': '/wp-content/uploads/2025/10/regroupement-familial-canada.webp',
   };
   return html.replace(/(\ssrc=["'])([^"']+)(["'])/g, (m, before, url, after) => images[url] ? before + images[url] + after : m)
     .replace(/(\shref=["'])\/contact\/?(["'])/g, (m, before, after) => before + new URL('/demande', PORTAL).href + after)
-    .replace(/(\shref=["'])\/wp-login\.php\?action=(lostpassword|register)(["'])/g, (m, before, action, after) => before + (action === 'register' ? new URL('/demande', PORTAL).href : PORTAL) + after);
+    .replace(/(\shref=["'])\/wp-login\.php\?action=(lostpassword|register)(["'])/g, (m, before, action, after) => (loginLinks ? before + (action === 'register' ? new URL('/demande', PORTAL).href : PORTAL) + after : m));
 }
 
 // Colours of inline styles, style blocks and SVG attributes.
@@ -120,7 +157,7 @@ function recolourHtml(html) {
 }
 
 // Readability fixes of the colour change, loaded after every other stylesheet.
-const withPaletteFixes = (html) => html.replace(/<\/head>/i, '<link rel="stylesheet" href="/assets/palette-fixes.css">\n</head>');
+const withPaletteFixes = (html) => (LEGAL ? html.replace(/<\/head>/i, '<link rel="stylesheet" href="/assets/palette-fixes.css">\n</head>') : html);
 
 // Keep the historical form and labels, but make it inactive before scripts run: collecting fields here would lose them.
 // MetForm builds its actual form from a script template, so lock its real outer wrapper, not that template.
@@ -141,10 +178,13 @@ function prepareLegacyForms(html) {
 }
 
 // The defensive submit handler never transfers values from the archived forms.
+// Exact copy (D-032): the forms look and read as on WordPress (no notice, fields usable); only the submission, which needs WordPress,
+// goes to the portal without any value. The legal style keeps the inert forms with their notice.
 function bridge(html) {
   if (!/metform|elementor-login|elementor-form|lostpasswordform/i.test(html)) return html;
-  const tag = `<script src="/assets/static-bridge.js" data-professional="${new URL('/demande?role=professional', PORTAL).href}" data-portal="${PORTAL}" defer></script>`;
-  return prepareLegacyForms(html).replace(/<\/body>/i, `${tag}\n</body>`);
+  const mode = EXACT ? ' data-mode="exact"' : '';
+  const tag = `<script src="/assets/static-bridge.js"${mode} data-professional="${new URL('/demande?role=professional', PORTAL).href}" data-portal="${PORTAL}" defer></script>`;
+  return (EXACT ? html : prepareLegacyForms(html)).replace(/<\/body>/i, `${tag}\n</body>`);
 }
 
 // CookieAdmin Pro saved consent through admin-ajax.php; the copy keeps it in the visitor's cookie (overrides/assets/consent-local.js).
@@ -159,7 +199,7 @@ const withFreshAddresses = (text) => text.replace(/(^|["'\s,(=])(\/(?!\/)[^"'\s,
 
 rmSync(DIST, { recursive: true, force: true });
 cpSync(SITE, DIST, { recursive: true, filter: (src) => relative(SITE, src) !== 'manifest.json' });
-if (existsSync(OVERRIDES)) cpSync(OVERRIDES, DIST, { recursive: true });
+if (existsSync(OVERRIDES)) cpSync(OVERRIDES, DIST, { recursive: true, filter: (src) => LEGAL || !LEGAL_ONLY('/' + relative(OVERRIDES, src).split(sep).join('/')) });
 const domains = domainsOf(readFileSync(join(SITE, 'index.html'), 'utf8'));
 // Web paths use / on every system (the build also runs on Windows).
 const files = walk(DIST).map((file) => ({ file, path: '/' + relative(DIST, file).split(sep).join('/') }));
@@ -167,14 +207,14 @@ const changedFrom = (path, content) => { const source = join(SITE, path); return
 
 // Images first (stylesheets point to them), then stylesheets, then pages.
 for (const { file, path } of files) {
-  if (existsSync(join(OVERRIDES, path))) { stamp(path, readFileSync(file)); continue; }
+  if (overridden(path)) { stamp(path, readFileSync(file)); continue; }
   if (!/\.svg$/i.test(file) || path.startsWith('/vendor/')) continue;
   const svg = recolour(readFileSync(file, 'utf8'));
   writeFileSync(file, svg);
   if (changedFrom(path, svg)) stamp(path, svg);
 }
 for (const { file, path } of files) {
-  if (!/\.css$/i.test(file) || existsSync(join(OVERRIDES, path))) continue;
+  if (!/\.css$/i.test(file) || overridden(path)) continue;
   const css = keepReadable(recolour(readFileSync(file, 'utf8'))).replace(/https:\/\/fonts\.gstatic\.com\//g, '/vendor/fonts.gstatic.com/').replace(/https?:\/\/(?:www\.)?besoinavocat\.ca\//g, '/');
   const out = withFreshAddresses(css);
   writeFileSync(file, out);
@@ -185,16 +225,24 @@ for (const { file, path } of files) {
   if (!/\.html$/i.test(file)) continue;
   const pagePath = path.replace(/index\.html$/, '');
   let html = readFileSync(file, 'utf8');
-  html = repairKnownReferences(withoutWordPressEndpoints(localFonts(relativeLinks(html))));
-  html = withPaletteFixes(bridge(recolourHtml(wireButtons(html, domains.get(pagePath), pagePath))));
-  html = withLocalConsent(frenchConsent(html));
-  if (pagePath.endsWith('/') && html.includes('rel="canonical"')) html = withSearchMetadata(html, pagePath);
+  html = localFonts(relativeLinks(html));
+  // D-033: even in the exact copy, the two dead jurigo.ca images and the dead /contact/ link work (they are broken on WordPress too).
+  html = EXACT ? repairKnownReferences(html, { loginLinks: false }) : repairKnownReferences(withoutWordPressEndpoints(html));
+  html = toPortal(html, domains.get(pagePath));
+  html = withPaletteFixes(bridge(recolourHtml(repositionCta(EXACT ? html : wireButtons(html, domains.get(pagePath), pagePath)))));
+  html = withLocalConsent(consentLabels(html));
+  if (!EXACT && pagePath.endsWith('/') && html.includes('rel="canonical"')) html = withSearchMetadata(html, pagePath);
   writeFileSync(file, withFreshAddresses(html));
   report.pages++;
 }
 const today = new Date().toISOString().slice(0, 10);
 const pages = manifest.pages.filter((p) => p.status === 200).map((p) => p.path).sort();
-writeFileSync(join(DIST, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map((p) => `<url><loc>${ORIGIN}${p}</loc><lastmod>${today}</lastmod></url>`).join('\n')}\n</urlset>\n`);
-writeFileSync(join(DIST, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.xml\n`);
+if (EXACT) {
+  // WordPress's own robots.txt, sitemaps and feeds, as served at besoinavocat.ca (parity/, refreshed by tools/mirror-parity.mjs).
+  if (existsSync(join(ROOT, 'parity'))) cpSync(join(ROOT, 'parity'), DIST, { recursive: true });
+} else {
+  writeFileSync(join(DIST, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map((p) => `<url><loc>${ORIGIN}${p}</loc><lastmod>${today}</lastmod></url>`).join('\n')}\n</urlset>\n`);
+  writeFileSync(join(DIST, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.xml\n`);
+}
 const digest = createHash('sha256').update(JSON.stringify(manifest.pages.map((p) => p.sha256))).digest('hex').slice(0, 12);
-console.log(JSON.stringify({ pages: report.pages, stylesheets: report.css, filesWithNewAddress: fresh.size, mirroredAt: manifest.takenAt, mirrorDigest: digest, buttonsWithoutDestination: report.buttons, requestUrl: REQUEST_URL }));
+console.log(JSON.stringify({ style: STYLE, pages: report.pages, stylesheets: report.css, filesWithNewAddress: fresh.size, mirroredAt: manifest.takenAt, mirrorDigest: digest, buttonsWithoutDestination: report.buttons, requestUrl: REQUEST_URL }));

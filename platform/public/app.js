@@ -4,7 +4,7 @@
   const MAX_FILE_BYTES = 64 * 1024 * 1024;
   const SOURCE_LABELS = { original: 'Pièce source ou copie', declaration: 'Déclaration', analyse: 'Analyse', ocr: 'Extraction ou transcription' };
   // Order follows the cockpit navigation (swipe on mobile follows it too).
-  const VIEW_LABELS = { home: 'Accueil', cases: 'Dossiers', documents: 'Pièces et sources', clients: 'Clients', integrations: 'Intégrations', settings: 'Réglages', search: 'Recherche', messages: 'Échanges', communications: 'Rendez-vous', usage: 'Usages', time: 'Suivi du temps', live: 'Appels et vidéo', journal: 'Journal et actes', equipe: 'Équipe' };
+  const VIEW_LABELS = { home: 'Accueil', cases: 'Dossiers', timeline: 'Chronologie', documents: 'Pièces et sources', clients: 'Clients', integrations: 'Intégrations', settings: 'Réglages', search: 'Recherche', messages: 'Échanges', communications: 'Rendez-vous', usage: 'Usages', time: 'Suivi du temps', live: 'Appels et vidéo', journal: 'Journal et actes', equipe: 'Équipe' };
   const PATHS = {
     folder: '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3z"/>',
     document: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4M9 12h6M9 16h6"/>',
@@ -30,6 +30,7 @@
     eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     link: '<path d="m9 15 6-6M8 16l-2 2a3 3 0 0 1-4-4l5-5a3 3 0 0 1 4 0m2 6a3 3 0 0 0 4 0l5-5a3 3 0 0 0-4-4l-2 2"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    table: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 4.5v15"/>',
     grid: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
     list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
     full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
@@ -68,13 +69,19 @@
   };
   const state = {
     demo: new URLSearchParams(window.location.search).get('demo') === '1',
+    // /?signup=1 (lien du site public et de la demande guidée) ouvre directement « Créer mon tableau de bord ».
+    signupRequested: new URLSearchParams(window.location.search).get('signup') === '1',
+    googleReturn: new URLSearchParams(window.location.search).get('google') || '',
+    handoff: null, pendingRequest: null, caseDomainFilter: '',
     mode: 'loading', view: 'home', cases: [], selectedId: null, detail: null,
-    capabilities: null, health: null, user: null, integrations: null, cockpitQuery: '', cockpitPanel: null,
-    loginStep: 'email', loginEmail: '', loginNotice: '',
+    capabilities: null, health: null, user: null, integrations: null, clients: null, clientsLoading: false, timeline: null, timelineCase: null, timelineLoading: false, timelineFilter: '', cockpitQuery: '', cockpitPanel: null, signupName: '', revealRef: null,
+    loginStep: 'email', loginEmail: '', loginNotice: '', frontLang: 'fr',
     documentCategory: '', onlyUnresolved: false, pageRequest: 0, searchResults: null, searchQuery: '', requestVersion: 0, sessionVersion: 0, caseLoading: false, busy: false,
     searchScope: 'all', searchMode: 'terms', searchMeta: null, searchRequest: 0, searchPending: false,
     dictationLanguage: 'fr-CA', dictationAutoSearch: true, dictationStatus: 'idle', dictationMessage: '',
     docLayout: 'grid', uploads: [],
+    // Summary of every accessible dossier (not only the selected one), loaded after the list: id → { summary, at }.
+    overview: {}, overviewLoading: false, ready: null, readyAt: 0, readyLoading: false,
   };
   const main = document.getElementById('main-content');
   const dialog = document.getElementById('workspace-dialog');
@@ -119,8 +126,8 @@
     state.pageRequest += 1;
     state.caseLoading = false;
     state.mode = 'signedout'; state.user = null; state.cases = []; state.detail = null;
-    state.selectedId = null; state.capabilities = null; state.integrations = null; state.searchResults = null; state.searchQuery = ''; state.searchMeta = null;
-    state.uploads = [];
+    state.selectedId = null; state.capabilities = null; state.assistant = null; state.integrations = null; state.clients = null; state.clientsLoading = false; state.timeline = null; state.timelineCase = null; state.timelineFilter = ''; state.searchResults = null; state.searchQuery = ''; state.searchMeta = null; state.overview = {}; state.overviewLoading = false;
+    state.uploads = []; state.ready = null; state.readyAt = 0; state.readyLoading = false;
     if (dialog.open) dialog.close();
     window.BAWorkspace?.reset();
     window.BALive?.reset();
@@ -131,14 +138,23 @@
     const sessionVersion = state.sessionVersion;
     const method = options.method || 'GET';
     const headers = { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers, ...(!['GET', 'HEAD'].includes(method) ? { 'X-Requested-With': 'XMLHttpRequest' } : {}) };
-    const response = await fetch(path, { cache: 'no-store', ...options, credentials: 'same-origin', headers });
+    const { rateRetried, ...fetchOptions } = options;
+    const response = await fetch(path, { cache: 'no-store', ...fetchOptions, credentials: 'same-origin', headers });
     if (sessionVersion !== state.sessionVersion) throw new Error('Cette réponse appartient à une session fermée.');
     if (response.status === 401) {
       const authAttempt = path.startsWith('/api/auth/');
       if (!authAttempt) { clearSession(); render(); }
-      const error = new Error(path === '/api/auth/email/verify' ? 'Code non valide ou expiré. Vérifiez le code reçu pour ce portail.' : authAttempt ? 'Connexion non valide. Vérifiez vos accès TAKATAK.' : 'La session a expiré. Reconnectez-vous avec TAKATAK.');
+      const error = new Error(path === '/api/auth/email/verify' ? 'Code non valide ou expiré. Vérifiez le code reçu pour ce portail.' : authAttempt ? 'Connexion non valide. Vérifiez votre adresse courriel et votre code.' : 'La session a expiré. Reconnectez-vous.');
       error.status = 401;
       throw error;
+    }
+    // Lot 65 : plafond de requêtes du compte (lot 63). Une lecture refusée est relancée une seule fois après la pause
+    // demandée par le serveur (au plus 5 s), sans rien afficher; une écriture n'est jamais relancée toute seule.
+    if (response.status === 429 && ['GET', 'HEAD'].includes(method) && !options.rateRetried) {
+      const seconds = Math.min(5, Math.max(1, Number(response.headers.get('Retry-After')) || 2));
+      await new Promise(done => window.setTimeout(done, seconds * 1000));
+      if (sessionVersion !== state.sessionVersion) throw new Error('Cette réponse appartient à une session fermée.');
+      return api(path, { ...options, rateRetried: true });
     }
     if (options.asBlob && response.ok) {
       const blob = await response.blob();
@@ -148,8 +164,8 @@
     const payload = await response.json().catch(() => ({}));
     if (sessionVersion !== state.sessionVersion) throw new Error('Cette réponse appartient à une session fermée.');
     if (!response.ok) {
-      const error = new Error(payload.error?.message || `La demande n’a pas abouti (${response.status}).`);
-      error.status = response.status;
+      const error = new Error((payload.error?.message || `La demande n’a pas abouti (${response.status}).`) + (response.status === 402 ? ' Voir « Mon forfait » dans les réglages.' : ''));
+      error.status = response.status; error.code = payload.error?.code || null;
       if (typeof payload.error?.link === 'string' && /^https:\/\/(?:[a-z0-9-]+\.)?mimt\.ca\//u.test(payload.error.link)) error.link = payload.error.link;
       throw error;
     }
@@ -164,6 +180,14 @@
   }
   function currentCase() { return state.detail?.case || state.cases.find((item) => item.id === state.selectedId) || null; }
   function canApprove() { return canMutate() && ['owner', 'lawyer'].includes(currentCase()?.role); }
+  // Lot 45 : avocat ou responsable, ici ou par son compte avocat. Les détails de configuration du serveur ne s'adressent qu'à eux.
+  function isStaff() { return Boolean(state.capabilities?.lawyerSpace?.account) || ['owner', 'lawyer'].includes(currentCase()?.role); }
+  // Lot 45 : une personne cliente sans dossier voit d'abord par où commencer, pas le tableau de bord de l'avocat.
+  function firstSteps() { return state.mode === 'authenticated' && !state.demo && !state.cases.length && !isStaff(); }
+  function firstStepsView() {
+    const step = (n, title, text) => `<li class="first-step"><span class="first-step-n mono" aria-hidden="true">${n}</span><div><strong>${title}</strong><p>${text}</p></div></li>`;
+    return `<div class="cockpit first-steps"><div class="intro cockpit-intro"><div><span class="eyebrow">BIENVENUE</span><h1>Préparons votre dossier.</h1><p>Votre dossier se prépare ici, à votre rythme. Quand il est prêt, un avocat du bon domaine le voit déjà en ordre et peut l’accepter.</p></div></div><section class="panel cockpit-panel first-steps-panel" aria-labelledby="first-steps-title"><div class="panel-heading"><div><h2 id="first-steps-title">Trois étapes</h2><p>Rien n’est transmis à un avocat avant que vous le décidiez.</p></div></div><div class="panel-body"><ol class="first-steps-list">${step(1, 'Créer votre dossier', 'Un titre, le domaine et quelques phrases sur votre situation.')}${step(2, 'Ajouter vos pièces', 'Photos, lettres, contrats, factures : chacune garde sa provenance.')}${step(3, 'Le déclarer prêt', 'Un avocat du domaine voit un dossier déjà préparé et peut l’accepter. Vous convenez ensuite ensemble du mandat.')}</ol><div class="tile-actions"><button type="button" class="button" data-action="new-case"${canMutate() ? '' : ' disabled'}>${icon('plus')}Créer mon dossier</button><button type="button" class="button subtle" data-action="guide-open">${icon('spark')}Besoin d’aide</button></div></div></section>${readOnlyNote()}</div>`;
+  }
   function canMutate() { return state.mode === 'authenticated' && !state.demo && !state.caseLoading && Boolean(state.user?.active); }
   function duplicateIds(doc) { return [...new Set([doc.duplicateOf, ...(doc.sameHashDocumentIds || [])].filter(Boolean))]; }
   function duplicateNote(doc) {
@@ -178,7 +202,7 @@
 
   function demoData() {
     const first = { id: 'demo-preparation', title: 'Préparer une première rencontre', reference: 'EXEMPLE 01', createdAt: '2026-10-12T16:00:00Z', role: 'client' };
-    const second = { id: 'demo-classement', title: 'Organiser les pièces d’un dossier', reference: 'EXEMPLE 02', createdAt: '2026-10-10T16:00:00Z', role: 'client' };
+    const second = { id: 'demo-classement', title: 'Organiser les pièces d’un dossier', reference: 'EXEMPLE 02', createdAt: '2026-10-10T16:00:00Z', role: 'client', unread: { documents: 1, messages: 1, total: 2 } };
     state.cases = [first, second]; state.selectedId = first.id;
     const documents = [
       { id: 'demo-note', name: 'Note de préparation — exemple.txt', mimeType: 'text/plain', sourceType: 'declaration', sourceReference: 'Exemple pédagogique rédigé pour cet aperçu. Aucune personne ni affaire réelle.', reviewStatus: 'a_verifier', versionNumber: 1, createdAt: '2026-10-12T16:15:00Z', extractedText: 'DOCUMENT FICTIF — aperçu de l’interface.\n\nCette note illustre la présentation d’une déclaration. Elle ne décrit aucun événement réel.\n\nPour un vrai dossier, préciser les faits personnellement observés, la date et les sources associées. Les questions et les incertitudes doivent rester visibles.' },
@@ -194,6 +218,7 @@
         { id: 'demo-rdv-1', kind: 'video', title: 'Préparer le premier échange — exemple fictif', scheduledAt: '2026-10-30T14:00:00Z', status: 'scheduled', joinUrl: null, ownTimer: null },
         { id: 'demo-rdv-2', kind: 'phone', title: 'Faire le point sur les pièces — exemple fictif', scheduledAt: '2026-10-13T14:00:00Z', status: 'scheduled', joinUrl: null, ownTimer: { status: 'ended', startedAt: '2026-10-13T14:00:00Z', endedAt: '2026-10-13T14:12:30Z', seconds: 750, rateCentsPerMinute: null } },
       ], hasMore: false, providers: { video: 'external_zoom_link_only', phone: 'not_connected' } },
+      people: { 'Personne cliente — fictive': { role: 'client', name: 'Personne cliente — fictive' }, 'Professionnel — fictif': { role: 'lawyer', name: 'Professionnel — fictif' } },
       usage: { entries: [{ id: 'demo-usage-1', sessionId: 'demo-rdv-2', authorSubject: 'Personne cliente — fictive', kind: 'phone', seconds: 750, rateCentsPerMinute: null, estimateCents: null, needsReview: false, createdAt: '2026-10-13T14:12:30Z', status: 'submitted', providerVerified: false, billed: false }], hasMore: false, billingEnabled: false } },
       'demo-classement': { case: second, documents: [], messages: [], timeEntries: [], communications: { sessions: [], hasMore: false }, usage: { entries: [], hasMore: false, billingEnabled: false } },
     };
@@ -202,18 +227,27 @@
 
   function header() {
     document.getElementById('current-section').textContent = VIEW_LABELS[state.view];
+    const clientOnly = clientOnlyAccount();
     document.querySelectorAll('[data-view]').forEach((button) => {
       if (button.dataset.view === state.view) button.setAttribute('aria-current', 'page'); else button.removeAttribute('aria-current');
+      if (button.closest?.('.primary-nav')) button.hidden = clientOnly && LAWYER_ONLY_VIEWS.includes(button.dataset.view);
     });
     document.getElementById('case-count').textContent = state.cases.length || '';
     document.getElementById('demo-banner').hidden = !state.demo;
-    document.getElementById('environment-badge').innerHTML = `<span class="status-dot" aria-hidden="true"></span>${state.demo ? 'Aperçu fictif' : state.mode === 'authenticated' ? 'Session active' : 'Version pilote'}`;
-    document.getElementById('profile-name').textContent = state.demo ? 'Compte de démonstration' : state.mode === 'authenticated' ? 'Session TAKATAK' : 'Espace personnel';
+    const notice = !state.demo && state.mode === 'authenticated' && state.announcement && state.announcement.id !== state.announcementHidden ? state.announcement : null;
+    const banner = document.getElementById('announcement-banner');
+    if (banner) {
+      banner.hidden = !notice;
+      banner.dataset.level = notice?.level || '';
+      banner.innerHTML = notice ? `${icon(notice.level === 'alerte' ? 'lock' : 'info')}<p><strong>${notice.level === 'alerte' ? 'Alerte de BesoinAvocat' : 'Avis de BesoinAvocat'}</strong>${esc(notice.body)}</p><button type="button" class="text-button" data-action="announcement-hide" aria-label="Masquer cet avis">Masquer</button>` : '';
+    }
+    document.getElementById('environment-badge').innerHTML = `<span class="status-dot" aria-hidden="true"></span>${state.demo ? 'Aperçu fictif' : state.mode === 'authenticated' ? 'Session active' : 'Portail sécurisé'}`;
+    document.getElementById('profile-name').textContent = state.demo ? 'Compte de démonstration' : state.mode === 'authenticated' ? 'Session vérifiée' : 'Espace personnel';
     document.getElementById('profile-state').textContent = state.demo ? 'Lecture seule · données fictives' : state.mode === 'authenticated' ? 'Droits par dossier' : state.health?.loginConfigured ? 'Connexion disponible' : 'Connexion non activée';
     document.getElementById('workspace-subtitle').textContent = state.demo ? 'Aperçu en lecture seule' : 'Préparer. Comprendre. Avancer.';
     document.getElementById('logout-button').hidden = state.mode !== 'authenticated';
     const role = state.demo ? 'Lecture seule · données fictives' : state.mode === 'authenticated' ? (currentCase() ? `${roleLabel(currentCase().role)} · dossier sélectionné` : 'Droits par dossier') : 'Non connecté';
-    document.getElementById('user-chip-name').textContent = state.demo ? 'Compte de démonstration' : state.mode === 'authenticated' ? 'Session TAKATAK' : 'Espace personnel';
+    document.getElementById('user-chip-name').textContent = state.demo ? 'Compte de démonstration' : state.mode === 'authenticated' ? 'Session vérifiée' : 'Espace personnel';
     document.getElementById('user-chip-role').textContent = role;
     document.getElementById('status-lights').innerHTML = statusLights().map(light => `<span class="light" data-tone="${esc(light.tone)}" title="${esc(`${light.label} : ${light.state}`)}"><i aria-hidden="true"></i><span class="light-label">${esc(light.label)}</span><span class="light-state">${esc(light.state)}</span></span>`).join('');
     paintHelpDock();
@@ -230,35 +264,241 @@
     // These flows deliberately have no actionable controls until complete integrations exist.
     const addons = state.capabilities?.addons?.items;
     if (Array.isArray(addons)) {
-      const status = { available_pilot: 'Pilote interne', connector_pilot: 'Dans Intégrations', external_link_only: 'Lien externe', planned: 'À connecter' };
+      const status = { available_pilot: 'Intégré au portail', connector_pilot: 'Dans Intégrations', external_link_only: 'Lien externe', planned: 'À connecter' };
       const symbol = { internal_chat: 'message', zoom: 'video', phone: 'phone' };
       return `<div class="connection-panel"><h3>Services complémentaires</h3>${addons.map(item => `<div class="integration-row"><span>${icon(symbol[item.id] || 'layers')}${esc(item.label)}</span><span class="badge">${esc(status[item.availability] || 'À vérifier')}</span></div><p class="addon-description">${esc(item.description)}</p>`).join('')}<p class="addon-description">Tarifs des options payantes à définir. Aucun achat ni connexion fournisseur depuis cette liste.</p></div>`;
     }
-    return `<div class="connection-panel"><h3>Services complémentaires</h3><div class="integration-row"><span>${icon('spark')}Assistant IA</span><span class="badge">À connecter</span></div><div class="integration-row"><span>${icon('credit')}Crédits et paiements</span><span class="badge">À connecter</span></div><div class="integration-row"><span>${icon('phone')}Appels et voix</span><span class="badge">À connecter</span></div></div>`;
+    return `<div class="connection-panel"><h3>Services complémentaires</h3><div class="integration-row"><span>${icon('credit')}Crédits et paiements</span><span class="badge">À connecter</span></div><div class="integration-row"><span>${icon('phone')}Appels et voix</span><span class="badge">À connecter</span></div></div>`;
   }
   function principles() {
     return `<div class="note-panel"><div class="note-icon">${icon('layers')}</div><h2>Des pièces.<br>Une provenance.</h2><p>Un dossier lisible permet de retrouver le document et de comprendre ce qu’il établit.</p><ol class="principles"><li><span>01</span><span><strong>Garder la source</strong><br>Original, déclaration, analyse ou OCR.</span></li><li><span>02</span><span><strong>Conserver les versions</strong><br>Un doublon n’est pas une nouvelle perte.</span></li><li><span>03</span><span><strong>Rendre les limites visibles</strong><br>Une extraction reste à contrôler.</span></li></ol></div>`;
   }
+  // ---------- Lot 13 (30 novembre 2026) : page d'accueil complète, en français et en anglais ----------
+  // Demande du propriétaire : tout ce que la plateforme offre doit être visible sur la page d'accueil, avec le logo,
+  // le robot guide, les captures, le choix de langue et les mentions, parce que c'est cette page qui vend le projet.
+  // Règle : on ne présente que ce qui existe dans le dépôt (inventaire du 30 novembre, docs/INVENTAIRE-OFFRE-2026-11-30.md).
+  // « En ligne » = codé et déployé. « En activation » = codé, en attente d'une clé, d'une révision ou d'une entente.
+  // « À venir » = pas construit. Aucun chiffre d'usage, aucun avis, aucun nom d'avocat : il n'y en a pas (D-013).
+  // Les prix reprennent platform/lib/pricing.mjs (D-046); un test les compare au fichier.
+  const FRONT_TEXT = {
+    fr: {
+      skip: 'Aller au contenu', langLabel: 'Langue', nav: [['#fonctionnalites', 'Fonctionnalités'], ['#fonctionnement', 'Comment ça marche'], ['#avocats', 'Avocats et cabinets'], ['#forfaits-accueil', 'Forfaits']],
+      navLogin: 'Se connecter', navDemo: 'Démonstration',
+      heroLabel: 'Préparation de dossiers juridiques · Québec',
+      h1: 'Votre dossier,<br>prêt pour votre avocat.',
+      lead: 'Rassemblez vos documents, vos échanges et vos rendez-vous dans un espace sécurisé. Un avocat du domaine concerné reçoit un dossier complet, l’accepte, puis convient du mandat directement avec vous.',
+      cta: 'Créer mon dossier', demo: 'Voir la démonstration',
+      facts: ['Gratuit pour commencer', 'Connexion par code courriel ou Google', 'Pièces privées jusqu’à l’acceptation', 'Aucune commission sur les honoraires'],
+      screensLabel: 'Le portail, tel qu’il est', screensTitle: 'Un tableau de bord. Un dossier. Tout au même endroit.',
+      screensText: 'Pièces, messages, rendez-vous, échéances, temps et intégrations : chaque dossier a son cockpit, sur ordinateur comme sur téléphone.',
+      screenWide: 'Le cockpit d’un dossier sur ordinateur (données de démonstration).', screenNarrow: 'La même page sur téléphone.',
+      trust: ['Paiement par Stripe : BesoinAvocat ne voit jamais votre carte', 'Journal des actes scellé (empreinte SHA-256)', 'Avis par courriel et notification sans le contenu du dossier', 'Soutien en français et en anglais'],
+      guideLabel: 'Votre guide', guideTitle: 'Un guide qui vous accompagne, pas un conseiller.',
+      guideText: 'Le robot guide BesoinAvocat vous suit du premier dépôt jusqu’au dossier prêt : visite guidée, étapes, rappels. Il explique le portail, jamais le droit. Le bouton « Besoin d’aide ? », en bas à droite, est là sur chaque page.',
+      guideOpen: 'Ouvrir le guide', guideTour: 'Visite guidée après connexion',
+      featuresLabel: 'Fonctionnalités', featuresTitle: 'Tout ce que la plateforme comprend.',
+      featuresIntro: 'Des écrans réels du portail. L’étiquette indique l’état de chaque fonction.',
+      groups: [
+        { title: 'Pour la personne qui prépare son dossier', items: [
+          ['folder', 'Dossier par domaine de droit', '16 domaines. En préparation, prêt, accepté.', 'live', 'dossiers'],
+          ['upload', 'Pièces avec leur provenance', 'Contrats, photos, factures, vidéos : chaque pièce garde sa source.', 'live', 'pieces'],
+          ['pen', 'Outils de travail intégrés', 'Word, PowerPoint, tableau d’annotation, message vidéo.', 'live', 'outils'],
+          ['search', 'Recherche qui cite ses sources', 'La page et la source, avec dictée au micro.', 'live', 'recherche'],
+          ['message', 'Messages, rendez-vous et échéances', 'Tout reste dans le dossier, avec export vers votre agenda.', 'live', 'echanges'],
+          ['video', 'Salle vidéo du dossier', 'Un appel vidéo sécurisé, rien à installer.', 'live', ''],
+          ['send', 'Avis par courriel et notifications', 'Sur vos appareils, jamais le contenu du dossier.', 'live', ''],
+          ['download', 'Paquet pour le tribunal', 'ZIP, bordereau P-1, empreintes SHA-256.', 'live', ''],
+        ] },
+        { title: 'Pour l’avocat et le cabinet', items: [
+          ['check', 'Dossiers prêts à accepter', 'Par domaine. Rien de visible avant l’acceptation.', 'live', 'avocat'],
+          ['spark', 'Dossiers prioritaires', 'Premium et Membre en tête de liste.', 'live', ''],
+          ['lock', 'Journal scellé et actes PDF', 'Horodaté, scellé SHA-256, exportable.', 'live', ''],
+          ['clock', 'Suivi du temps et usages', 'Chronomètre par dossier. Les honoraires restent entre vous.', 'live', 'temps'],
+          ['users', 'Annuaire public des cabinets', 'Nom du cabinet et ville, rien d’autre.', 'live', 'annuaire'],
+          ['team', 'Groupe Équipe et appels', 'Le premier avocat qui accepte prend l’appel.', 'key', 'equipe'],
+        ] },
+      ],
+      integrationsLabel: 'Intégrations', integrationsTitle: 'Les outils que les cabinets utilisent déjà.',
+      integrationsIntro: 'Chaque avocat et chaque cabinet connecte ses propres comptes depuis le portail. Rien n’est partagé sans un écran qui explique d’abord ce qui circule.',
+      integrations: [
+        ['Stripe', 'Paiement des forfaits', 'live', 'S', 'violet'], ['Avis courriel', 'avis@besoinavocat.ca', 'live', '@', 'wine'],
+        ['Google Agenda', 'Rendez-vous du dossier', 'key', 'G', 'blue'], ['Zoom', 'Rencontres vidéo', 'key', 'Z', 'sky'],
+        ['Outlook · Microsoft 365', 'Agenda et courriel', 'key', 'O', 'indigo'], ['Clio Manage', 'Dossiers du cabinet', 'key', 'C', 'teal'],
+        ['DocuSign', 'Signature électronique', 'key', 'D', 'gold'], ['QuickBooks Online', 'Comptabilité', 'key', 'Q', 'green'],
+        ['CanLII', 'Décisions citées', 'key', 'L', 'navy'], ['Téléphonie MIMT', 'Appels et textos au (855) 3-AVOCAT', 'key', 'M', 'wine'],
+        ['Lexius', 'Dépôt au tribunal', 'live', 'X', 'navy'], ['Notarius', 'Signature officielle', 'soon', 'N', 'slate'],
+      ],
+      integrationsNote: 'Un module d’intégration coûte 30 $ une fois, plus un abonnement Intégrations. Les tarifs complets sont sur la page Forfaits.',
+      appsLabel: 'Applications', appsTitle: 'Sur ordinateur et sur téléphone.',
+      appsText: 'Le portail s’installe comme une application depuis le navigateur, avec mode hors ligne.',
+      apps: [['Application web', 'Ordinateur, Android, iPhone', 'live', 'web', 'wine'], ['Google Play', 'Android · en examen', 'key', 'Play', 'green'], ['Amazon Appstore', 'Tablettes Fire · en examen', 'key', 'Fire', 'gold'], ['Microsoft Store', 'Windows · vérification', 'key', 'Win', 'blue'], ['Apps natives v2', 'Android et iPhone · à envoyer', 'soon', 'v2', 'slate']],
+      stepsLabel: 'Comment ça marche', stepsTitle: 'Trois étapes. Aucun jargon.',
+      steps: [['01', 'Ouvrez votre dossier', 'Votre nom, votre courriel, un code : votre espace de travail est prêt en une minute. Ou continuez avec Google.', 'inscription'], ['02', 'Déposez vos pièces', 'Contrats, lettres, photos, factures, vidéos. Le guide vous indique ce qu’il manque. Quand c’est complet, vous déclarez le dossier prêt.', 'pieces'], ['03', 'Un avocat l’accepte', 'Un avocat du domaine concerné examine le dossier et décide de l’accepter. Vous convenez du mandat ensemble; BesoinAvocat ne choisit pas l’avocat.', 'avocat']],
+      plansLabel: 'Forfaits', plansTitle: 'Des prix clairs, affichés d’avance.',
+      plansIntro: 'Prix en dollars canadiens, taxes en sus. Les forfaits payants commencent par 14 jours gratuits, puis sont facturés à l’année; le paiement au mois reste possible.',
+      plans: [
+        ['Découverte', '0 $', 'pour commencer', ['1 dossier, 1 Go', 'PDF, images et notes vocales', 'Messages et rendez-vous', 'Appel vidéo avec l’avocat']],
+        ['Membre', '150 $ / an', 'ou 19 $ par mois', ['5 dossiers, 25 Go', 'Vidéos dans les pièces', 'Dossier proposé en priorité', 'Tout Découverte']],
+        ['Premium', '390 $ / an', 'ou 49 $ par mois', ['Dossiers illimités, 100 Go', 'Soutien prioritaire', 'Tout Membre']],
+      ],
+      lawyerPlan: ['Avocats et cabinets', '14 jours gratuits avec carte, puis 3 600 $ par année ou 450 $ par mois.', 'Dossiers prêts à accepter, journal scellé, suivi du temps, intégrations. Aucune commission sur vos honoraires.'],
+      plansLink: 'Voir tous les forfaits', lawyerLink: 'Espace avocat',
+      firmsLabel: 'Avocats et cabinets', firmsTitle: 'Des dossiers déjà préparés.',
+      firmsText: 'Vos clients déposent leurs pièces avant la première rencontre. Vous recevez un dossier organisé, avec ses sources, et vous décidez de l’accepter. Le reste, le mandat et les honoraires, se règle entre vous.',
+      faqLabel: 'Questions fréquentes',
+      faq: [
+        ['BesoinAvocat est-il un cabinet d’avocats ?', 'Non. BesoinAvocat est un outil de préparation. Il ne donne aucun conseil juridique, ne crée aucune relation avocat-client et ne remplace pas un avis juridique. En cas de danger immédiat, composez le 911.'],
+        ['Qui voit mon dossier ?', 'Vous seulement, jusqu’à ce que vous le déclariez prêt. Ensuite, les avocats du domaine concerné voient un résumé sans votre identité. L’avocat qui accepte voit alors le dossier complet.'],
+        ['Un avocat acceptera-t-il mon dossier ?', 'Aucune garantie qu’un avocat accepte un dossier, ni dans quel délai. BesoinAvocat ne choisit pas l’avocat et ne reçoit rien sur les honoraires.'],
+        ['Où sont mes données ?', 'Dans votre compte, protégé par un code à usage unique ou votre compte Google. Vous pouvez demander la suppression de votre compte à tout moment.'],
+      ],
+      footerLinks: [['/aide', 'Centre d’aide'], ['/forfaits', 'Forfaits'], ['/avocats', 'Annuaire des cabinets'], ['/avocat', 'Espace avocat'], ['/demande', 'Demande guidée'], ['/conditions', 'Conditions'], ['/confidentialite', 'Confidentialité'], ['/suppression-compte', 'Supprimer mon compte']],
+      footerSite: 'Site public : besoinavocat.ca',
+      legal: 'BesoinAvocat est un outil de préparation, pas un cabinet d’avocats ni un service de conseils juridiques. Aucune garantie qu’un avocat accepte un dossier ni dans quel délai. La démonstration ne contient que des données fictives.',
+      states: { live: 'En ligne', key: 'En activation', soon: 'À venir' },
+      formNote: '', cardTitleIn: 'Se connecter', cardTitleUp: 'Créer mon compte',
+    },
+    en: {
+      skip: 'Skip to content', langLabel: 'Language', nav: [['#fonctionnalites', 'Features'], ['#fonctionnement', 'How it works'], ['#avocats', 'Lawyers and firms'], ['#forfaits-accueil', 'Plans']],
+      navLogin: 'Sign in', navDemo: 'Demo',
+      heroLabel: 'Legal case preparation · Quebec',
+      h1: 'Your case file,<br>ready for your lawyer.',
+      lead: 'Gather your documents, exchanges and appointments in one secure space. A lawyer in the relevant field receives a complete file, accepts it, then agrees on the mandate directly with you.',
+      cta: 'Create my file', demo: 'See the demo',
+      facts: ['Free to start', 'Sign in by email code or Google', 'Documents stay private until acceptance', 'No commission on legal fees'],
+      screensLabel: 'The portal, as it is', screensTitle: 'One dashboard. One file. Everything in one place.',
+      screensText: 'Documents, messages, appointments, deadlines, time and integrations: every file has its cockpit, on desktop and on the phone.',
+      screenWide: 'A file’s cockpit on desktop (demo data).', screenNarrow: 'The same page on a phone.',
+      trust: ['Payments by Stripe: BesoinAvocat never sees your card', 'Sealed record of acts (SHA-256 fingerprint)', 'Email and push notices without any file content', 'Support in French and English'],
+      guideLabel: 'Your guide', guideTitle: 'A guide that walks with you, not an advisor.',
+      guideText: 'The BesoinAvocat robot guide follows you from the first upload to a ready file: guided tour, steps, reminders. It explains the portal, never the law. The “Besoin d’aide ?” (Need help?) button, bottom right, is on every page.',
+      guideOpen: 'Open the guide', guideTour: 'Guided tour after sign-in',
+      featuresLabel: 'Features', featuresTitle: 'Everything the platform includes.',
+      featuresIntro: 'Real screens of the portal. The label shows each feature’s status.',
+      groups: [
+        { title: 'For the person preparing a file', items: [
+          ['folder', 'A file per area of law', '16 areas. In preparation, ready, accepted.', 'live', 'dossiers'],
+          ['upload', 'Documents with their provenance', 'Contracts, photos, invoices, videos: each keeps its source.', 'live', 'pieces'],
+          ['pen', 'Built-in work tools', 'Word, PowerPoint, annotation board, video message.', 'live', 'outils'],
+          ['search', 'Search that cites its sources', 'The page and the source, with voice dictation.', 'live', 'recherche'],
+          ['message', 'Messages, appointments and deadlines', 'Everything stays in the file, with calendar export.', 'live', 'echanges'],
+          ['video', 'Video room of the file', 'A secure video call, nothing to install.', 'live', ''],
+          ['send', 'Email and push notices', 'On your devices, never the file’s content.', 'live', ''],
+          ['download', 'Court package', 'ZIP, exhibit list P-1, SHA-256 fingerprints.', 'live', ''],
+        ] },
+        { title: 'For the lawyer and the firm', items: [
+          ['check', 'Files ready to accept', 'By field. Nothing visible before acceptance.', 'live', 'avocat'],
+          ['spark', 'Priority files', 'Premium and Member at the top of the list.', 'live', ''],
+          ['lock', 'Sealed record and PDF acts', 'Time-stamped, SHA-256 sealed, exportable.', 'live', ''],
+          ['clock', 'Time tracking and usage', 'A timer per file. Fees stay between you.', 'live', 'temps'],
+          ['users', 'Public directory of firms', 'Firm name and city, nothing else.', 'live', 'annuaire'],
+          ['team', 'Team group and calls', 'The first lawyer to accept takes the call.', 'key', 'equipe'],
+        ] },
+      ],
+      integrationsLabel: 'Integrations', integrationsTitle: 'The tools firms already use.',
+      integrationsIntro: 'Each lawyer and firm connects their own accounts from the portal. Nothing is shared without a screen that first explains what flows.',
+      integrations: [
+        ['Stripe', 'Plan payments', 'live', 'S', 'violet'], ['Email notices', 'avis@besoinavocat.ca', 'live', '@', 'wine'],
+        ['Google Calendar', 'File appointments', 'key', 'G', 'blue'], ['Zoom', 'Video meetings', 'key', 'Z', 'sky'],
+        ['Outlook · Microsoft 365', 'Calendar and email', 'key', 'O', 'indigo'], ['Clio Manage', 'Firm matters', 'key', 'C', 'teal'],
+        ['DocuSign', 'Electronic signature', 'key', 'D', 'gold'], ['QuickBooks Online', 'Accounting', 'key', 'Q', 'green'],
+        ['CanLII', 'Cited decisions', 'key', 'L', 'navy'], ['MIMT telephony', 'Calls and texts at (855) 3-AVOCAT', 'key', 'M', 'wine'],
+        ['Lexius', 'Court filing', 'live', 'X', 'navy'], ['Notarius', 'Official signature', 'soon', 'N', 'slate'],
+      ],
+      integrationsNote: 'An integration module costs $30 once, plus an Integrations subscription. Full prices are on the Plans page.',
+      appsLabel: 'Apps', appsTitle: 'On desktop and on the phone.',
+      appsText: 'The portal installs as an app from the browser, with offline mode.',
+      apps: [['Web app', 'Desktop, Android, iPhone', 'live', 'web', 'wine'], ['Google Play', 'Android · under review', 'key', 'Play', 'green'], ['Amazon Appstore', 'Fire tablets · under review', 'key', 'Fire', 'gold'], ['Microsoft Store', 'Windows · verification', 'key', 'Win', 'blue'], ['Native apps v2', 'Android and iPhone · to submit', 'soon', 'v2', 'slate']],
+      stepsLabel: 'How it works', stepsTitle: 'Three steps. No jargon.',
+      steps: [['01', 'Open your file', 'Your name, your email, a code: your workspace is ready in a minute. Or continue with Google.', 'inscription'], ['02', 'Upload your documents', 'Contracts, letters, photos, invoices, videos. The guide shows what is missing. When complete, you mark the file ready.', 'pieces'], ['03', 'A lawyer accepts it', 'A lawyer in the relevant field reviews the file and decides to accept it. You agree on the mandate together; BesoinAvocat does not pick the lawyer.', 'avocat']],
+      plansLabel: 'Plans', plansTitle: 'Clear prices, shown up front.',
+      plansIntro: 'Prices in Canadian dollars, taxes extra. Paid plans start with 14 free days, then are billed yearly; monthly payment remains possible.',
+      plans: [
+        ['Discovery', '$0', 'to start', ['1 file, 1 GB', 'PDF, images and voice notes', 'Messages and appointments', 'Video call with the lawyer']],
+        ['Member', '$150 / year', 'or $19 per month', ['5 files, 25 GB', 'Videos among the documents', 'File offered with priority', 'Everything in Discovery']],
+        ['Premium', '$390 / year', 'or $49 per month', ['Unlimited files, 100 GB', 'Priority support', 'Everything in Member']],
+      ],
+      lawyerPlan: ['Lawyers and firms', '14 free days with a card, then $3,600 per year or $450 per month.', 'Files ready to accept, sealed record, time tracking, integrations. No commission on your fees.'],
+      plansLink: 'See all plans', lawyerLink: 'Lawyer space',
+      firmsLabel: 'Lawyers and firms', firmsTitle: 'Files that arrive prepared.',
+      firmsText: 'Your clients upload their documents before the first meeting. You receive an organised file, with its sources, and you decide whether to accept it. The rest, mandate and fees, is settled between you.',
+      faqLabel: 'Frequently asked questions',
+      faq: [
+        ['Is BesoinAvocat a law firm?', 'No. BesoinAvocat is a preparation tool. It gives no legal advice, creates no lawyer-client relationship and does not replace a legal opinion. In immediate danger, call 911.'],
+        ['Who sees my file?', 'Only you, until you mark it ready. Then lawyers in the relevant field see a summary without your identity. The lawyer who accepts then sees the full file.'],
+        ['Will a lawyer accept my file?', 'There is no guarantee that a lawyer accepts a file, nor how fast. BesoinAvocat does not pick the lawyer and receives nothing on the fees.'],
+        ['Where is my data?', 'In your account, protected by a one-time code or your Google account. You can request deletion of your account at any time.'],
+      ],
+      footerLinks: [['/aide', 'Help centre'], ['/forfaits', 'Plans'], ['/avocats', 'Directory of firms'], ['/avocat', 'Lawyer space'], ['/demande', 'Guided request'], ['/conditions', 'Terms'], ['/confidentialite', 'Privacy'], ['/suppression-compte', 'Delete my account']],
+      footerSite: 'Public site: besoinavocat.ca',
+      legal: 'BesoinAvocat is a preparation tool, not a law firm nor a legal advice service. There is no guarantee that a lawyer accepts a file, nor how fast. The demo contains only fictitious data.',
+      states: { live: 'Live', key: 'Activating', soon: 'Coming' },
+      formNote: 'The sign-in form is in French; help is available in both languages.', cardTitleIn: 'Sign in', cardTitleUp: 'Create my account',
+    },
+  };
+  function frontLang() { return state.frontLang === 'en' ? 'en' : 'fr'; }
+  function ft() { return FRONT_TEXT[frontLang()]; }
+  // Lot 108 : l'accueil ne montre que ce qui marche (demande du propriétaire, 1er décembre : rien « à venir » ni « en examen »).
+  // Une intégration en activation apparaît d'elle-même, « En ligne », dès que le serveur annonce son accès développeur.
+  const FRONT_PROVIDER = { 'Google Agenda': 'google', 'Google Calendar': 'google', DocuSign: 'docusign', Zoom: 'zoom', 'Outlook · Microsoft 365': 'microsoft365', 'Clio Manage': 'clio', 'QuickBooks Online': 'quickbooks' };
+  function frontLive(items) { return items.map(item => item[2] === 'key' && state.health?.connectors?.[FRONT_PROVIDER[item[0]]] === true ? [item[0], item[1], 'live', ...item.slice(3)] : item).filter(item => item[2] === 'live'); }
+  function frontState(tone, text) { return `<span class="front-state ${esc(tone)}">${esc(text || ft().states[tone] || '')}</span>`; }
   function signedOut() {
+    const T = ft(), lang = frontLang();
     const login = state.health?.loginConfigured === true;
+    // Lawyer sign-up (14-day trial; card asked at signup since D-046) is a separate space; the link appears only once the server announces it.
+    const space = state.health?.lawyerSpace, trialDays = Number(space?.trialDays) || 0;
+    const lawyerUrl = space?.url && /^(\.\/|\/)[A-Za-z0-9/_-]*$/u.test(space.url) ? space.url : '';
+    const lawyer = lawyerUrl ? `<p class="login-lawyer">Vous êtes avocat ? <a href="${esc(lawyerUrl)}">Créer mon compte${trialDays ? ` (${trialDays} jours gratuits)` : ''}</a></p>` : '';
     const emailCode = login && state.health?.emailCodeConfigured === true;
+    // Création du tableau de bord d'une personne (D-036) : annoncée par le serveur seulement quand le code courriel marche.
+    // « Continuer avec Google » : annoncé par le serveur (googleSignIn); même consentement que l'inscription par code.
+    const google = login && state.health?.googleSignIn === true;
+    const signupOpen = (emailCode || google) && state.health?.clientSignup === true;
+    const googleButton = (mode, label) => `<button class="button google" type="button" data-action="google-signin" data-mode="${mode}"${disabled}><span class="google-mark" aria-hidden="true">G</span>${state.busy ? 'Ouverture de Google…' : label}</button>`;
     const unavailable = state.health === null;
     const disabled = state.busy ? ' disabled' : '';
-    const emailField = `<label for="login-email">Adresse courriel de votre compte TAKATAK</label><input id="login-email" name="email" type="email" autocomplete="username" maxlength="320" value="${esc(state.loginEmail)}" required${disabled}>`;
+    const emailField = `<label for="login-email">Votre adresse courriel</label><input id="login-email" name="email" type="email" autocomplete="username" maxlength="320" value="${esc(state.loginEmail)}" required${disabled}>`;
     const notice = state.loginNotice ? `<p class="auth-notice" role="status">${esc(state.loginNotice)}</p>` : '';
     const switchButton = (mode, label) => `<button class="button subtle" type="button" data-action="login-mode" data-mode="${mode}"${disabled}>${label}</button>`;
+    const signupSteps = (current) => `<ol class="auth-steps" aria-label="Étapes de l’inscription">${['Vos coordonnées', 'Le code reçu', 'Votre dossier'].map((label, index) => `<li${index === current ? ' aria-current="step"' : ''}${index < current ? ' class="done"' : ''}><span>${index + 1}</span>${label}</li>`).join('')}</ol>`;
     let loginForm;
-    if (emailCode && state.loginStep === 'code') {
+    if (signupOpen && state.loginStep === 'signup-code') {
+      loginForm = `${signupSteps(1)}${notice}<p>Adresse utilisée : <strong>${esc(state.loginEmail)}</strong></p><form id="client-signup-verify-form" class="auth-form"><label for="signup-code">Code reçu par courriel</label><input id="signup-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" minlength="6" maxlength="10" aria-describedby="signup-code-help" required${disabled}><small id="signup-code-help">Collez ou tapez le code tel quel, les espaces sont retirés. Il arrive en général en moins d’une minute.</small><button class="button" type="submit"${disabled}>${state.busy ? 'Vérification en cours…' : 'Ouvrir mon tableau de bord'} ${icon('arrow')}</button></form>${switchButton('signup', 'Pas reçu ? Renvoyer le code ou changer d’adresse')}`;
+    } else if (signupOpen && state.loginStep === 'signup') {
+      const carried = state.handoff ? `<p class="auth-carried">${icon('check')}<span>Votre demande${state.handoff.domain ? ` en ${esc((caseDomains().find(d => d.id === state.handoff.domain)?.label || DOMAIN_NAMES[state.handoff.domain] || '').toLowerCase())}` : ''} est prête : elle deviendra votre premier dossier, sans rien ressaisir.</span></p>` : '';
+      loginForm = `${signupSteps(0)}${notice}${carried}<form id="client-signup-form" class="auth-form"><label for="signup-name">Votre nom</label><input id="signup-name" name="name" type="text" autocomplete="name" maxlength="160" value="${esc(state.signupName)}" required${disabled}><label for="login-email">Votre adresse courriel</label><input id="login-email" name="email" type="email" autocomplete="email" maxlength="320" value="${esc(state.loginEmail)}" required${disabled}><label class="auth-consent"><input type="checkbox" name="consent" required${disabled}><span>J’ai compris : BesoinAvocat m’aide à préparer mon dossier, ce n’est pas un cabinet d’avocats. Aucun avocat ne le voit avant que je le déclare prêt.</span></label>${google ? `${googleButton('signup', 'Continuer avec Google')}${emailCode ? '<p class="auth-or"><span>ou recevez un code par courriel</span></p>' : ''}` : ''}${emailCode ? `<button class="button${google ? ' secondary' : ''}" type="submit"${disabled}>${state.busy ? 'Envoi du code…' : 'Créer mon tableau de bord'} ${icon('arrow')}</button>` : ''}</form><small>Aucun mot de passe${google ? ' : Google confirme votre adresse, ou' : ' :'} un code à usage unique vous est envoyé par courriel.</small>${switchButton('email', 'J’ai déjà un compte')}`;
+    } else if (emailCode && state.loginStep === 'code') {
       loginForm = `${notice}<p>Adresse utilisée : <strong>${esc(state.loginEmail)}</strong></p><form id="email-code-verify-form" class="auth-form"><label for="login-code">Code reçu par courriel pour ce portail</label><input id="login-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" minlength="6" maxlength="10" aria-describedby="login-code-help" required${disabled}><small id="login-code-help">Saisissez les 6 à 10 chiffres, y compris les zéros au début. Utilisez le code demandé sur cette page.</small><button class="button" type="submit"${disabled}>${state.busy ? 'Vérification en cours…' : 'Vérifier le code'} ${icon('arrow')}</button></form>${switchButton('email', 'Modifier l’adresse ou demander un autre code')}`;
     } else if (!emailCode || state.loginStep === 'password') {
       loginForm = `${notice}<form id="login-form" class="auth-form">${emailField}<label for="login-password">Mot de passe existant, si vous en avez un</label><input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="2048" required${disabled}><button class="button" type="submit"${disabled}>${state.busy ? 'Connexion en cours…' : 'Se connecter avec le mot de passe'} ${icon('arrow')}</button></form>${emailCode ? switchButton('email', 'Recevoir plutôt un code par courriel') : '<p>La connexion par code courriel est en préparation.</p>'}`;
     } else {
-      loginForm = `${notice}<form id="email-code-request-form" class="auth-form">${emailField}<button class="button" type="submit"${disabled}>${state.busy ? 'Demande en cours…' : 'Envoyer un code par courriel'} ${icon('arrow')}</button></form>${switchButton('password', 'Utiliser un mot de passe existant')}`;
+      loginForm = `${notice}${google ? `${googleButton('login', 'Se connecter avec Google')}<p class="auth-or"><span>ou</span></p>` : ''}<form id="email-code-request-form" class="auth-form">${emailField}<button class="button" type="submit"${disabled}>${state.busy ? 'Demande en cours…' : 'Envoyer un code par courriel'} ${icon('arrow')}</button></form>${switchButton('password', 'Utiliser un mot de passe existant')}${signupOpen ? switchButton('signup', 'Pas encore de compte ? Créer mon tableau de bord') : ''}`;
     }
-    return `${intro('VOTRE ESPACE, EN CLAIR', 'Chaque dossier mérite de la clarté.', 'Rassemblez vos pièces. Préparez vos échanges. Gardez le fil.')}<div class="signedout-layout"><section class="welcome-card"><span class="eyebrow">DU PREMIER DOCUMENT AU SUIVI</span><h2>Tout retrouver.<br>Mieux se préparer.</h2><p>Les documents, leur provenance et les échanges réunis dans un espace de travail commun à la personne cliente et à son avocat.</p><div class="welcome-rule"></div><a class="button light" href="?demo=1">Découvrir l’aperçu ${icon('arrow')}</a><small>Données entièrement fictives · lecture seule</small></section><section class="panel login-card"><span class="login-symbol">${icon('lock')}</span><span class="badge neutral">${login ? 'Connexion disponible' : 'Connexion non activée'}</span><h2>Votre accès<br>à l’espace de travail.</h2><p>${unavailable ? 'Le service du portail n’est pas joignable depuis cette page. Vous pouvez explorer l’aperçu sans transmettre de document.' : login ? 'Utilisez votre compte TAKATAK existant. L’accès nécessite aussi une habilitation BesoinAvocat.' : 'L’accès aux dossiers utilisera votre identité TAKATAK et les autorisations propres à chaque dossier.'}</p>${login ? loginForm : `<button class="button" type="button" disabled>Connexion TAKATAK à configurer ${icon('lock')}</button>`}<small>${login ? 'Ce parcours utilise votre compte existant et ne crée aucune inscription. L’accès aux dossiers reste soumis à vos autorisations.' : 'Aucun mot de passe à transmettre tant que la connexion n’est pas activée.'} Aucun dossier réel n’est accessible dans l’aperçu.</small><div class="login-foot"><p>BesoinAvocat est un outil de préparation. Les analyses et les décisions juridiques restent à valider avec votre avocat.</p></div></section></div><div class="feature-grid"><div class="feature">${icon('folder')}<div><h3>Un dossier bien organisé</h3><p>Des pièces classées, des versions identifiées et un accès par dossier.</p></div></div><div class="feature">${icon('search')}<div><h3>Une recherche qui cite</h3><p>Retrouver un passage et revenir à sa source pour le contrôler.</p></div></div><div class="feature">${icon('clock')}<div><h3>Un suivi compréhensible</h3><p>Des échanges conservés et du temps soumis à validation, sans débit automatique.</p></div></div></div>`;
+    const signingUp = signupOpen && ['signup', 'signup-code'].includes(state.loginStep);
+    // Même parcours de connexion et d'inscription qu'avant (lot 12); la page autour change.
+    const primary = signupOpen && !signingUp ? `<button class="button" type="button" data-action="login-mode" data-mode="signup"${disabled}>${T.cta} ${icon('arrow')}</button>` : '';
+    const cardTitle = signingUp ? T.cardTitleUp : T.cardTitleIn;
+    const cardText = signingUp ? 'Votre nom, votre courriel, un code. Votre dossier s’ouvre tout de suite.' : unavailable ? 'Le service du portail n’est pas joignable pour le moment. La démonstration reste accessible.' : login ? 'Un code vous est envoyé par courriel. Aucun mot de passe à retenir.' : 'La connexion sera ouverte avec votre compte BesoinAvocat.';
+    const cardNote = signingUp ? 'Vos pièces ne sont visibles que de vous, puis de l’avocat qui accepte votre dossier.' : login ? 'Compte existant seulement. Les droits d’accès sont accordés dossier par dossier.' : 'Aucun mot de passe à transmettre tant que la connexion n’est pas activée.';
+    const firmLink = lawyerUrl ? `<a class="button light" href="${esc(lawyerUrl)}">${lang === 'en' ? 'Lawyer space' : 'Espace avocat'}${trialDays ? ` · ${trialDays} ${lang === 'en' ? 'free days' : 'jours gratuits'}` : ''} ${icon('arrow')}</a>` : '';
+    const langButton = (code, label) => `<button type="button" class="front-lang" data-action="front-lang" data-lang="${code}" aria-pressed="${lang === code ? 'true' : 'false'}" lang="${code}">${label}</button>`;
+    const nav = `<header class="front-nav" aria-label="${esc(T.langLabel === 'Language' ? 'Portal navigation' : 'Navigation du portail')}"><a class="front-logo" href="/" aria-label="BesoinAvocat"><img src="/brand/besoinavocat-logo.png" width="190" height="34" alt="BesoinAvocat"></a><nav class="front-links" aria-label="${esc(T.langLabel === 'Language' ? 'Sections' : 'Sections de la page')}">${T.nav.map(([href, label]) => `<a href="${href}">${esc(label)}</a>`).join('')}</nav><div class="front-nav-actions"><div class="front-langs" role="group" aria-label="${esc(T.langLabel)}">${langButton('fr', 'FR')}${langButton('en', 'EN')}</div><button type="button" class="button subtle small" data-action="front-login">${esc(T.navLogin)}</button></div></header>`;
+    const hero = `<section class="front-hero" id="accueil"><div class="front-copy"><span class="front-label">${esc(T.heroLabel)}</span><h1>${T.h1}</h1><p class="front-lead">${esc(T.lead)}</p><div class="front-actions">${primary}<a class="button ${signupOpen ? 'subtle' : 'light'}" href="?demo=1">${esc(T.demo)} ${icon('arrow')}</a></div><ul class="front-facts">${T.facts.filter((_, i) => i !== 0 || signupOpen).map(f => `<li>${esc(f)}</li>`).join('')}</ul></div><section class="panel login-card" aria-labelledby="login-title"><h2 id="login-title">${esc(cardTitle)}</h2><p>${cardText}</p>${T.formNote ? `<p class="front-form-note">${esc(T.formNote)}</p>` : ''}${login ? loginForm : `<button class="button" type="button" disabled>Connexion à configurer ${icon('lock')}</button>`}<small>${cardNote}</small><div class="login-foot">${lawyer}<p>Un outil de préparation : les analyses et les décisions juridiques restent à valider avec votre avocat.</p></div></section></section>`;
+    const screens = `<section class="front-screens" aria-labelledby="front-screens-title"><div class="front-section-head"><span class="front-label">${esc(T.screensLabel)}</span><h2 id="front-screens-title">${esc(T.screensTitle)}</h2><p>${esc(T.screensText)}</p></div><div class="front-devices"><figure class="front-laptop"><div class="front-browser"><span></span><span></span><span></span><i>portail.besoinavocat.ca</i></div><img src="/screenshots/wide-accueil.png" width="1440" height="900" alt="${esc(T.screenWide)}"><figcaption>${esc(T.screenWide)}</figcaption></figure><figure class="front-phone"><div class="front-phone-frame"><img src="/screenshots/narrow-accueil.png" width="1082" height="2402" alt="${esc(T.screenNarrow)}" loading="lazy"></div><figcaption>${esc(T.screenNarrow)}</figcaption></figure></div><ul class="front-trust" aria-label="${lang === 'en' ? 'Commitments' : 'Engagements'}">${T.trust.map(t => `<li>${icon('check')}<span>${esc(t)}</span></li>`).join('')}</ul></section>`;
+    const guide = `<section class="front-guide" id="guide-accueil" aria-labelledby="front-guide-title"><div class="front-guide-robot">${guideRobot('large')}</div><div><span class="front-label">${esc(T.guideLabel)}</span><h2 id="front-guide-title">${esc(T.guideTitle)}</h2><p class="front-guide-quote">${esc(GUIDE_TEXT)}</p><p>${esc(T.guideText)}</p><div class="front-actions"><button type="button" class="button" data-action="guide-open">${esc(T.guideOpen)} ${icon('spark')}</button><span class="front-guide-note">${icon('compass')}${esc(T.guideTour)}</span></div><p class="front-fine">${esc(GUIDE_DISCLAIMER)}</p></div></section>`;
+    const features = `<section class="front-features" id="fonctionnalites" aria-labelledby="front-features-title"><div class="front-section-head"><span class="front-label">${esc(T.featuresLabel)}</span><h2 id="front-features-title">${esc(T.featuresTitle)}</h2><p>${esc(T.featuresIntro)}</p></div>${T.groups.map(group => ({ ...group, items: group.items.filter(item => item[3] === 'live') })).map(group => `<h3 class="front-group-title">${esc(group.title)}</h3><ul class="front-grid${group.items.length % 4 && group.items.length % 3 === 0 ? ' three' : ''}">${group.items.map(([glyph, label, text, tone, image]) => `<li class="front-card">${image ? `<img class="front-card-shot" src="/screenshots/front/${image}.png" width="1440" height="900" alt="" loading="lazy">` : `<span class="front-card-art ${esc(tone)}">${icon(glyph)}</span>`}<div class="front-card-body"><div class="front-card-head"><strong>${esc(label)}</strong>${frontState(tone)}</div><p>${esc(text)}</p></div></li>`).join('')}</ul>`).join('')}</section>`;
+    const integrations = `<section class="front-integrations" id="integrations-accueil" aria-labelledby="front-integrations-title"><div class="front-section-head"><span class="front-label">${esc(T.integrationsLabel)}</span><h2 id="front-integrations-title">${esc(T.integrationsTitle)}</h2><p>${esc(T.integrationsIntro)}</p></div><ul class="front-logos">${frontLive(T.integrations).map(([label, text, tone, mark, hue]) => `<li class="front-logo"><span class="front-mono ${esc(hue)}" aria-hidden="true">${esc(mark)}</span><div><div class="front-logo-head"><strong>${esc(label)}</strong>${frontState(tone)}</div><small>${esc(text)}</small></div></li>`).join('')}</ul><p class="front-fine">${esc(T.integrationsNote)}</p></section>`;
+    const apps = `<section class="front-apps" id="applications" aria-labelledby="front-apps-title"><div><span class="front-label">${esc(T.appsLabel)}</span><h2 id="front-apps-title">${esc(T.appsTitle)}</h2><p>${esc(T.appsText)}</p><ul class="front-app-list">${frontLive(T.apps).map(([label, text, tone, mark, hue]) => `<li class="front-logo"><span class="front-mono ${esc(hue)}" aria-hidden="true">${esc(mark)}</span><div><div class="front-logo-head"><strong>${esc(label)}</strong>${frontState(tone)}</div><small>${esc(text)}</small></div></li>`).join('')}</ul></div><figure class="front-phone small"><div class="front-phone-frame"><img src="/screenshots/narrow-demande.png" width="1082" height="2402" alt="${lang === 'en' ? 'The guided request on a phone' : 'La demande guidée sur téléphone'}"></div></figure></section>`;
+    const steps = `<section class="front-steps" id="fonctionnement" aria-label="${esc(T.stepsLabel)}"><div class="front-section-head"><span class="front-label">${esc(T.stepsLabel)}</span><h2>${esc(T.stepsTitle)}</h2></div><ol class="front-step-grid">${T.steps.map(([n, title, text, image]) => `<li class="front-step"><div class="front-step-shot"><img class="front-card-shot" src="/screenshots/front/${image}.png" width="1440" height="900" alt="" loading="lazy"><span class="front-step-number">${n}</span></div><div class="front-card-body"><h3>${esc(title)}</h3><p>${esc(text)}</p></div></li>`).join('')}</ol></section>`;
+    const plans = `<section class="front-plans" id="forfaits-accueil" aria-labelledby="front-plans-title"><div class="front-section-head"><span class="front-label">${esc(T.plansLabel)}</span><h2 id="front-plans-title">${esc(T.plansTitle)}</h2><p>${esc(T.plansIntro)}</p></div><ul class="front-plan-grid">${T.plans.map(([name, price, sub, items], index) => `<li class="front-plan${index === 1 ? ' featured' : ''}"><strong>${esc(name)}</strong><span class="front-price">${esc(price)}</span><small>${esc(sub)}</small><ul>${items.map(i => `<li>${icon('check')}${esc(i)}</li>`).join('')}</ul></li>`).join('')}<li class="front-plan lawyer"><strong>${esc(T.lawyerPlan[0])}</strong><span class="front-price small">${esc(T.lawyerPlan[1])}</span><p>${esc(T.lawyerPlan[2])}</p>${lawyerUrl ? `<a class="button light small" href="${esc(lawyerUrl)}">${esc(T.lawyerLink)} ${icon('arrow')}</a>` : ''}</li></ul><p class="front-fine"><a href="/forfaits">${esc(T.plansLink)} ${icon('arrow')}</a></p></section>`;
+    const firms = `<section class="front-firms" id="avocats"><div><span class="front-firms-label">${esc(T.firmsLabel)}</span><h2>${esc(T.firmsTitle)}</h2><p>${esc(T.firmsText)}</p></div>${firmLink}</section>`;
+    const faq = `<section class="front-faq" id="faq" aria-labelledby="front-faq-title"><h2 id="front-faq-title">${esc(T.faqLabel)}</h2><dl>${T.faq.map(([q, a]) => `<div><dt>${esc(q)}</dt><dd>${esc(a)}</dd></div>`).join('')}</dl></section>`;
+    const footer = `<footer class="front-footer"><div class="front-footer-top"><img src="/brand/besoinavocat-logo.png" width="152" height="27" alt="BesoinAvocat" loading="lazy"><nav aria-label="${lang === 'en' ? 'Site links' : 'Liens du site'}">${T.footerLinks.map(([href, label]) => `<a href="${href}">${esc(label)}</a>`).join('')}</nav></div><p class="front-legal">${esc(T.legal)}</p><p class="front-footer-site">${esc(T.footerSite)}</p></footer>`;
+    return `<div class="front" lang="${lang}">${nav}${hero}${screens}${guide}${features}${integrations}${apps}${steps}${plans}${firms}${faq}${footer}</div>`;
   }
   function noCase() {
-    return `${intro('VOTRE ESPACE DE TRAVAIL', VIEW_LABELS[state.view], 'Chaque pièce et chaque échange sont rattachés à un dossier.')}<section class="panel empty-state">${icon('folder')}<h2>Commencez par un dossier.</h2><p>Ouvrez un dossier existant ou créez-en un depuis la page Dossiers.</p><button class="button" data-action="go-cases">Voir mes dossiers ${icon('arrow')}</button></section>`;
+    return `${intro('VOTRE ESPACE DE TRAVAIL', VIEW_LABELS[state.view], 'Chaque pièce et chaque échange sont rattachés à un dossier.')}<section class="panel empty-state">${icon('folder')}<h2>Commencez par un dossier.</h2>${state.cases.length ? `<p>Ouvrez un dossier existant ou créez-en un depuis la page Dossiers.</p><button class="button" data-action="go-cases">Voir mes dossiers ${icon('arrow')}</button>` : `<p>Vous n’avez pas encore de dossier. Créez-le en une minute : un titre, le domaine, quelques phrases.</p><button class="button" data-action="new-case"${canMutate() ? '' : ' disabled'}>${icon('plus')}Créer mon dossier</button>`}</section>`;
   }
   function context() {
     const item = currentCase();
@@ -277,23 +517,30 @@
     const docs = state.detail?.documents || [];
     const entries = state.detail?.timeEntries || [];
     const pending = entries.filter((entry) => entry.status === 'submitted').reduce((sum, entry) => sum + entry.minutes, 0);
-    const cards = state.cases.map((item) => `<article class="case-card${item.id === state.selectedId ? ' selected' : ''}" data-case-filter="${esc(fold(`${item.title} ${item.reference}`))}"><span class="case-symbol">${icon('folder')}</span><div class="case-card-content"><div class="case-ref">${esc(item.reference || 'Référence à préciser')}${state.demo ? ' · FICTIF' : ''}</div><button class="case-title" data-action="open-case" data-id="${esc(item.id)}">${esc(item.title)}</button><p>${state.demo ? 'Exemple de présentation, sans affaire réelle.' : `Créé le ${esc(date(item.createdAt))}`}</p><div class="case-card-foot"><span class="badge${item.id === state.selectedId ? ' teal' : ' neutral'}">${item.id === state.selectedId ? 'Dossier sélectionné' : 'Dossier de travail'}</span>${item.id === state.selectedId ? `<span>${docs.length} pièce${docs.length > 1 ? 's' : ''}</span>` : ''}<span>${state.demo ? 'Lecture seule' : `Accès ${esc(({ owner: 'responsable', lawyer: 'avocat', client: 'client' })[item.role] || 'autorisé')}`}</span></div></div><button class="icon-button case-arrow" data-action="open-case" data-id="${esc(item.id)}" aria-label="${esc(`Ouvrir ${item.title}`)}">${icon('arrow')}</button></article>`).join('');
-    return `${intro('L’ESSENTIEL, AU MÊME ENDROIT', 'Vos dossiers, en ordre.', 'Un point de départ clair pour préparer la prochaine étape.', `<button class="button" data-action="new-case"${canMutate() ? '' : ' disabled'}>${icon('plus')}Nouveau dossier</button>`)}<div class="metrics">${metric('Dossiers accessibles', state.cases.length, state.demo ? 'Exemples fictifs' : 'Selon vos habilitations', 'folder')}${metric('Pièces du dossier sélectionné', docs.length, `${docs.filter((doc) => doc.reviewStatus !== 'controle_visuel').length} à vérifier`, 'document')}${metric('Temps soumis du dossier', duration(pending), 'Aucune facturation automatique', 'clock')}</div>${state.detail ? workbar() : ''}${quickSearch()}<div class="layout-two"><section class="panel"><div class="panel-heading"><div><h2>Votre bibliothèque de dossiers</h2><p>Ouvrez un dossier pour retrouver ses pièces et son suivi.</p></div><span class="badge outline">${state.cases.length} dossier${state.cases.length > 1 ? 's' : ''}</span></div><div class="panel-body"><label class="searchbox" for="case-filter">${icon('search')}<input id="case-filter" type="search" placeholder="Rechercher un titre ou une référence…" autocomplete="off" aria-label="Rechercher un dossier"></label><div class="case-list">${cards || '<div class="empty-state"><h2>Votre premier dossier commence ici.</h2><p>Créez un dossier pour y classer les pièces et leurs sources.</p></div>'}</div><p id="case-filter-empty" class="table-empty" hidden>Aucun dossier ne correspond à cette recherche.</p>${readOnlyNote()}</div></section><aside class="section-stack" aria-label="Repères de travail">${contactCard()}${principles()}${connections()}</aside></div>`;
+    // Classement par catégorie (domaine de droit) : un filtre par domaine présent, avec son nombre de dossiers.
+    const groups = new Map();
+    for (const item of state.cases) { const key = item.profile?.domain || ''; const entry = groups.get(key) || { label: item.profile?.domainLabel || 'Domaine à préciser', count: 0 }; entry.count += 1; groups.set(key, entry); }
+    const filter = groups.has(state.caseDomainFilter) ? state.caseDomainFilter : null;
+    const shown = filter === null ? state.cases : state.cases.filter(item => (item.profile?.domain || '') === filter);
+    const chips = groups.size > 1 || (groups.size === 1 && !groups.has('')) ? `<div class="domain-chips" role="group" aria-label="Classer par domaine de droit"><button type="button" class="domain-chip" data-action="case-domain" data-domain="" aria-pressed="${filter === null}">Tous <span>${state.cases.length}</span></button>${[...groups].sort((a, b) => a[1].label.localeCompare(b[1].label, 'fr')).map(([key, entry]) => `<button type="button" class="domain-chip" data-action="case-domain" data-domain="${esc(key)}" aria-pressed="${filter === key}">${esc(entry.label)} <span>${entry.count}</span></button>`).join('')}</div>` : '';
+    const pendingNote = state.pendingRequest ? `<div class="callout pending-request">${icon('folder')}<p><strong>Votre demande vous attend.</strong> Ses réponses sont prêtes à devenir un dossier.</p><button type="button" class="button small" data-action="pending-request">Créer le dossier</button></div>` : '';
+    const cards = shown.map((item) => `<article class="case-card${item.id === state.selectedId ? ' selected' : ''}" data-case-filter="${esc(fold(`${item.title} ${item.reference} ${clientOf(item) || ''}`))}"><span class="case-symbol">${icon('folder')}</span><div class="case-card-content"><div class="case-ref">${esc(item.reference || 'Référence à préciser')}${state.demo ? ' · FICTIF' : ''}</div><button class="case-title" data-action="open-case" data-id="${esc(item.id)}">${esc(item.title)}</button><p>${state.demo ? 'Exemple de présentation, sans affaire réelle.' : `${clientOf(item) ? `${esc(clientOf(item))} · ` : ''}Créé le ${esc(date(item.createdAt))}`}</p><div class="case-card-foot"><span class="badge${item.id === state.selectedId ? ' teal' : ' neutral'}">${item.id === state.selectedId ? 'Dossier sélectionné' : 'Dossier de travail'}</span>${item.unread?.total ? `<span class="badge wine case-new" title="${esc(unreadLabel(item))}">${esc(unreadLabel(item))}</span>` : ''}${item.profile?.domainLabel ? `<span class="badge outline">${esc(item.profile.domainLabel)}</span>` : ''}${item.id === state.selectedId ? `<span>${docs.length} pièce${docs.length > 1 ? 's' : ''}</span>` : ''}<span>${state.demo ? 'Lecture seule' : `Accès ${esc(({ owner: 'responsable', lawyer: 'avocat', client: 'client' })[item.role] || 'autorisé')}`}</span></div></div><button class="icon-button case-arrow" data-action="open-case" data-id="${esc(item.id)}" aria-label="${esc(`Ouvrir ${item.title}`)}">${icon('arrow')}</button></article>`).join('');
+    return `${intro('L’ESSENTIEL, AU MÊME ENDROIT', 'Vos dossiers, en ordre.', 'Un point de départ clair pour préparer la prochaine étape.', `<button class="button" data-action="new-case"${canMutate() ? '' : ' disabled'}>${icon('plus')}Nouveau dossier</button>`)}<div class="metrics">${metric('Dossiers accessibles', state.cases.length, state.demo ? 'Exemples fictifs' : 'Selon vos habilitations', 'folder')}${metric('Pièces du dossier sélectionné', docs.length, `${docs.filter((doc) => doc.reviewStatus !== 'controle_visuel').length} à vérifier`, 'document')}${metric('Temps soumis du dossier', duration(pending), 'Aucune facturation automatique', 'clock')}</div>${state.detail ? workbar() : ''}${quickSearch()}<div class="layout-two"><section class="panel"><div class="panel-heading"><div><h2>Votre bibliothèque de dossiers</h2><p>Ouvrez un dossier pour retrouver ses pièces et son suivi.</p></div><span class="badge outline">${state.cases.length} dossier${state.cases.length > 1 ? 's' : ''}</span></div><div class="panel-body"><label class="searchbox" for="case-filter">${icon('search')}<input id="case-filter" type="search" placeholder="Rechercher un titre ou une référence…" autocomplete="off" aria-label="Rechercher un dossier"></label>${pendingNote}${chips}<div class="case-list">${cards || '<div class="empty-state"><h2>Votre premier dossier commence ici.</h2><p>Créez un dossier pour y classer les pièces et leurs sources.</p></div>'}</div><p id="case-filter-empty" class="table-empty" hidden>Aucun dossier ne correspond à cette recherche.</p>${readOnlyNote()}</div></section><aside class="section-stack" aria-label="Repères de travail">${contactCard()}${principles()}${connections()}</aside></div>`;
   }
   // Workspace (D-029): files as tiles or a list, quick upload, the call card and video messages.
-  const DOC_KINDS = { 'image/jpeg': 'image', 'image/png': 'image', 'image/webp': 'image', 'application/pdf': 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx' };
+  const DOC_KINDS = { 'image/jpeg': 'image', 'image/png': 'image', 'image/webp': 'image', 'application/pdf': 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'sheet', 'application/vnd.ms-excel': 'sheet', 'text/csv': 'sheet' };
   function docKind(doc) {
     const type = doc?.mimeType || '';
     return DOC_KINDS[type] || (type.startsWith('video/') ? 'video' : type.startsWith('audio/') ? 'audio' : ['text/plain', 'text/csv', 'application/json', 'message/rfc822'].includes(type) ? 'text' : 'other');
   }
-  const KIND_ICONS = { image: 'image', video: 'video', audio: 'mic', pdf: 'document', docx: 'edit', pptx: 'slides', text: 'document', other: 'document' };
+  const KIND_ICONS = { image: 'image', video: 'video', audio: 'mic', pdf: 'document', docx: 'edit', pptx: 'slides', sheet: 'table', text: 'document', other: 'document' };
   function extension(doc) { return (/\.([a-z0-9]{1,5})$/iu.exec(doc.name || '')?.[1] || docKind(doc)).toUpperCase(); }
   function workspaceReady() { return Boolean(window.BAWorkspace) && Boolean(state.detail); }
   function workbar() {
     const tools = workspaceReady() ? '' : ' disabled';
     const upload = canMutate() && state.selectedId ? '' : ' disabled';
     const item = (action, glyph, title, text, disabled) => `<button type="button" class="workbar-action" data-action="${action}"${disabled}><span class="workbar-icon">${icon(glyph)}</span><span><strong>${esc(title)}</strong><small>${esc(text)}</small></span></button>`;
-    return `<div class="workbar" role="group" aria-label="Créer ou ajouter une pièce">${item('pick-files', 'upload', 'Téléverser', 'PDF, photos, vidéos, Word', upload)}${item('new-doc', 'edit', 'Document vierge', 'Rédiger, enregistrer en .docx', tools)}${item('new-drawing', 'pen', 'Tableau à dessin', 'Dessiner un plan, situer un lieu', tools)}${item('record-video', 'video', 'Message vidéo', '5 minutes au plus', tools)}</div>`;
+    return `<div class="workbar" role="group" aria-label="Créer ou ajouter une pièce">${item('pick-files', 'upload', 'Téléverser', 'PDF, photos, vidéos, Word', upload)}${item('new-doc', 'edit', 'Document vierge', 'Rédiger, enregistrer en .docx', tools)}${item('new-sheet', 'table', 'Classeur vierge', 'Calculer, enregistrer en .xlsx', tools)}${item('new-drawing', 'pen', 'Tableau à dessin', 'Dessiner un plan, situer un lieu', tools)}${item('record-video', 'video', 'Message vidéo', '5 minutes au plus', tools)}</div>`;
   }
   function nextMeeting() {
     const now = Date.now();
@@ -302,6 +549,51 @@
   }
   function joinUrlFor(item) { return item?.kind === 'video' ? safeZoomUrl(item.joinUrl) || safeZoomUrl(meetingLink(item)?.url) : null; }
   function isClientSide() { return !['owner', 'lawyer'].includes(currentCase()?.role); }
+  // Lot 49 : l'avocat qui a accepté le dossier, nommé tel quel (« Me » ajouté une seule fois).
+  function caseLawyerName() {
+    const found = Object.values(state.detail?.people || {}).find(p => p?.role === 'lawyer' && p.name);
+    if (!found) return null;
+    const bare = String(found.name).trim().replace(/^(?:Me|Maître)\.?\s+/iu, '');
+    return bare ? `Me ${bare}` : null;
+  }
+  // Lot 59 : anti-fraude dans les échanges, comme les grandes plateformes. Un message reçu qui parle de paiement hors
+  // plateforme, de mot de passe ou de code, ou qui contient un lien externe, porte un avertissement. Rien n'est bloqué
+  // ni envoyé ailleurs : le texte est seulement lu dans le navigateur.
+  const CAUTION = [
+    [/\b(?:interac|virement|bitcoin|crypto(?:monnaie)?s?|cartes?[- ]cadeaux?|gift ?cards?|western union|moneygram|e-?transfer|paiement (?:urgent|immédiat))\b/iu, 'Prudence : ce message parle d’un paiement par virement, cryptomonnaie ou carte-cadeau. BesoinAvocat ne vous demande jamais un tel paiement. Avant de payer qui que ce soit, confirmez avec votre avocat (demandez-lui le code d’appel du dossier) ou écrivez au service à la clientèle.'],
+    [/\b(?:mot de passe|password|code (?:de vérification|reçu|à 6 chiffres)|NIP)\b/iu, 'On vous parle d’un mot de passe ou d’un code. Ne donnez jamais votre mot de passe ni un code reçu par courriel ou texto, même à votre avocat.'],
+  ];
+  // Lot 87 : chaque lien est lu par son adresse exacte. Seuls besoinavocat.ca et ses sous-domaines sont sûrs. Un lien
+  // qui imite l'adresse (besoinavocat.ca.autre-site.com, besoinavocat.ca@autre-site.com, besoin-avocat.ca, xn--…)
+  // reçoit un avertissement plus fort qui nomme le vrai site.
+  const OWN_HOST = /^(?:[a-z0-9-]+\.)*besoinavocat\.ca$/u;
+  function linkHosts(body) {
+    // Un « nom@ » avant l'adresse (https://besoinavocat.ca@autre-site) est gardé : il sert seulement à tromper.
+    return [...String(body || '').matchAll(/(?:https?:\/\/|www\.)([^\s/?#<>"'@]+@)?([^\s/?#:<>"'@]+)/giu)].map(m => ({ host: m[2].toLowerCase().replace(/\.+$/u, ''), disguised: Boolean(m[1]) }));
+  }
+  function lookalikeHost({ host, disguised }) {
+    const flat = host.replace(/[^a-z0-9]/gu, '').replace(/0/gu, 'o').replace(/1/gu, 'l').replace(/3/gu, 'e');
+    return disguised || host.includes('xn--') || /besoinavoca|avocatbesoin/u.test(flat);
+  }
+  function cautionNote(body) {
+    const found = CAUTION.filter(([pattern]) => pattern.test(String(body || ''))).map(([, text]) => text);
+    const outside = linkHosts(body).filter(link => link.disguised || !OWN_HOST.test(link.host));
+    const fake = [...new Set(outside.filter(lookalikeHost).map(link => link.host))];
+    if (fake.length) found.push(`Attention : ce lien imite l’adresse de BesoinAvocat, mais il mène au site ${fake.slice(0, 3).join(', ')}. Ne l’ouvrez pas, n’y entrez aucun code, et signalez ce message.`);
+    else if (outside.length) found.push('Ce message contient un lien vers un autre site. Ouvrez-le seulement si vous attendiez ce lien.');
+    return found.length ? `<p class="message-caution" role="note">${icon('info')}<span>${found.map(esc).join(' ')}</span></p>` : '';
+  }
+  // Lot 58 : l'équipe a vérifié le numéro de membre du Barreau de cet avocat (bottin public du Barreau du Québec).
+  // Lot 76 : la personne cliente voit aussi quand le numéro de son avocat n'a pas encore été vérifié par l'équipe.
+  function caseLawyerUnverified() {
+    return !caseLawyerVerified() && Object.values(state.detail?.people || {}).some(p => p?.role === 'lawyer' && p.name && p.barVerified === false);
+  }
+  function caseLawyerVerified() {
+    return Object.values(state.detail?.people || {}).some(p => p?.role === 'lawyer' && p.name && p.barVerified === true);
+  }
+  // Lot 10 : une personne cliente (aucun dossier où elle est avocate ou propriétaire) ne voit pas les entrées réservées au cabinet.
+  const LAWYER_ONLY_VIEWS = ['clients', 'usage', 'time'];
+  function clientOnlyAccount() { return ['demo', 'authenticated'].includes(state.mode) && state.cases.length > 0 && state.cases.every(item => !['owner', 'lawyer'].includes(item?.role)); }
   function contactCard() {
     if (!state.detail) return '';
     const client = isClientSide(), next = nextMeeting(), join = !state.demo && joinUrlFor(next);
@@ -309,7 +601,12 @@
     const callable = state.demo || canMutate() ? '' : ' disabled';
     const record = workspaceReady() ? '' : ' disabled';
     const list = media.length ? `<div class="media-list">${media.map(doc => `<button type="button" class="media-item" data-action="open-file" data-id="${esc(doc.id)}">${icon(docKind(doc) === 'audio' ? 'mic' : 'play')}<span>${esc(doc.name)}</span><small>${esc(date(doc.createdAt))}</small></button>`).join('')}</div>` : '<p class="media-empty">Aucun message vidéo dans ce dossier pour l’instant.</p>';
-    return `<section class="contact-card" aria-labelledby="contact-title"><h3 id="contact-title">${client ? 'Votre avocat' : 'La personne cliente'}</h3><p>${next ? `Prochain rendez-vous : ${esc(date(next.scheduledAt, true))}` : 'Aucun rendez-vous planifié dans ce dossier.'}</p><div class="contact-call"><span><strong>${client ? 'Appeler mon avocat' : 'Joindre la personne cliente'}</strong><small>${join ? 'Rejoindre la réunion Zoom prévue' : 'Demande de rappel déposée au dossier'}</small></span><button type="button" class="button call" data-action="call-lawyer"${callable}>${icon('phone')}Appeler</button></div><div class="contact-row"><span><strong>Messages vidéo</strong><small>Expliquez en images, 5 minutes au plus.</small></span><button type="button" class="button secondary small" data-action="record-video"${record}>${icon('video')}Enregistrer</button></div>${list}</section>`;
+    // Coordonnées temporaires de l'avocat de remplacement, fournies par le propriétaire le 2026-11-11.
+    // Nom réel à confirmer (« Avocat Remplacement » pour l'instant); le courriel est temporaire et doit
+    // être remplacé par l'adresse réelle de l'avocat. Montrées au client et au responsable du dossier,
+    // jamais à l'avocat ni dans l'aperçu. Décision du propriétaire, 2026-11-11 08:17 EST : afficher aussi côté responsable.
+    const lawyerContact = !state.demo && currentCase()?.role !== 'lawyer' ? `<div class="contact-row"><span><strong>Téléphone de votre avocat</strong><small>Avocat Remplacement — numéro fourni par le propriétaire.</small></span><a class="button secondary small" href="tel:+15149490887">${icon('phone')}(514) 949-0887</a></div><div class="contact-row"><span><strong>Communiquer avec votre avocat</strong><small>Par chat, le message reste dans les échanges du dossier. Par courriel, à l’adresse temporaire ci-dessous.</small></span><span class="tile-actions"><button type="button" class="button secondary small" data-view="messages">${icon('message')}Par chat</button><a class="button secondary small" href="mailto:6280.ca@gmail.com">Par courriel</a></span></div><p class="table-subtext">Courriel temporaire de l’avocat : 6280.ca@gmail.com — adresse à confirmer ou à remplacer par l’adresse réelle de votre avocat.</p>` : '';
+    return `<section class="contact-card" aria-labelledby="contact-title"><h3 id="contact-title">${client ? 'Votre avocat' : 'La personne cliente'}</h3>${client && !state.demo ? `<p class="contact-who">${caseLawyerName() ? `<strong>${esc(caseLawyerName())}</strong> a accepté votre dossier.${caseLawyerVerified() ? `<span class="bar-verified">${icon('check')}Membre du Barreau vérifié par BesoinAvocat</span>` : caseLawyerUnverified() ? `<span class="bar-pending">Numéro du Barreau pas encore vérifié par BesoinAvocat</span>` : ''}` : 'Aucun avocat n’a encore accepté votre dossier.'}</p>` : ''}<p>${next ? `Prochain rendez-vous : ${esc(date(next.scheduledAt, true))}` : 'Aucun rendez-vous planifié dans ce dossier.'}</p><div class="contact-call"><span><strong>${client ? 'Appeler mon avocat' : 'Joindre la personne cliente'}</strong><small>${join ? 'Rejoindre la réunion Zoom prévue' : 'Demande de rappel déposée au dossier'}</small></span><button type="button" class="button call" data-action="call-lawyer"${callable}>${icon('phone')}Appeler</button></div>${lawyerContact}<div class="contact-row"><span><strong>Messages vidéo</strong><small>Expliquez en images, 5 minutes au plus.</small></span><button type="button" class="button secondary small" data-action="record-video"${record}>${icon('video')}Enregistrer</button></div>${list}</section>`;
   }
   function uploadsHtml() {
     const label = { queued: 'En attente', sending: 'Envoi…', done: 'Ajoutée', failed: 'Échec' };
@@ -318,10 +615,10 @@
   function fileTile(doc) {
     const kind = docKind(doc), id = esc(doc.id), name = esc(doc.name);
     const actions = [`<button type="button" class="icon-button" data-action="preview" data-id="${id}" title="Provenance" aria-label="${esc(`Provenance de ${doc.name}`)}">${icon('info')}</button>`];
-    if (kind === 'image') actions.push(`<button type="button" class="icon-button" data-action="annotate" data-id="${id}" title="Annoter" aria-label="${esc(`Annoter ${doc.name}`)}"${workspaceReady() ? '' : ' disabled'}>${icon('pen')}</button>`);
-    if (kind === 'docx' || kind === 'text') actions.push(`<button type="button" class="icon-button" data-action="edit-doc" data-id="${id}" title="Modifier" aria-label="${esc(`Modifier ${doc.name}`)}"${workspaceReady() ? '' : ' disabled'}>${icon('edit')}</button>`);
+    if (kind === 'image' || kind === 'pdf') actions.push(`<button type="button" class="icon-button" data-action="annotate" data-id="${id}" title="Annoter" aria-label="${esc(`Annoter ${doc.name}`)}"${workspaceReady() ? '' : ' disabled'}>${icon('pen')}</button>`);
+    if (kind === 'docx' || kind === 'text' || kind === 'sheet') actions.push(`<button type="button" class="icon-button" data-action="edit-doc" data-id="${id}" title="Modifier" aria-label="${esc(`Modifier ${doc.name}`)}"${workspaceReady() ? '' : ' disabled'}>${icon('edit')}</button>`);
     actions.push(`<button type="button" class="icon-button" data-action="download" data-id="${id}" title="Télécharger" aria-label="${esc(`Télécharger ${doc.name}`)}"${canMutate() ? '' : ' disabled'}>${icon('download')}</button>`);
-    return `<article class="file-tile"><button type="button" class="file-open" data-action="open-file" data-id="${id}"><span class="file-thumb" data-thumb="${id}">${icon(KIND_ICONS[kind])}<span class="file-type">${esc(extension(doc))}</span></span><span class="file-meta"><strong>${name}</strong><small>Version ${esc(doc.versionNumber || 1)} · ${state.demo ? 'Document fictif' : esc(bytes(doc.bytes))} · ${esc(date(doc.createdAt))}</small><span class="file-badges">${sourceBadge(doc.sourceType)}${reviewBadge(doc.reviewStatus)}</span></span></button><div class="file-actions">${actions.join('')}</div></article>`;
+    return `<article class="file-tile" data-ref="document:${id}"><button type="button" class="file-open" data-action="open-file" data-id="${id}"><span class="file-thumb" data-thumb="${id}">${icon(KIND_ICONS[kind])}<span class="file-type">${esc(extension(doc))}</span></span><span class="file-meta"><strong>${name}</strong><small>Version ${esc(doc.versionNumber || 1)} · ${state.demo ? 'Document fictif' : esc(bytes(doc.bytes))} · ${esc(date(doc.createdAt))}</small><span class="file-badges">${sourceBadge(doc.sourceType)}${reviewBadge(doc.reviewStatus)}</span></span></button><div class="file-actions">${actions.join('')}</div></article>`;
   }
   function documentsView() {
     const allDocuments = state.detail.documents || [];
@@ -329,13 +626,34 @@
     const documents = allDocuments.filter(doc => (!state.documentCategory || doc.category === state.documentCategory) && (!state.onlyUnresolved || (doc.missingTextPages?.length || doc.ocrPagesToVerify?.length || doc.lowTextPagesToVerify?.length)));
     const filters = `<div class="document-filters"><label for="document-category">Catégorie du registre<select id="document-category"><option value="">Toutes les catégories (${allDocuments.length})</option>${categories.map(category => `<option value="${esc(category)}"${category === state.documentCategory ? ' selected' : ''}>${esc(category)}</option>`).join('')}</select></label><label class="checkbox-filter"><input id="document-unresolved" type="checkbox"${state.onlyUnresolved ? ' checked' : ''}> Registre : texte manquant ou extraction à contrôler</label></div>`;
     const grid = state.docLayout !== 'list';
-    const rows = documents.map((doc) => `<tr><td><div class="document-name">${icon(KIND_ICONS[docKind(doc)])}<div><button data-action="open-file" data-id="${esc(doc.id)}">${esc(doc.name)}</button><small>Version ${esc(doc.versionNumber || 1)} · ${state.demo ? 'Document fictif' : esc(bytes(doc.bytes))}${doc.pageCount ? ` · ${doc.pageCount} pages/unités` : ''}</small>${doc.category ? `<small>${esc(doc.category)}</small>` : ''}</div></div></td><td>${sourceBadge(doc.sourceType)}${duplicateNote(doc)}<small class="table-subtext">${esc(date(doc.createdAt))}</small></td><td>${reviewBadge(doc.reviewStatus)}${(doc.missingTextPages?.length || doc.ocrPagesToVerify?.length) ? `<small class="table-subtext">${doc.missingTextPages?.length || 0} sans texte · ${doc.ocrPagesToVerify?.length || 0} OCR à contrôler</small>` : ""}</td><td><button class="icon-button" data-action="preview" data-id="${esc(doc.id)}" aria-label="${esc(`Voir la provenance de ${doc.name}`)}">${icon('eye')}</button></td></tr>`).join('');
+    const rows = documents.map((doc) => `<tr data-ref="document:${esc(doc.id)}"><td><div class="document-name">${icon(KIND_ICONS[docKind(doc)])}<div><button data-action="open-file" data-id="${esc(doc.id)}">${esc(doc.name)}</button><small>Version ${esc(doc.versionNumber || 1)} · ${state.demo ? 'Document fictif' : esc(bytes(doc.bytes))}${doc.pageCount ? ` · ${doc.pageCount} pages/unités` : ''}</small>${doc.category ? `<small>${esc(doc.category)}</small>` : ''}</div></div></td><td>${sourceBadge(doc.sourceType)}${duplicateNote(doc)}<small class="table-subtext">${esc(date(doc.createdAt))}</small></td><td>${reviewBadge(doc.reviewStatus)}${(doc.missingTextPages?.length || doc.ocrPagesToVerify?.length) ? `<small class="table-subtext">${doc.missingTextPages?.length || 0} sans texte · ${doc.ocrPagesToVerify?.length || 0} OCR à contrôler</small>` : ""}</td><td><button class="icon-button" data-action="preview" data-id="${esc(doc.id)}" aria-label="${esc(`Voir la provenance de ${doc.name}`)}">${icon('eye')}</button></td></tr>`).join('');
     const toggle = `<div class="view-toggle" role="group" aria-label="Affichage des pièces"><button type="button" data-action="doc-layout" data-layout="grid" aria-pressed="${grid}">${icon('grid')}Tuiles</button><button type="button" data-action="doc-layout" data-layout="list" aria-pressed="${!grid}">${icon('list')}Liste</button></div>`;
     const accept = '.pdf,.jpg,.jpeg,.png,.webp,.tif,.tiff,.txt,.csv,.json,.eml,.doc,.docx,.xls,.xlsx,.pptx,.webm,.mp4,.m4a,.mp3';
-    const dropzone = canMutate() ? `<div class="dropzone" id="dropzone">${icon('upload')}<span><strong>Déposez vos fichiers ici</strong> ou <button type="button" class="text-button" data-action="pick-files">choisissez-les</button> · ${esc(bytes(state.capabilities?.maxDocumentBytes || MAX_FILE_BYTES))} au plus par fichier, 20 à la fois</span><input id="drop-input" class="dropzone-input" type="file" multiple accept="${accept}" tabindex="-1" aria-hidden="true"></div>` : '';
+    const dropzone = canMutate() ? `<div class="dropzone" id="dropzone">${icon('upload')}<span><strong>Déposez vos fichiers ici</strong> ou <button type="button" class="text-button" data-action="pick-files">choisissez-les</button> · ${esc(bytes(state.capabilities?.maxDocumentBytes || MAX_FILE_BYTES))} au plus par fichier, 20 à la fois</span><input id="drop-input" class="dropzone-input" type="file" multiple accept="${accept}" tabindex="-1" aria-hidden="true" aria-label="Choisir des fichiers à ajouter"></div>` : '';
     const images = allDocuments.some(doc => docKind(doc) === 'image');
-    const body = documents.length ? grid ? `<div class="file-grid">${documents.map(fileTile).join('')}</div>` : `<div class="table-wrap"><table><caption class="sr-only">Documents du dossier et états de contrôle</caption><thead><tr><th scope="col">Document</th><th scope="col">Provenance</th><th scope="col">Contrôle</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="table-empty">Aucune pièce ne correspond à ces filtres.</p>';
-    return `${intro('DOCUMENTS ET TRAÇABILITÉ', 'Les pièces, avec leurs sources.', 'Ouvrez, annotez et complétez vos pièces. Chacune garde sa provenance.', `<button class="button secondary" data-action="new-presentation"${workspaceReady() && images ? '' : ' disabled'}>${icon('slides')}Présentation</button><button class="button" data-action="upload"${canMutate() ? '' : ' disabled'}>${icon('upload')}Ajouter avec provenance</button>`)}${context()}${workbar()}<div class="layout-two"><div class="section-stack main-stack"><section class="panel workspace-files" data-dropzone aria-labelledby="files-title"><div class="panel-heading"><div><h2 id="files-title">Pièces du dossier</h2><p>${documents.length} pièce${documents.length > 1 ? 's' : ''}${state.demo ? ' fictive' + (documents.length > 1 ? 's' : '') : ''} · cliquez pour ouvrir.</p></div>${toggle}</div>${filters}${dropzone}<div class="upload-queue" id="upload-queue" aria-live="polite">${uploadsHtml()}</div>${body}</section>${quickSearch('case')}</div><aside class="section-stack" aria-label="Contact et repères">${contactCard()}${principles()}</aside></div>${readOnlyNote()}`;
+    const body = documents.length ? grid ? `<div class="file-grid">${documents.map(fileTile).join('')}</div>` : `<div class="table-wrap"><table><caption class="sr-only">Documents du dossier et états de contrôle</caption><thead><tr><th scope="col">Document</th><th scope="col">Provenance</th><th scope="col">Contrôle</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div>` : (state.detail?.documents?.length ? '<p class="table-empty">Aucune pièce ne correspond à ces filtres.</p>' : '<p class="table-empty">Aucune pièce pour l’instant. Déposez un premier fichier ci-dessous : une photo, un PDF, une lettre reçue.</p>');
+    return `${intro('DOCUMENTS ET TRAÇABILITÉ', 'Les pièces, avec leurs sources.', 'Ouvrez, annotez et complétez vos pièces. Chacune garde sa provenance.', `<button class="button secondary" data-action="new-presentation"${workspaceReady() && images ? '' : ' disabled'}>${icon('slides')}Présentation</button><button class="button" data-action="upload"${canMutate() ? '' : ' disabled'}>${icon('upload')}Ajouter avec provenance</button>`)}${context()}${workbar()}<div class="layout-two"><div class="section-stack main-stack"><section class="panel workspace-files" data-dropzone aria-labelledby="files-title"><div class="panel-heading"><div><h2 id="files-title">Pièces du dossier</h2><p>${documents.length} pièce${documents.length > 1 ? 's' : ''}${state.demo ? ' fictive' + (documents.length > 1 ? 's' : '') : ''} · cliquez pour ouvrir.</p></div>${toggle}</div>${filters}${dropzone}<div class="upload-queue" id="upload-queue" aria-live="polite">${uploadsHtml()}</div>${body}</section>${courtPackagePanel(allDocuments)}${quickSearch('case')}</div><aside class="section-stack" aria-label="Contact et repères">${contactCard()}${principles()}</aside></div>${readOnlyNote()}`;
+  }
+  // Paquet prêt à déposer : bordereau + pièces cotées P-1, P-2…, que l'avocat dépose lui-même dans Lexius (aucune API du Ministère).
+  function courtPackagePanel(allDocuments) {
+    const roots = new Set(allDocuments.map(doc => doc.rootDocumentId || doc.id)).size;
+    const ready = canMutate() && !state.demo && roots > 0;
+    const lawyer = currentCase()?.role === 'lawyer';
+    return `<section class="panel court-package" aria-labelledby="court-package-title"><div class="panel-heading"><div><h2 id="court-package-title">Déposer au tribunal</h2><p>${lawyer ? 'Téléchargez les pièces prêtes pour Lexius : un bordereau et chaque pièce cotée P-1, P-2…, dans un seul fichier.' : 'Votre avocat pourra télécharger vos pièces prêtes pour le tribunal, avec leur bordereau.'}</p></div><span class="badge outline">${roots} pièce${roots > 1 ? 's' : ''}</span></div><div class="tile-actions"><button type="button" class="button small" data-action="court-package"${ready ? '' : ' disabled'}>${icon('download')}Paquet prêt à déposer</button>${lawyer ? `<a class="button secondary small" href="https://lexius.justice.gouv.qc.ca/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Ouvrir Lexius ${icon('arrow')}<span class="sr-only"> (nouvel onglet)</span></a>` : ''}</div><p class="table-subtext">La cote est une proposition à confirmer. Le dépôt se fait par l’avocat, avec son propre compte Lexius.</p></section>`;
+  }
+  async function courtPackage(trigger) {
+    if (!canMutate() || state.demo || !state.selectedId) return;
+    trigger.disabled = true;
+    try {
+      const blob = await api(`/api/cases/${encodeURIComponent(state.selectedId)}/court-package`, { asBlob: true });
+      const c = currentCase();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a'); anchor.href = url; anchor.download = `Paquet depot - ${(c?.reference || c?.title || 'dossier').replace(/[\\/:*?"<>|]+/gu, ' ')}.zip`; anchor.rel = 'noopener';
+      document.body.appendChild(anchor); anchor.click(); anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      notify('Le paquet prêt à déposer a été téléchargé.');
+    } catch (error) { notify(error.message, true); }
+    finally { trigger.disabled = false; }
   }
   function searchResults() {
     if (state.searchResults === null) return '<p class="table-subtext">Saisissez des mots ou une question : la recherche extrait des termes et retrouve les passages correspondants. Elle ne rédige pas de réponse juridique.</p>';
@@ -346,13 +664,13 @@
   }
   function messagesView() {
     const messages = state.detail.messages || [];
-    const body = messages.length ? messages.map((message) => `<article class="message${message.authorSubject === state.user?.subject ? ' message-own' : ''}"><span class="avatar" aria-hidden="true">${message.authorSubject === state.user?.subject ? 'VO' : 'ÉC'}</span><div class="message-body"><div class="message-meta"><strong>${esc(message.authorSubject === state.user?.subject ? 'Vous' : message.authorSubject || 'Auteur non précisé')}</strong><time datetime="${esc(message.createdAt)}">${esc(date(message.createdAt, true))}</time></div><p class="message-text">${esc(message.body)}</p></div></article>`).join('') : '<p class="table-empty">Aucun échange enregistré dans ce dossier.</p>';
+    const body = messages.length ? messages.map((message) => `<article class="message${message.authorSubject === state.user?.subject ? ' message-own' : ''}" data-ref="message:${esc(message.id)}"><span class="avatar" aria-hidden="true">${esc(avatarOf(message.authorSubject))}</span><div class="message-body"><div class="message-meta"><strong>${esc(personName(message.authorSubject, { self: 'Vous' }))}</strong><time datetime="${esc(message.createdAt)}">${esc(date(message.createdAt, true))}</time></div><p class="message-text">${esc(message.body)}</p>${message.authorSubject !== state.user?.subject ? `${cautionNote(message.body)}<button type="button" class="message-report" data-live-action="report-message">Signaler ce message</button>` : ''}</div></article>`).join('') : '<p class="table-empty">Aucun échange enregistré dans ce dossier.</p>';
     return `${intro('GARDER LE FIL', 'Des échanges au bon endroit.', 'Les messages restent rattachés au dossier sélectionné. Aucun courriel externe n’est envoyé.')} ${context()}<div class="layout-two"><section class="panel"><div class="panel-heading"><div><h2>Conversation du dossier</h2><p>${state.demo ? 'Échanges de démonstration entièrement fictifs.' : 'Les personnes habilitées à ce dossier peuvent consulter ses échanges.'}</p></div><span class="badge outline">${messages.length} message${messages.length > 1 ? 's' : ''}</span></div><div class="message-list">${body}</div><form id="message-form" class="composer"><label for="message-body">Votre message</label><textarea id="message-body" name="body" maxlength="20000" required placeholder="Précisez votre question ou la pièce concernée…"${canMutate() ? '' : ' disabled'}></textarea><div class="composer-footer"><small>${state.demo ? 'Envoi désactivé dans l’aperçu.' : 'L’envoi ajoute un message à ce dossier. Ce canal n’est pas surveillé en continu.'}</small><button class="button" type="submit"${canMutate() ? '' : ' disabled'}>Envoyer ${icon('send')}</button></div><p class="form-error" role="alert" hidden></p></form></section><aside class="section-stack"><div class="note-panel"><div class="note-icon">${icon('message')}</div><h2>Un échange<br>facile à suivre.</h2><p>Indiquez le nom de la pièce, la date concernée et le point à clarifier. Une question précise sera plus facile à relier au dossier.</p></div>${connections()}</aside></div>`;
   }
   function timeView() {
     const entries = state.detail.timeEntries || [];
     const sum = (status) => entries.filter((entry) => entry.status === status).reduce((total, entry) => total + entry.minutes, 0);
-    const rows = entries.map((entry) => `<tr><td><strong>${esc(entry.description)}</strong><small class="table-subtext">${esc(entry.authorSubject || 'Auteur non précisé')} · ${esc(date(entry.createdAt))}</small>${entry.approvedAt ? `<small class="table-subtext">Validé le ${esc(date(entry.approvedAt, true))}</small>` : ''}</td><td><span class="time-number">${esc(duration(entry.minutes))}</span></td><td><span class="badge ${entry.status === 'approved' ? 'teal' : 'warning'}">${entry.status === 'approved' ? 'Validé' : 'Soumis'}</span></td><td>${entry.status === 'submitted' && canApprove() && entry.authorSubject !== state.user?.subject ? `<button class="button secondary small" data-action="approve-time" data-id="${esc(entry.id)}">Valider</button>` : ''}</td></tr>`).join('');
+    const rows = entries.map((entry) => `<tr data-ref="time:${esc(entry.id)}"><td><strong>${esc(entry.description)}</strong><small class="table-subtext">${esc(personName(entry.authorSubject, { self: 'Vous' }))} · ${esc(date(entry.createdAt))}</small>${entry.approvedAt ? `<small class="table-subtext">Validé le ${esc(date(entry.approvedAt, true))}</small>` : ''}</td><td><span class="time-number">${esc(duration(entry.minutes))}</span></td><td><span class="badge ${entry.status === 'approved' ? 'teal' : 'warning'}">${entry.status === 'approved' ? 'Validé' : 'Soumis'}</span></td><td>${entry.status === 'submitted' && canApprove() && entry.authorSubject !== state.user?.subject ? `<button class="button secondary small" data-action="approve-time" data-id="${esc(entry.id)}">Valider</button>` : ''}</td></tr>`).join('');
     return `${intro('DU TEMPS, SANS ZONE GRISE', 'Suivre le travail effectué.', 'Le temps est saisi manuellement, puis validé par un avocat ou responsable habilité.', `<button class="button" data-action="new-time"${canMutate() ? '' : ' disabled'}>${icon('plus')}Soumettre du temps</button>`)}${context()}<div class="metrics">${metric('Temps soumis', duration(sum('submitted')), 'En attente de validation', 'clock')}${metric('Temps validé', duration(sum('approved')), 'Validation enregistrée au dossier', 'check')}${metric('Débit de crédits', '—', 'Paiements et crédits à connecter', 'credit')}</div><div class="layout-two"><section class="panel"><div class="panel-heading"><div><h2>Journal du temps</h2><p>${state.demo ? 'Exemples fictifs de suivi du temps.' : 'La validation ne déclenche pas de facturation ni de paiement.'}</p></div></div>${entries.length ? `<div class="table-wrap"><table><caption class="sr-only">Temps soumis et validé</caption><thead><tr><th scope="col">Travail déclaré</th><th scope="col">Durée</th><th scope="col">État</th><th scope="col"><span class="sr-only">Validation</span></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="table-empty">Aucune entrée de temps dans ce dossier.</p>'}<p class="time-note">La personne cliente peut consulter le suivi. La validation est réservée aux rôles autorisés du dossier et contrôlée par le serveur.</p></section><aside class="section-stack"><div class="note-panel"><div class="note-icon">${icon('clock')}</div><h2>Une validation<br>distincte.</h2><p>Décrire le travail, déclarer la durée et faire valider l’entrée sont des étapes séparées. Le portail ne calcule aucun honoraire automatiquement.</p></div>${connections()}</aside></div>${readOnlyNote()}`;
   }
   function elapsed(seconds) {
@@ -414,10 +732,11 @@
     return (state.detail?.integrationLinks || []).find(link => link.sessionId === item.id && link.kind === 'meeting' && link.url) || null;
   }
   function appointmentIntegrations(item) {
-    if (state.demo || item.status === 'cancelled' || !canApprove() || !Array.isArray(state.integrations?.providers)) return '';
+    // 30 nov. : le client ajoute aussi le rendez-vous à son propre agenda (Google, Outlook); la réunion Zoom reste à l'avocat.
+    if (state.demo || item.status === 'cancelled' || !canMutate() || !Array.isArray(state.integrations?.providers)) return '';
     const mine = (state.detail?.integrationLinks || []).filter(link => link.sessionId === item.id && link.mine);
     const ready = canMutate() && !state.busy ? '' : ' disabled';
-    const controls = state.integrations.providers.filter(provider => provider.state === 'connected' && Object.hasOwn(APPOINTMENT_ACTIONS, provider.id) && (provider.id !== 'zoom' || item.kind === 'video')).map(provider => {
+    const controls = state.integrations.providers.filter(provider => provider.state === 'connected' && Object.hasOwn(APPOINTMENT_ACTIONS, provider.id) && (provider.id !== 'zoom' || (item.kind === 'video' && canApprove()))).map(provider => {
       const link = mine.find(entry => entry.provider === provider.id), data = `data-id="${esc(item.id)}" data-provider="${esc(provider.id)}"`;
       if (!link) return `<button type="button" class="button secondary small" data-action="appointment-link" ${data}${ready}>${icon(provider.id === 'zoom' ? 'video' : 'calendar')}${esc(APPOINTMENT_ACTIONS[provider.id])}</button>`;
       const shown = link.kind === 'calendar_event' && link.url
@@ -443,7 +762,7 @@
       ? `<a class="button secondary small" href="${esc(joinUrl)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">${icon('link')}Ouvrir Zoom <span class="sr-only">dans un nouvel onglet</span></a>`
       : item.kind === 'video' ? `<span class="table-subtext">${state.demo ? 'Aucun lien réel dans l’aperçu.' : item.joinUrl && !joinUrl ? 'Lien de participation non reconnu ; à faire corriger.' : cancelled ? 'Lien désactivé pour ce rendez-vous annulé.' : 'Lien de participation non renseigné.'}</span>` : '';
     const timerCopy = running ? `Démarré le ${date(timer.startedAt, true)}. Arrêtez-le à la fin de votre échange.` : ended ? `Durée enregistrée : ${elapsed(timer.seconds)} · arrêté le ${date(timer.endedAt, true)}.` : 'Aucun chronomètre personnel démarré.';
-    return `<article class="communication-card"><div class="communication-heading"><span class="case-symbol">${icon(item.kind === 'video' ? 'video' : 'phone')}</span><div><span class="case-ref">${esc(kindLabel(item.kind))}${state.demo ? ' · FICTIF' : ''}</span><h3>${esc(item.title)}</h3><time datetime="${esc(item.scheduledAt)}">${esc(date(item.scheduledAt, true))}</time></div><span class="badge ${running ? 'teal' : cancelled ? 'neutral' : 'outline'}">${esc(status)}</span></div><p class="communication-provider">${esc(provider)}</p><div class="communication-timer"><span>${icon('clock')}${esc(timerCopy)}</span>${timer ? `<small>${esc(rateLabel(timer.rateCentsPerMinute))} · aucun débit.</small>` : ''}</div><div class="communication-actions">${link}${running ? `<button type="button" class="button small" data-action="communication-end" data-id="${esc(item.id)}"${ready ? '' : ' disabled'}>Arrêter mon chronomètre</button>` : !timer && !cancelled ? `<button type="button" class="button secondary small" data-action="communication-start" data-id="${esc(item.id)}"${ready && !anotherRunning ? '' : ' disabled'}>${icon('clock')}Démarrer mon chronomètre</button>` : ''}${!cancelled && !timer && canApprove() ? `<button type="button" class="button subtle small" data-action="communication-cancel" data-id="${esc(item.id)}"${ready ? '' : ' disabled'}>Annuler le rendez-vous</button>` : ''}</div>${anotherRunning && !timer && !cancelled ? '<p class="table-subtext">Arrêtez votre autre chronomètre actif avant d’en démarrer un.</p>' : ''}${appointmentIntegrations(item)}</article>`;
+    return `<article class="communication-card" data-ref="session:${esc(item.id)}"><div class="communication-heading"><span class="case-symbol">${icon(item.kind === 'video' ? 'video' : 'phone')}</span><div><span class="case-ref">${esc(kindLabel(item.kind))}${state.demo ? ' · FICTIF' : ''}</span><h3>${esc(item.title)}</h3><time datetime="${esc(item.scheduledAt)}">${esc(date(item.scheduledAt, true))}</time></div><span class="badge ${running ? 'teal' : cancelled ? 'neutral' : 'outline'}">${esc(status)}</span></div><p class="communication-provider">${esc(provider)}</p><div class="communication-timer"><span>${icon('clock')}${esc(timerCopy)}</span>${timer ? `<small>${esc(rateLabel(timer.rateCentsPerMinute))} · aucun débit.</small>` : ''}</div><div class="communication-actions">${link}${running ? `<button type="button" class="button small" data-action="communication-end" data-id="${esc(item.id)}"${ready ? '' : ' disabled'}>Arrêter mon chronomètre</button>` : !timer && !cancelled ? `<button type="button" class="button secondary small" data-action="communication-start" data-id="${esc(item.id)}"${ready && !anotherRunning ? '' : ' disabled'}>${icon('clock')}Démarrer mon chronomètre</button>` : ''}${!cancelled && !timer && canApprove() ? `<button type="button" class="button subtle small" data-action="communication-cancel" data-id="${esc(item.id)}"${ready ? '' : ' disabled'}>Annuler le rendez-vous</button>` : ''}</div>${anotherRunning && !timer && !cancelled ? '<p class="table-subtext">Arrêtez votre autre chronomètre actif avant d’en démarrer un.</p>' : ''}${appointmentIntegrations(item)}</article>`;
   }
   function communicationsView() {
     const sessions = communicationSessions();
@@ -460,7 +779,7 @@
       const estimate = entry.needsReview ? 'Estimation suspendue — durée à contrôler' : money(entry.estimateCents) === null ? 'Estimation non disponible' : `${money(entry.estimateCents)} — estimation seulement`;
       const approval = !approved && !entry.needsReview && canApprove() && entry.authorSubject !== state.user?.subject
         ? `<button class="button secondary small" data-action="approve-usage" data-id="${esc(entry.id)}"${state.busy ? ' disabled' : ''}>Valider en interne</button>` : '';
-      return `<tr><td><strong>${esc(session?.title || `Rendez-vous ${entry.sessionId}`)}</strong><small class="table-subtext">${esc(kindLabel(entry.kind))} · ${esc(date(entry.createdAt, true))}</small><small class="table-subtext">Auteur : ${esc(entry.authorSubject === state.user?.subject ? 'Vous' : entry.authorSubject || 'Non précisé')}</small><small class="table-subtext">Référence : ${esc(entry.id)}</small></td><td><span class="time-number usage-duration">${esc(elapsed(entry.seconds))}</span><small class="table-subtext">Chronomètre manuel · non vérifié par un fournisseur</small>${entry.needsReview ? '<span class="badge warning">Plus de 24 h — à contrôler</span>' : ''}</td><td><strong>${esc(estimate)}</strong><small class="table-subtext">${esc(rateLabel(entry.rateCentsPerMinute))}</small><small class="table-subtext">Non facturé · aucun débit de crédits</small></td><td><span class="badge ${approved ? 'teal' : 'warning'}">${approved ? 'Validé en interne' : 'Soumis'}</span>${approved ? `<small class="table-subtext">Le ${esc(date(entry.approvedAt, true))}<br>Par ${esc(entry.approvedBy || 'Personne habilitée')}</small>` : entry.authorSubject === state.user?.subject ? '<small class="table-subtext">Une autre personne habilitée doit valider.</small>' : ''}${approval}</td></tr>`;
+      return `<tr data-ref="usage:${esc(entry.id)}"><td><strong>${esc(session?.title || `Rendez-vous ${entry.sessionId}`)}</strong><small class="table-subtext">${esc(kindLabel(entry.kind))} · ${esc(date(entry.createdAt, true))}</small><small class="table-subtext">Auteur : ${esc(personName(entry.authorSubject, { self: 'Vous' }))}</small><small class="table-subtext">Référence : ${esc(entry.id)}</small></td><td><span class="time-number usage-duration">${esc(elapsed(entry.seconds))}</span><small class="table-subtext">Chronomètre manuel · non vérifié par un fournisseur</small>${entry.needsReview ? '<span class="badge warning">Plus de 24 h — à contrôler</span>' : ''}</td><td><strong>${esc(estimate)}</strong><small class="table-subtext">${esc(rateLabel(entry.rateCentsPerMinute))}</small><small class="table-subtext">Non facturé · aucun débit de crédits</small></td><td><span class="badge ${approved ? 'teal' : 'warning'}">${approved ? 'Validé en interne' : 'Soumis'}</span>${approved ? `<small class="table-subtext">Le ${esc(date(entry.approvedAt, true))}<br>Par ${esc(entry.approvedBy || 'Personne habilitée')}</small>` : entry.authorSubject === state.user?.subject ? '<small class="table-subtext">Une autre personne habilitée doit valider.</small>' : ''}${approval}</td></tr>`;
     }).join('');
     return `${intro('DURÉES ET VALIDATION INTERNE', 'Comprendre chaque usage.', 'Des durées manuelles et des estimations distinctes d’une facture.', `<button class="button secondary" data-action="refresh-communications"${canMutate() && !state.busy ? '' : ' disabled'}>Actualiser</button>`)}${context()}<div class="metrics">${metric('Usages affichés', entries.length, 'Durées arrêtées dans ce dossier', 'clock')}${metric('À valider', entries.filter(item => item.status === 'submitted').length, 'Par une autre personne habilitée', 'check')}${metric('Facturation', 'Inactive', 'Aucun paiement ni débit de crédits', 'credit')}</div><section class="panel"><div class="panel-heading"><div><h2>Journal des usages</h2><p>${state.demo ? 'Exemple fictif de durée soumise.' : 'La validation interne ne déclenche aucune facturation.'}</p></div></div>${!usageReady() ? '<p class="table-empty">Le journal des usages n’est pas disponible dans cette version du serveur.</p>' : entries.length ? `<div class="table-wrap"><table class="usage-table"><caption class="sr-only">Durées des communications et estimations non facturées</caption><thead><tr><th scope="col">Rendez-vous et auteur</th><th scope="col">Durée</th><th scope="col">Estimation</th><th scope="col">Validation</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="table-empty">Aucun usage enregistré. L’arrêt de votre chronomètre crée une entrée ici.</p>'}${state.detail?.usage?.hasMore ? `<div class="form-actions"><button class="button secondary" type="button" data-action="more-usage"${state.busy ? ' disabled' : ''}>Afficher les usages plus anciens</button></div>` : ''}<p class="time-note">Ces durées ne sont pas automatiquement ajoutées au journal « Suivi du temps ». Évitez de compter deux fois une même intervention. Un tarif absent reste non configuré ; ce n’est pas un tarif nul.</p></section>${communicationLimits()}${readOnlyNote()}`;
   }
@@ -473,15 +792,44 @@
   // guarded by the auth-http test), so this memory lasts for the open page; see docs/COCKPIT-2026-10-30.md.
   const tutorialMemory = { status: 'unseen', step: 0 };
   const ROLE_LABELS = { owner: 'Responsable', lawyer: 'Avocat', client: 'Client' };
+  // Lot 25 : nom affiché d'une personne du dossier (comptes) plutôt que son identifiant technique; « vous » pour soi-même.
+  function personName(subject, { self = 'vous' } = {}) {
+    if (!subject) return 'auteur non précisé';
+    if (subject === state.user?.subject) return self;
+    const person = state.detail?.people?.[subject];
+    if (person?.name) return person.name;
+    if (person?.role) return ({ owner: 'Responsable du dossier', lawyer: 'Votre avocat', client: 'Personne cliente' })[person.role] || subject;
+    return subject;
+  }
+  function avatarOf(subject) {
+    if (subject === state.user?.subject) return 'VO';
+    const name = state.detail?.people?.[subject]?.name;
+    return name ? initials(name) : 'ÉC';
+  }
+  // Lot 26 : les personnes du dossier (données `people` du lot 25), en puces sous le titre du dossier. Soi-même en
+  // premier, puis l'avocat, puis la personne cliente. Rien n'est affiché en aperçu ni sans données.
+  function casePeople() {
+    const people = state.detail?.people;
+    if (!people || state.detail?.case?.id !== state.selectedId) return '';
+    const order = { owner: 1, lawyer: 2, client: 3 };
+    const rows = Object.entries(people).sort((a, b) => (a[0] === state.user?.subject ? -1 : b[0] === state.user?.subject ? 1 : (order[a[1].role] || 9) - (order[b[1].role] || 9)));
+    if (!rows.length) return '';
+    const label = role => ({ owner: 'responsable', lawyer: 'avocat', client: 'personne cliente' })[role] || role;
+    return `<ul class="ws-people" aria-label="Personnes du dossier">${rows.map(([subject, person]) => `<li class="ws-person${subject === state.user?.subject ? ' is-self' : ''}"><span class="ws-person-mark" aria-hidden="true">${esc(avatarOf(subject))}</span><span><strong>${esc(subject === state.user?.subject ? 'Vous' : person.name || personName(subject))}</strong><small>${esc(label(person.role))}</small></span></li>`).join('')}</ul>`;
+  }
+  // Lot 30 : la personne cliente d'un dossier, pour l'avocat ou le responsable (nom de compte, sinon rien).
+  function clientOf(item) { return item?.client?.name && ['owner', 'lawyer'].includes(item.role) ? item.client.name : null; }
   function roleLabel(role) { return ROLE_LABELS[role] || 'Accès autorisé'; }
   const DAY = 86400000;
   // Same catalog as platform/lib/integrations.mjs, shown in the preview without any account or state.
   const DEMO_PROVIDERS = [
     ['zoom', 'Zoom', 'video', 'oauth', 'implemented'], ['microsoft365', 'Outlook · Microsoft 365', 'calendar', 'oauth', 'implemented'], ['google', 'Google Agenda', 'calendar', 'oauth', 'implemented'],
     ['docusign', 'DocuSign', 'signature', 'oauth', 'implemented'], ['clio', 'Clio Manage (Canada)', 'practice', 'oauth', 'implemented'], ['canlii', 'CanLII', 'research', 'platform', 'platform'],
-    ['twilio', 'Twilio · SMS', 'telephony', 'platform', 'platform'], ['stripe', 'Stripe', 'payments', 'platform', 'platform'], ['notarius', 'Notarius · ConsignO Cloud', 'signature', 'partnership', 'planned'], ['quickbooks', 'QuickBooks Online', 'accounting', 'oauth', 'planned'],
+    ['twilio', 'Twilio · SMS', 'telephony', 'platform', 'platform'], ['stripe', 'Stripe', 'payments', 'platform', 'platform'], ['notarius', 'Notarius · ConsignO Cloud', 'signature', 'partnership', 'planned'], ['quickbooks', 'QuickBooks Online', 'accounting', 'oauth', 'connect_only'],
   ].map(([id, label, category, connectionType, status]) => ({ id, label, category, connectionType, status, state: 'demo', routine: 'Aperçu : aucun compte réel n’est relié.' }));
-  function cockpitProviders() { return state.demo ? DEMO_PROVIDERS : Array.isArray(state.integrations?.providers) ? state.integrations.providers : null; }
+  // Lot 106 : seuls les services réellement offerts sur ce serveur sont listés (rien de « bientôt » ni « à configurer »).
+  function usableIntegrations(data) { return data && Array.isArray(data.providers) ? { ...data, providers: data.providers.filter(provider => !['planned', 'not_configured'].includes(provider.state)) } : data; }
+  function cockpitProviders() { return state.demo ? DEMO_PROVIDERS.filter(provider => !['planned', 'not_configured'].includes(provider.state)) : Array.isArray(state.integrations?.providers) ? state.integrations.providers : null; }
 
   // Status lights reflect only what the portal knows. Unknown is never shown as green.
   function statusLights() {
@@ -505,26 +853,186 @@
     const now = Date.now();
     return communicationSessions().filter(item => item.status !== 'cancelled' && new Date(item.scheduledAt).getTime() >= now).sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt))[0] || null;
   }
-  // Every value is computed from data already loaded; null means « bientôt » (not connected yet).
+  // ---------- Linked home: one summary per dossier, so the person chooses a dossier and sees everything without hunting ----------
+  const OVERVIEW_FRESH_MS = 60 * 1000, OVERVIEW_MAX = 24;
+  function summarize(detail) {
+    const docs = detail?.documents || [], sessions = detail?.communications?.sessions || [], now = Date.now();
+    const live = sessions.filter(item => item.status !== 'cancelled' && new Date(item.scheduledAt).getTime() >= now).sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
+    const me = state.user?.subject;
+    return {
+      documents: docs.length, toVerify: docs.filter(doc => doc.reviewStatus !== 'controle_visuel').length,
+      messages: (detail?.messages || []).length,
+      submitted: (detail?.timeEntries || []).filter(entry => entry.status === 'submitted').reduce((sum, entry) => sum + (Number(entry.minutes) || 0), 0),
+      toApprove: (detail?.timeEntries || []).filter(entry => entry.status === 'submitted' && entry.authorSubject !== me).length,
+      next: live[0] || null, running: sessions.filter(item => item.ownTimer?.status === 'running').length,
+      lastActivity: [...docs.map(doc => doc.createdAt), ...(detail?.messages || []).map(m => m.createdAt), ...sessions.map(item => item.createdAt)].filter(Boolean).sort().pop() || null,
+    };
+  }
+  function caseSummary(id) {
+    if (id === state.selectedId && state.detail) return summarize(state.detail);
+    return state.overview[id]?.summary || null;
+  }
+  // Items that need attention in one dossier, from its summary (lawyers see time to validate; everyone sees pieces and meetings).
+  // Lot 21 : « nouveautés » = pièces et échanges déposés par d'autres personnes depuis la dernière ouverture du dossier
+  // (compte calculé par le serveur dans /api/cases; remis à zéro localement dès que le dossier est ouvert).
+  function unreadLabel(item) {
+    const u = item.unread; if (!u || !u.total) return '';
+    const parts = [];
+    if (u.documents) parts.push(`${u.documents} pièce${u.documents > 1 ? 's' : ''}`);
+    if (u.messages) parts.push(`${u.messages} échange${u.messages > 1 ? 's' : ''}`);
+    return `${u.total} nouveauté${u.total > 1 ? 's' : ''} : ${parts.join(', ')}`;
+  }
+  function clearUnread(id) { const row = state.cases.find(item => item.id === id); if (row?.unread?.total) row.unread = { documents: 0, messages: 0, total: 0 }; }
+  function attention(item, summary) {
+    if (!summary) return 0;
+    const approver = ['owner', 'lawyer'].includes(item.role);
+    return summary.toVerify + summary.running + (summary.next && new Date(summary.next.scheduledAt).getTime() <= Date.now() + 7 * DAY ? 1 : 0) + (approver ? summary.toApprove : 0);
+  }
+  // Loads the other dossiers once (then every minute at most), one request each, never in the preview. Silent on failure.
+  // Lot 46 : les dossiers préparés par les personnes et prêts dans les domaines de l'avocat, sur son tableau de bord.
+  // Même source que l'espace avocat (/api/lawyer/ready-cases) : titre, domaine, nombre de pièces; jamais les pièces.
+  async function loadReadyCases(force = false) {
+    if (state.demo || state.mode !== 'authenticated' || !state.capabilities?.lawyerSpace?.account || state.readyLoading) return;
+    if (!force && state.readyAt > Date.now() - 60000) return;
+    const sessionVersion = state.sessionVersion;
+    state.readyLoading = true;
+    try {
+      const list = await api('/api/lawyer/ready-cases');
+      if (sessionVersion !== state.sessionVersion) return;
+      state.ready = { cases: Array.isArray(list?.cases) ? list.cases : [], total: Number(list?.cases?.length) || 0 };
+    } catch (error) {
+      if (sessionVersion !== state.sessionVersion) return;
+      state.ready = { cases: [], total: 0, error: error.status === 402 ? 'trial' : 'error' };
+    } finally {
+      if (sessionVersion === state.sessionVersion) { state.readyLoading = false; state.readyAt = Date.now(); if (state.view === 'home' && state.mode === 'authenticated') render(); }
+    }
+  }
+  // Lot 48 : l'instrument « Nouvelles demandes » devient « Dossiers prêts » pour l'avocat (hors réviseur des demandes).
+  function readyChip() { return !state.demo && Boolean(state.capabilities?.lawyerSpace?.account) && !intakeReviewer(); }
+  function readyCasesPanel() {
+    if (state.demo || !state.capabilities?.lawyerSpace?.account || !state.ready) return '';
+    const { body, more } = readyCasesBody(3), r = state.ready;
+    return `<section class="panel cockpit-panel" id="ready-cases" aria-labelledby="ready-cases-title"><div class="panel-heading"><div><h2 id="ready-cases-title">Dossiers prêts à accepter</h2><p>Préparés par les personnes, dans vos domaines${esc(more)}.</p></div><span class="badge outline mono">${r.error ? '—' : r.total}</span></div><div class="panel-body">${body}<div class="tile-actions"><a class="button small" href="/avocat">${r.total && !r.error ? 'Voir et accepter' : 'Ouvrir l’espace avocat'} ${icon('arrow')}</a></div></div></section>`;
+  }
+  function readyCasesBody(limit) {
+    const r = state.ready || { cases: [], total: 0 }, shown = r.cases.slice(0, limit);
+    const brief = text => { const t = String(text || '').trim(); return t.length > 140 ? `${t.slice(0, 139)}…` : t; };
+    const rows = shown.map(c => `<li class="queue-item"><span class="queue-icon">${icon('folder')}</span><span class="queue-text"><strong>${esc(c.title || 'Dossier sans titre')}</strong><small>${esc(c.domainLabel || 'Domaine à préciser')} · ${Number(c.documents) || 0} pièce${Number(c.documents) > 1 ? 's' : ''}</small>${c.summary ? `<small class="ready-brief">${esc(brief(c.summary))}</small>` : ''}</span><button type="button" class="button secondary small" data-action="ready-accept" data-id="${esc(c.id)}"${canMutate() ? '' : ' disabled'}>Accepter</button></li>`).join('');
+    const body = r.error === 'trial' ? '<p class="table-empty">Votre période d’essai est terminée. Rouvrez votre accès dans l’espace avocat pour voir les dossiers prêts.</p>'
+      : r.error ? '<p class="table-empty">Liste indisponible pour l’instant. Réessayez dans un moment.</p>'
+      : rows ? `<ol class="queue-list">${rows}</ol>` : '<p class="table-empty">Aucun dossier prêt dans vos domaines pour l’instant. Les nouveaux arrivent ici dès qu’une personne déclare le sien prêt.</p>';
+    const more = r.total > shown.length ? ` · ${r.total - shown.length} autre${r.total - shown.length > 1 ? 's' : ''}` : '';
+    return { body, more };
+  }
+  // Lot 47 : accepter un dossier prêt sans quitter le tableau de bord, après un récapitulatif. Le serveur garde
+  // toutes les règles (compte avocat, essai, domaine); la personne est avisée dans son dossier.
+  function openAcceptReady(id) {
+    const c = state.ready?.cases?.find(item => item.id === id);
+    if (!c || !canMutate()) return;
+    const n = Number(c.documents) || 0;
+    showDialog('Accepter ce dossier', 'Vous devenez l’avocat du dossier. La personne en est avisée dans son dossier; les conditions du mandat se conviennent ensuite entre vous.', `<form id="ready-accept-form"><input type="hidden" name="caseId" value="${esc(c.id)}"><dl class="accept-recap"><dt>Dossier</dt><dd>${esc(c.title || 'Dossier sans titre')}</dd><dt>Domaine</dt><dd>${esc(c.domainLabel || 'Domaine à préciser')}</dd><dt>Résumé</dt><dd>${c.summary ? esc(c.summary) : '<em>Aucun résumé fourni.</em>'}</dd><dt>Pièces</dt><dd>${n} pièce${n > 1 ? 's' : ''}, visibles après l’acceptation</dd></dl>${formFooter('Accepter ce dossier')}</form>`);
+  }
+  async function submitAcceptReady(form) {
+    if (!canMutate() || state.busy) return;
+    state.busy = true;
+    const button = form.querySelector('[type="submit"]'), errorNode = form.querySelector('.form-error');
+    if (button) button.disabled = true; if (errorNode) errorNode.hidden = true;
+    const sessionVersion = state.sessionVersion;
+    try {
+      const caseId = String(new FormData(form).get('caseId') || '');
+      const accepted = await api('/api/lawyer/accept', { method: 'POST', body: JSON.stringify({ caseId }) });
+      if (sessionVersion !== state.sessionVersion) return;
+      state.cases = (await api('/api/cases')).cases || [];
+      state.busy = false;
+      if (dialog.open) dialog.close();
+      notify(`Vous êtes maintenant l’avocat du dossier « ${accepted?.case?.title || 'accepté'} ». La personne en est avisée.`);
+      void loadReadyCases(true);
+      if (state.cases.some(item => item.id === caseId)) await loadCase(caseId, 'home', true);
+      else render();
+    } catch (error) {
+      state.busy = false;
+      if (button) button.disabled = false;
+      if (errorNode?.isConnected) { errorNode.textContent = error.message; errorNode.hidden = false; } else notify(error.message, true);
+      void loadReadyCases(true);
+    }
+  }
+  async function loadOverview() {
+    if (state.demo || state.mode !== 'authenticated' || state.overviewLoading) return;
+    const now = Date.now(), sessionVersion = state.sessionVersion;
+    const stale = state.cases.filter(item => item.id !== state.selectedId && !(state.overview[item.id]?.at > now - OVERVIEW_FRESH_MS)).slice(0, OVERVIEW_MAX);
+    if (!stale.length) return;
+    state.overviewLoading = true;
+    try {
+      for (const item of stale) {
+        if (sessionVersion !== state.sessionVersion) return;
+        try {
+          const detail = await api(`/api/cases/${encodeURIComponent(item.id)}`);
+          if (sessionVersion !== state.sessionVersion) return;
+          if (detail) state.overview[item.id] = { summary: summarize(detail), at: Date.now() };
+        } catch { /* one dossier unreachable: its row says « résumé indisponible » */ }
+      }
+    } finally {
+      state.overviewLoading = false;
+      if (sessionVersion === state.sessionVersion && state.view === 'home' && state.mode === 'authenticated') render();
+    }
+  }
+  // The selected dossier is chosen here, in one tap, on the phone cockpit as on the desktop stage.
+  function caseSwitcher() {
+    if (!state.cases.length) return '';
+    const pills = state.cases.map(item => {
+      const on = item.id === state.selectedId, count = on ? 0 : attention(item, caseSummary(item.id));
+      return `<button type="button" class="case-pill${on ? ' is-active' : ''}" data-action="cockpit-select-case" data-id="${esc(item.id)}"${on ? ' aria-current="true"' : ''} title="${esc(item.title)}"><span class="case-pill-ref mono">${esc(item.reference || 'Dossier')}</span><span class="case-pill-title">${esc(item.title)}</span>${count ? `<span class="case-pill-count mono" aria-label="${count} élément${count > 1 ? 's' : ''} en attente">${count}</span>` : ''}</button>`;
+    }).join('');
+    return `<nav class="case-switcher" id="case-switcher" aria-label="Choisir le dossier affiché"><span class="case-switcher-label">${icon('folder')}Dossier affiché${state.demo ? ' · fictif' : ''}</span><div class="case-pills" role="group">${pills}</div></nav>`;
+  }
+  // One line per dossier with its figures; the selected one is marked, the others load in the background.
+  function casesOverview() {
+    if (state.cases.length < 2 && !state.demo) return '';
+    const rows = state.cases.map(item => {
+      const on = item.id === state.selectedId, summary = caseSummary(item.id);
+      const figures = !summary ? `<span class="overview-pending">${state.demo ? 'aperçu' : state.overview[item.id] ? 'résumé indisponible' : 'chargement…'}</span>`
+        : [[summary.toVerify, 'à vérifier', 'documents'], [summary.messages, 'message', 'messages'], [summary.submitted ? duration(summary.submitted) : 0, 'temps soumis', 'time']]
+          .filter(([value]) => value).map(([value, label, view]) => `<button type="button" class="overview-figure" data-action="open-case-view" data-id="${esc(item.id)}" data-section="${view}"><strong class="mono">${esc(String(value))}</strong> ${esc(typeof value === 'number' && value > 1 && label === 'message' ? 'messages' : label)}</button>`).join('')
+          + (summary.next ? `<button type="button" class="overview-figure" data-action="open-case-view" data-id="${esc(item.id)}" data-section="communications" data-ref-kind="session" data-ref-id="${esc(summary.next.id)}">${icon(summary.next.kind === 'video' ? 'video' : 'phone')} ${esc(date(summary.next.scheduledAt, true))}</button>` : '')
+          || '<span class="overview-pending">rien en attente</span>';
+      return `<li class="overview-row${on ? ' is-active' : ''}"><button type="button" class="overview-case" data-action="cockpit-select-case" data-id="${esc(item.id)}"${on ? ' aria-current="true"' : ''}><span class="case-symbol">${icon('folder')}</span><span class="queue-text"><strong>${esc(item.title)}</strong><small>${esc(item.reference || 'Référence à préciser')} · ${esc(roleLabel(item.role))}${on ? ' · affiché' : ''}</small></span></button><div class="overview-figures">${item.unread?.total ? `<button type="button" class="overview-figure overview-new" data-action="open-case-view" data-id="${esc(item.id)}" data-section="${item.unread.documents ? 'documents' : 'messages'}" title="${esc(unreadLabel(item))}"><strong class="mono">${item.unread.total}</strong> ${item.unread.total > 1 ? 'nouveautés' : 'nouveauté'}</button>` : ''}${figures}</div></li>`;
+    }).join('');
+    return `<section class="panel cockpit-panel" id="cases-overview" aria-labelledby="cases-overview-title"><div class="panel-heading"><div><h2 id="cases-overview-title">Vue d’ensemble</h2><p>${state.demo ? 'Dossiers fictifs de l’aperçu.' : 'Tous vos dossiers, leurs chiffres, et un clic pour y aller.'}</p></div>${(total => total ? `<span class="badge wine" title="Pièces et échanges déposés par d’autres depuis votre dernière ouverture">${total} nouveauté${total > 1 ? 's' : ''}</span>` : '')(state.cases.reduce((sum, item) => sum + (item.unread?.total || 0), 0))}<span class="badge outline mono">${state.cases.length}</span></div><ul class="overview-list">${rows}</ul></section>`;
+  }
+  // Lines for the other dossiers, each one opening the right section of the right dossier.
+  function linkedItems() {
+    const items = [];
+    for (const item of state.cases) {
+      if (item.id === state.selectedId) continue;
+      const summary = caseSummary(item.id);
+      if (!summary) continue;
+      const ref = item.reference || item.title;
+      const go = (view, label, ref) => `<button type="button" class="button secondary small" data-action="open-case-view" data-id="${esc(item.id)}" data-section="${view}"${ref ? ` data-ref-kind="${esc(ref.kind)}" data-ref-id="${esc(ref.id)}"` : ''}>${label}</button>`;
+      if (summary.running) items.push({ glyph: 'clock', title: `Chronomètre en cours · ${ref}`, sub: 'Pensez à l’arrêter à la fin de l’échange.', button: go('communications', 'Ouvrir') });
+      if (summary.next && new Date(summary.next.scheduledAt).getTime() <= Date.now() + 7 * DAY) items.push({ glyph: summary.next.kind === 'video' ? 'video' : 'phone', title: `Rendez-vous : ${summary.next.title} · ${ref}`, sub: date(summary.next.scheduledAt, true), button: go('communications', 'Voir', { kind: 'session', id: summary.next.id }) });
+      if (['owner', 'lawyer'].includes(item.role) && summary.toApprove) items.push({ glyph: 'check', title: `${summary.toApprove} temps à valider · ${ref}`, sub: 'Soumis par une autre personne', button: go('time', 'Valider') });
+      if (summary.toVerify) items.push({ glyph: 'document', title: `${summary.toVerify} pièce${summary.toVerify > 1 ? 's' : ''} à vérifier · ${ref}`, sub: 'Provenance et lisibilité', button: go('documents', 'Vérifier') });
+    }
+    return items;
+  }
+  // Every value is computed from data already loaded; an instrument without a real value is left out (lot 106).
   function instruments() {
     const docs = state.detail?.documents || [];
     const lights = Object.fromEntries(statusLights().map(light => [light.id, light]));
     const submitted = (state.detail?.timeEntries || []).filter(entry => entry.status === 'submitted').reduce((sum, entry) => sum + entry.minutes, 0);
-    const next = nextAppointment(), clock = clockText();
+    const next = nextAppointment();
+    // Lot 9 (18 novembre 2026) : huit instruments. L'heure, le dossier affiché, le nombre de dossiers et le voyant
+    // courriel ont quitté la barre : ils sont déjà dans l'en-tête, le sélecteur de dossiers et le panneau « État ».
     return [
-      { panel: 'rendezvous', glyph: 'clock', label: clock.day, value: clock.time, clock: true },
-      { panel: 'dossiers', glyph: 'folder', label: 'Dossier', value: currentCase() ? (currentCase().reference || currentCase().title) : 'aucun' },
-      { panel: 'dossiers', glyph: 'layers', label: 'Dossiers accessibles', value: String(state.cases.length) },
       { panel: 'pieces', glyph: 'document', label: 'Pièces à vérifier', value: state.detail ? String(docs.filter(doc => doc.reviewStatus !== 'controle_visuel').length) : '—' },
       { panel: 'temps', glyph: 'clock', label: 'Temps soumis', value: state.detail ? duration(submitted) : '—' },
       { panel: 'rendezvous', glyph: 'calendar', label: 'Prochain rendez-vous', value: !communicationReady() ? 'inconnu' : next ? date(next.scheduledAt, true) : 'aucun' },
       { panel: 'messages', glyph: 'message', label: 'Messages', value: state.detail ? String((state.detail.messages || []).length) : '—' },
       { panel: 'etat', tone: lights.connexion.tone, label: 'Connexion', value: lights.connexion.state },
-      { panel: 'etat', tone: lights.courriel.tone, label: 'Courriel', value: lights.courriel.state },
-      { panel: 'demandes', glyph: 'inbox', label: 'Nouvelles demandes', value: intakeReviewer() ? window.BALive?.intakeCount?.() ?? null : null },
+      { panel: 'demandes', glyph: 'inbox', label: readyChip() ? 'Dossiers prêts' : 'Nouvelles demandes', value: intakeReviewer() ? window.BALive?.intakeCount?.() ?? '…' : readyChip() && state.ready && !state.ready.error ? String(state.ready.total) : null },
       { panel: 'echeances', glyph: 'calendar', label: 'Échéances · 7 jours', value: state.demo ? null : window.BALive?.deadlineWeek?.() ?? null },
       { action: 'mimt-board', glyph: 'phone', label: 'Téléphonie MIMT', value: mimtBadge() },
-    ];
+    ].filter(item => item.value !== null); // lot 106 : un instrument sans valeur réelle n'est pas affiché (plus de « bientôt »)
   }
   function chip(item) {
     const lead = item.tone ? `<i class="chip-dot" data-tone="${esc(item.tone)}" aria-hidden="true"></i>` : `<span class="chip-icon">${icon(item.glyph)}</span>`;
@@ -545,15 +1053,16 @@
     if (panel === 'messages') return drawerRows([...(state.detail?.messages || [])].slice(-5).reverse().map(message => drawerRow('message', String(message.body || '').slice(0, 140), `${message.authorSubject === state.user?.subject ? 'Vous' : message.authorSubject || 'Auteur non précisé'} · ${date(message.createdAt, true)}`)), 'Aucun message dans ce dossier.');
     if (panel === 'etat') return drawerRows(statusLights().map(light => `<li><i class="chip-dot" data-tone="${esc(light.tone)}" aria-hidden="true"></i><span class="queue-text"><strong>${esc(light.label)} : ${esc(light.state)}</strong><small>${esc({ connexion: 'Vert seulement quand le serveur a vérifié la session.', courriel: 'La configuration ne prouve pas la livraison des courriels.', sauvegarde: 'Le serveur n’expose aucun état de sauvegarde.' }[light.id])}</small></span></li>`), '');
     if (panel === 'demandes' && intakeReviewer() && window.BALive) return '<div data-live="intake-counts" aria-live="polite"></div>';
-    if (panel === 'demandes') return '<p class="drawer-empty"><span class="badge neutral">bientôt</span> Les demandes reçues par la page publique ne sont pas encore reliées au portail. Aucun chiffre n’est affiché tant qu’elles ne le sont pas.</p>';
-    if (panel === 'echeances') return !state.demo && window.BALive ? '<div data-live="deadline-week" aria-live="polite"></div>' : `<p class="drawer-empty"><span class="badge neutral">bientôt</span> Les échéances se lisent dans un dossier réel, après connexion. Rendez-vous à 7 jours dans ce dossier : ${communicationReady() ? upcoming().length : 'inconnu'}.</p>`;
+    if (panel === 'demandes' && readyChip()) { if (!state.ready) { void loadReadyCases(); return '<p class="drawer-empty">Chargement des dossiers prêts…</p>'; } const { body } = readyCasesBody(8); return `${body}<div class="tile-actions"><a class="button small" href="/avocat">Ouvrir l’espace avocat ${icon('arrow')}</a></div>`; }
+    if (panel === 'demandes') return '<p class="drawer-empty">Les nouvelles demandes sont réservées à l’équipe qui les examine, et les dossiers prêts à l’espace avocat.</p>';
+    if (panel === 'echeances') return !state.demo && window.BALive ? '<div data-live="deadline-week" aria-live="polite"></div>' : `<p class="drawer-empty">Les échéances se lisent dans un dossier réel, après connexion. Rendez-vous à 7 jours dans ce dossier : ${communicationReady() ? upcoming().length : 'inconnu'}.</p>`;
     return '';
   }
   function cockpitDrawer() {
     const panel = state.cockpitPanel;
     if (!panel || !PANEL_TITLES[panel]) return '<section class="cockpit-drawer" id="cockpit-drawer" aria-label="Panneau des instruments" hidden></section>';
     const view = PANEL_VIEWS[panel];
-    return `<section class="cockpit-drawer is-open" id="cockpit-drawer" role="region" aria-labelledby="cockpit-drawer-title"><div class="drawer-head"><h2 id="cockpit-drawer-title">${esc(PANEL_TITLES[panel])}${state.demo ? ' · fictif' : ''}</h2>${view ? `<button type="button" class="button subtle small" data-view="${view}">Ouvrir la section ${icon('arrow')}</button>` : ''}<button type="button" class="icon-button" data-action="cockpit-drawer-close" aria-label="Fermer le panneau">${icon('close')}</button></div><div class="drawer-body">${drawerBody(panel)}</div></section>`;
+    return `<section class="cockpit-drawer is-open" id="cockpit-drawer" role="region" aria-labelledby="cockpit-drawer-title"><div class="drawer-head"><h2 id="cockpit-drawer-title">${esc(panel === 'demandes' && readyChip() ? 'Dossiers prêts à accepter' : PANEL_TITLES[panel])}${state.demo ? ' · fictif' : ''}</h2>${view ? `<button type="button" class="button subtle small" data-view="${view}">Ouvrir la section ${icon('arrow')}</button>` : ''}<button type="button" class="icon-button" data-action="cockpit-drawer-close" aria-label="Fermer le panneau">${icon('close')}</button></div><div class="drawer-body">${drawerBody(panel)}</div></section>`;
   }
   function cockpitRail() {
     return `<div class="instrument-deck" id="instrument-deck"><div class="rail-wrap"><button type="button" class="rail-arrow" data-action="rail-prev" aria-label="Instruments précédents" aria-controls="cockpit-dials"><span class="rail-chevron" aria-hidden="true">‹</span></button><div class="widget-rail" id="cockpit-dials" role="group" aria-label="Instruments du tableau de bord : flèches gauche et droite pour passer de l’un à l’autre" data-no-swipe>${instruments().map(chip).join('')}</div><button type="button" class="rail-arrow" data-action="rail-next" aria-label="Instruments suivants" aria-controls="cockpit-dials"><span class="rail-chevron" aria-hidden="true">›</span></button></div>${cockpitDrawer()}</div>`;
@@ -593,25 +1102,33 @@
     const me = state.user?.subject;
     if (!state.cases.length) items.push({ glyph: 'folder', title: 'Créer votre premier dossier', sub: 'Aucun dossier accessible pour l’instant.', button: `<button type="button" class="button small" data-action="new-case"${canMutate() ? '' : ' disabled'}>Créer</button>` });
     for (const provider of cockpitProviders() || []) if (provider.state === 'reconnect_required') items.push({ glyph: 'link', title: `Reconnecter ${provider.label}`, sub: 'Le fournisseur a refusé le renouvellement de l’accès.', button: `<button type="button" class="button small" data-action="cockpit-integration" data-id="${esc(provider.id)}">Reconnecter</button>` });
-    for (const item of communicationSessions().filter(session => session.ownTimer?.status === 'running')) items.push({ glyph: 'clock', title: `Chronomètre en cours : ${item.title}`, sub: 'Pensez à l’arrêter à la fin de l’échange.', button: '<button type="button" class="button secondary small" data-view="communications">Ouvrir</button>' });
-    for (const item of upcoming().sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt))) items.push({ glyph: item.kind === 'video' ? 'video' : 'phone', title: `Rendez-vous : ${item.title}`, sub: date(item.scheduledAt, true), button: '<button type="button" class="button secondary small" data-view="communications">Voir</button>' });
+    for (const item of communicationSessions().filter(session => session.ownTimer?.status === 'running')) items.push({ glyph: 'clock', title: `Chronomètre en cours : ${item.title}`, sub: 'Pensez à l’arrêter à la fin de l’échange.', button: `<button type="button" class="button secondary small" data-view="communications" data-ref-kind="session" data-ref-id="${esc(item.id)}">Ouvrir</button>` });
+    for (const item of upcoming().sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt))) items.push({ glyph: item.kind === 'video' ? 'video' : 'phone', title: `Rendez-vous : ${item.title}`, sub: date(item.scheduledAt, true), button: `<button type="button" class="button secondary small" data-view="communications" data-ref-kind="session" data-ref-id="${esc(item.id)}">Voir</button>` });
     if (canApprove()) {
-      for (const entry of (state.detail?.timeEntries || []).filter(entry => entry.status === 'submitted' && entry.authorSubject !== me)) items.push({ glyph: 'check', title: `Temps à valider : ${entry.description}`, sub: duration(entry.minutes), button: '<button type="button" class="button secondary small" data-view="time">Valider</button>' });
-      for (const entry of (state.detail?.usage?.entries || []).filter(entry => entry.status === 'submitted' && !entry.needsReview && entry.authorSubject !== me)) items.push({ glyph: 'check', title: 'Usage à valider en interne', sub: elapsed(entry.seconds), button: '<button type="button" class="button secondary small" data-view="usage">Valider</button>' });
+      for (const entry of (state.detail?.timeEntries || []).filter(entry => entry.status === 'submitted' && entry.authorSubject !== me)) items.push({ glyph: 'check', title: `Temps à valider : ${entry.description}`, sub: `${duration(entry.minutes)} · par ${personName(entry.authorSubject)}`, button: `<button type="button" class="button secondary small" data-view="time" data-ref-kind="time" data-ref-id="${esc(entry.id)}">Valider</button>` });
+      for (const entry of (state.detail?.usage?.entries || []).filter(entry => entry.status === 'submitted' && !entry.needsReview && entry.authorSubject !== me)) items.push({ glyph: 'check', title: 'Usage à valider en interne', sub: `${elapsed(entry.seconds)} · par ${personName(entry.authorSubject)}`, button: `<button type="button" class="button secondary small" data-view="usage" data-ref-kind="usage" data-ref-id="${esc(entry.id)}">Valider</button>` });
     }
     for (const doc of (state.detail?.documents || []).filter(doc => doc.reviewStatus !== 'controle_visuel')) items.push({ glyph: KIND_ICONS[docKind(doc)], title: `Pièce à vérifier : ${doc.name}`, sub: SOURCE_LABELS[doc.sourceType] || 'Provenance à préciser', button: `<button type="button" class="button secondary small" data-action="preview" data-id="${esc(doc.id)}">Vérifier</button>` });
+    // Lot 23 : pièces fournies par le client à vérifier (dossier affiché) et échéances des 7 prochains jours (tous les
+    // dossiers), lues par live.js une fois chargées; rien tant que le serveur n'a pas répondu.
+    const extras = state.demo ? null : window.BALive?.workExtras?.();
+    if (extras?.requests?.canRequest) for (const r of extras.requests.requests.filter(r => r.status === 'provided')) items.push({ glyph: 'document', title: `Pièce fournie à vérifier : ${r.title}`, sub: r.documentName ? `Pièce jointe : ${r.documentName}` : 'Réponse écrite du client', button: `<button type="button" class="button secondary small" data-view="documents" data-ref-kind="request" data-ref-id="${esc(r.id)}">Vérifier</button>` });
+    for (const d of extras?.deadlines || []) items.push({ glyph: 'calendar', title: `Échéance : ${d.title}`, sub: `${d.dueDate}${d.dueTime ? ` à ${d.dueTime}` : ''} · ${d.caseTitle || ''}${d.overdue ? ' · dépassée' : d.daysLeft === 0 ? ' · aujourd’hui' : ''}`, button: `<button type="button" class="button ${d.overdue ? '' : 'secondary '}small" data-action="open-case-view" data-id="${esc(d.caseId)}" data-section="communications" data-ref-kind="deadline" data-ref-id="${esc(d.id)}">Voir</button>` });
+    // Then the other dossiers, once their summary is loaded: the queue covers everything the person has access to.
+    items.push(...linkedItems());
     return items;
   }
   function workQueue() {
     const items = workItems(), shown = items.slice(0, 8);
     const rows = shown.map(item => `<li class="queue-item"><span class="queue-icon">${icon(item.glyph)}</span><span class="queue-text"><strong>${esc(item.title)}</strong><small>${esc(item.sub)}</small></span>${item.button}</li>`).join('');
-    const where = state.detail ? `Dossier sélectionné : ${currentCase()?.title || ''}${state.demo ? ' · fictif' : ''}` : 'Aucun dossier sélectionné';
-    return `<section class="panel cockpit-panel" id="work-queue" aria-labelledby="work-queue-title"><div class="panel-heading"><div><h2 id="work-queue-title">File de travail</h2><p>${esc(where)}</p></div><span class="badge outline mono">${items.length}</span></div>${rows ? `<ol class="queue-list">${rows}</ol>` : '<p class="table-empty">Rien en attente dans ce dossier.</p>'}${items.length > shown.length ? `<p class="queue-more">${items.length - shown.length} autre${items.length - shown.length > 1 ? 's' : ''} élément${items.length - shown.length > 1 ? 's' : ''} : ouvrez le dossier pour tout voir.</p>` : ''}</section>`;
+    const linked = state.cases.filter(item => item.id !== state.selectedId && caseSummary(item.id)).length;
+    const where = state.detail ? `${currentCase()?.title || ''}${linked ? ` et ${linked} autre${linked > 1 ? 's' : ''} dossier${linked > 1 ? 's' : ''}` : ''}${state.demo ? ' · fictif' : ''}` : 'Aucun dossier sélectionné';
+    return `<section class="panel cockpit-panel" id="work-queue" aria-labelledby="work-queue-title"><div class="panel-heading"><div><h2 id="work-queue-title">File de travail</h2><p>${esc(where)}</p></div><span class="badge outline mono">${items.length}</span></div>${rows ? `<ol class="queue-list">${rows}</ol>` : '<p class="table-empty">Rien en attente dans vos dossiers.</p>'}${items.length > shown.length ? `<p class="queue-more">${items.length - shown.length} autre${items.length - shown.length > 1 ? 's' : ''} élément${items.length - shown.length > 1 ? 's' : ''} : ouvrez le dossier pour tout voir.</p>` : ''}</section>`;
   }
   function activityEntries() {
     const entries = [];
     const add = (at, glyph, text, sub) => { if (at && !Number.isNaN(new Date(at).getTime())) entries.push({ at, glyph, text, sub }); };
-    const who = subject => subject && subject === state.user?.subject ? 'vous' : subject || 'auteur non précisé';
+    const who = personName;
     for (const doc of state.detail?.documents || []) add(doc.createdAt, 'document', `Pièce ajoutée : ${doc.name}`, `Version ${doc.versionNumber || 1}`);
     for (const message of state.detail?.messages || []) add(message.createdAt, 'message', 'Message au dossier', `Par ${who(message.authorSubject)}`);
     for (const entry of state.detail?.timeEntries || []) { add(entry.createdAt, 'clock', `Temps soumis : ${duration(entry.minutes)}`, `Par ${who(entry.authorSubject)}`); add(entry.approvedAt, 'check', `Temps validé : ${duration(entry.minutes)}`, 'Validation enregistrée'); }
@@ -627,20 +1144,20 @@
   }
   const PROVIDER_STATES = { ...Object.fromEntries(Object.entries(INTEGRATION_STATES).map(([key, [label, tone]]) => [key, { label, tone }])), demo: { label: 'Aperçu', tone: 'neutral' } };
   function providerState(provider) {
-    if (provider.state === 'not_configured' && provider.status === 'planned') return { label: 'Bientôt', tone: 'neutral' };
-    if (provider.state === 'planned') return { label: 'Bientôt', tone: 'neutral' };
+    if (provider.state === 'planned' || (provider.state === 'not_configured' && provider.status === 'planned')) return { label: 'Non offert', tone: 'neutral' };
     return PROVIDER_STATES[provider.state] || { label: 'À vérifier', tone: 'neutral' };
   }
   function cockpitIntegrations() {
     const providers = cockpitProviders();
-    const cards = providers ? providers.map(provider => { const s = providerState(provider); return `<button type="button" class="integration-tile" data-action="cockpit-integration" data-id="${esc(provider.id)}" aria-haspopup="dialog"><span class="tile-icon">${icon(INTEGRATION_ICONS[provider.category] || 'layers')}</span><span class="tile-text"><strong>${esc(provider.label)}</strong><span class="badge ${esc(s.tone)}">${esc(s.label)}</span></span></button>`; }).join('') : '';
-    const mimt = `<button type="button" class="integration-tile mimt-integration" data-action="mimt-board" aria-haspopup="dialog"><span class="tile-icon">${icon('phone')}</span><span class="tile-text"><strong>Téléphonie MIMT</strong><span class="badge neutral">À venir</span></span></button>`;
-    return `<section class="panel cockpit-panel" id="cockpit-integrations" aria-labelledby="cockpit-integrations-title"><div class="panel-heading"><div><h2 id="cockpit-integrations-title">Intégrations</h2><p>Chaque connexion s’ouvre dans une fenêtre qui explique ce qui est partagé, puis demande votre confirmation.</p></div><button type="button" class="button secondary small" data-view="integrations">Tout voir</button></div>${providers ? `<div class="integration-tiles">${mimt}${cards}</div>` : `<div class="integration-tiles">${mimt}</div><p class="table-empty">Le serveur n’a pas renvoyé la liste des autres intégrations.</p>`}</section>`;
-  }
-  function soonTiles() {
-    const call = state.detail && (state.demo || canMutate()) ? '<button type="button" class="button secondary small" data-action="call-lawyer">Demander un rappel dans le dossier</button>' : '';
-    const academy = ACADEMY_URL ? `<a class="text-button" href="${esc(ACADEMY_URL)}" target="_blank" rel="noopener noreferrer">Formation TAKATAK Academy<span class="sr-only"> (nouvel onglet)</span> ${icon('arrow')}</a>` : '<span class="academy-pending">Formation TAKATAK Academy · lien à confirmer</span>';
-    return `<div class="soon-tiles"><section class="soon-tile mimt-tile" aria-labelledby="tile-mimt"><span class="tile-icon">${icon('phone')}</span><div><h3 id="tile-mimt">Téléphonie MIMT <span class="badge neutral">${esc(mimtBadge())}</span></h3><p>${mimtConnected() ? 'Les appels du portail passent par MIMT (mimt.ca) : l’avocat répond dans son app MIMT, puis MIMT compose le client avec sa ligne. Durées et heures attestées par MIMT.' : 'Les appels du portail passent uniquement par MIMT (mimt.ca). Tant que la clé MIMT Connect n’est pas configurée sur le serveur, le portail ne compose aucun numéro et n’affiche aucun appel simulé.'}</p><div class="tile-actions">${state.detail ? `<button type="button" class="button small" data-view="live">${icon('phone')}Appels et vidéo</button>` : ''}<button type="button" class="button secondary small" data-action="mimt-board" aria-haspopup="dialog">Voir l’intégration MIMT</button>${call}</div></div></section><section class="soon-tile" aria-labelledby="tile-team"><span class="tile-icon">${icon('team')}</span><div><h3 id="tile-team">Équipe · Appel de groupe <span class="badge neutral">${esc(mimtBadge())}</span></h3><p>Le numéro public fait sonner en même temps les avocats disponibles du groupe; le premier qui appuie sur 1 prend l’appel. Aucun avocat n’est inventé : le groupe contient seulement les avocats ajoutés par l’administration.</p><div class="tile-actions"><button type="button" class="button small" data-view="equipe">${icon('team')}Console Équipe</button><button type="button" class="button secondary small" data-action="mimt-group" aria-haspopup="dialog">Comprendre le fonctionnement</button></div></div></section><section class="soon-tile academy-tile" aria-labelledby="tile-tour"><span class="tile-icon">${icon('academy')}</span><div><h3 id="tile-tour">Tutoriel d’intégration</h3><p>Une visite guidée, étape par étape, des zones du centre de commandement.</p><div class="tile-actions"><button type="button" class="button small" data-action="tutorial-start">${tutorialMemory.status === 'unseen' ? 'Commencer la visite' : 'Revoir la visite'}</button>${academy}</div></div></section></div>`;
+    // Lot 9 : seuls les comptes reliés, à reconnecter ou prêts à connecter ont une tuile; le reste (accès
+    // développeur à créer, « bientôt ») tient en une ligne. L'aperçu montre tout le catalogue.
+    // 30 nov. : chaque intégration construite garde sa tuile, avec son état réel; les comptes prêts passent devant.
+    const ready = provider => state.demo || ['connected', 'reconnect_required', 'active_on_server', 'available'].includes(provider.state);
+    const linked = providers ? providers.filter(ready) : [];
+    const others = [];
+    const cards = (providers ? [...linked, ...providers.filter(provider => !ready(provider))] : []).map(provider => { const s = providerState(provider); return `<button type="button" class="integration-tile" data-action="cockpit-integration" data-id="${esc(provider.id)}" aria-haspopup="dialog"><span class="tile-icon">${icon(INTEGRATION_ICONS[provider.category] || 'layers')}</span><span class="tile-text"><strong>${esc(provider.label)}</strong><span class="badge ${esc(s.tone)}">${esc(s.label)}</span></span></button>`; }).join('');
+    const mimt = `<button type="button" class="integration-tile mimt-integration" data-action="mimt-board" aria-haspopup="dialog"><span class="tile-icon">${icon('phone')}</span><span class="tile-text"><strong>Téléphonie MIMT</strong><span class="badge neutral">${esc(mimtBadge())}</span></span></button>`;
+    return `<section class="panel cockpit-panel" id="cockpit-integrations" aria-labelledby="cockpit-integrations-title"><div class="panel-heading"><div><h2 id="cockpit-integrations-title">Intégrations</h2><p>${state.demo ? 'Catalogue de l’aperçu : aucune connexion possible ici.' : linked.length ? `${linked.length} compte${linked.length > 1 ? 's' : ''} relié${linked.length > 1 ? 's' : ''} ou prêt${linked.length > 1 ? 's' : ''} à relier.` : 'Aucun compte relié pour l’instant.'}</p></div><button type="button" class="button secondary small" data-view="integrations">${linked.length ? 'Tout voir' : 'Relier un service'}</button></div><div class="integration-tiles">${mimt}${cards}</div>${providers ? (others.length ? `<p class="integration-more">${others.length} service${others.length > 1 ? 's' : ''} à relier depuis la section Intégrations : ${esc(others.map(provider => provider.label).join(', '))}. Chaque connexion explique d’abord ce qui est partagé.</p>` : '') : '<p class="integration-more">Le serveur n’a pas renvoyé la liste des autres intégrations.</p>'}</section>`;
   }
   // Desktop workspace (31 October 2026, Juriste): on wide screens the home becomes a three-pane work surface in the
   // spirit of Teams: dossiers on the left, the selected dossier on the stage, the guide and calls on the right.
@@ -649,7 +1166,7 @@
   function desktop() { return typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1180px)').matches; }
   const wsMemory = { query: '' };
   function initials(text) {
-    const skip = new Set(['dossier', 'fictif', 'fictive', 'le', 'la', 'les', 'de', 'des', 'du', 'd', 'l', 'un', 'une', 'et', 'en', 'au', 'aux', 'pour']);
+    const skip = new Set(['dossier', 'fictif', 'fictive', 'me', 'mtre', 'maitre', 'le', 'la', 'les', 'de', 'des', 'du', 'd', 'l', 'un', 'une', 'et', 'en', 'au', 'aux', 'pour']);
     const all = String(text || '').replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/u).filter(Boolean);
     const kept = all.filter(word => !skip.has(fold(word)));
     const words = kept.length ? kept : all;
@@ -662,38 +1179,39 @@
     if (!cases.length) return '<p class="ws-empty">Aucun dossier ne correspond au filtre.</p>';
     return `<ul class="ws-cases">${cases.map((item, i) => {
       const on = item.id === state.selectedId;
-      return `<li><button type="button" class="ws-case${on ? ' is-active' : ''}" data-action="ws-select" data-id="${esc(item.id)}"${on ? ' aria-current="true"' : ''} data-i="${i}"><span class="ws-case-mark" data-hue="${i % 5}" aria-hidden="true">${esc(initials(item.title))}</span><span class="ws-case-text"><strong>${esc(item.title)}</strong><small>${esc(item.reference || 'Référence à préciser')} · ${esc(roleLabel(item.role))}</small></span>${on ? '<span class="ws-live" aria-hidden="true"></span>' : ''}</button></li>`;
+      return `<li><button type="button" class="ws-case${on ? ' is-active' : ''}" data-action="ws-select" data-id="${esc(item.id)}"${on ? ' aria-current="true"' : ''} data-i="${i}"><span class="ws-case-mark" data-hue="${i % 5}" aria-hidden="true">${esc(initials(item.title))}</span><span class="ws-case-text"><strong>${esc(item.title)}</strong><small>${esc(item.reference || 'Référence à préciser')} · ${esc(clientOf(item) || roleLabel(item.role))}</small></span>${on ? '<span class="ws-live" aria-hidden="true"></span>' : `${item.unread?.total ? `<span class="ws-case-new mono" title="${esc(unreadLabel(item))}" aria-label="${esc(unreadLabel(item))}">${item.unread.total}</span>` : ''}${(count => count ? `<span class="ws-case-count mono" aria-label="${count} élément${count > 1 ? 's' : ''} en attente">${count}</span>` : '')(attention(item, caseSummary(item.id)))}`}</button></li>`;
     }).join('')}</ul>`;
   }
   function wsList() {
     return `<section class="ws-pane ws-list" aria-labelledby="ws-list-title"><div class="ws-pane-head"><h2 id="ws-list-title">Dossiers <span class="ws-count mono">${state.cases.length}</span></h2><button type="button" class="icon-button" data-action="new-case" aria-label="Nouveau dossier" title="Nouveau dossier"${canMutate() ? '' : ' disabled'}>${icon('plus')}</button></div><div class="ws-filter"><label class="sr-only" for="ws-filter">Filtrer les dossiers</label>${icon('search')}<input id="ws-filter" type="search" maxlength="80" autocomplete="off" placeholder="Filtrer les dossiers" value="${esc(wsMemory.query)}"></div><div id="ws-case-rows">${wsCaseRows()}</div><p class="ws-list-foot">${state.demo ? 'Aperçu : dossiers fictifs.' : 'Selon vos habilitations, dossier par dossier.'}</p></section>`;
   }
   function wsProgress() {
+    if (!state.demo && !state.cases.length) return ''; // Lot 46 : sans dossier, rien à préparer ni à choisir
     const docs = state.detail?.documents || [];
     const checked = docs.filter(doc => doc.reviewStatus === 'controle_visuel').length;
     const pct = docs.length ? Math.round(checked * 100 / docs.length) : 0;
     const todo = docs.length - checked;
     const next = !state.detail ? 'Choisissez un dossier dans la liste.' : !docs.length ? 'Ajoutez une première pièce au dossier.' : todo ? `Vérifier ${todo} pièce${todo > 1 ? 's' : ''} : provenance et lisibilité.` : 'Toutes les pièces ont un contrôle visuel. Préparez vos questions pour l’avocat.';
     const ring = `<div class="ws-ring" data-p="${pct}" role="img" aria-label="${docs.length ? `${checked} pièce${checked > 1 ? 's' : ''} contrôlée${checked > 1 ? 's' : ''} sur ${docs.length}` : 'Aucune pièce'}"><span class="mono">${docs.length ? `${pct}<small>%</small>` : '—'}</span></div>`;
-    const stat = (label, value) => `<li><span>${esc(label)}</span><strong class="mono">${esc(value)}</strong></li>`;
-    const minutes = (state.detail?.timeEntries || []).reduce((sum, entry) => sum + (Number(entry.minutes) || 0), 0);
-    return `<section class="ws-hero ws-glow" aria-labelledby="ws-hero-title">${ring}<div class="ws-hero-text"><span class="eyebrow">PRÉPARATION DU DOSSIER</span><h2 id="ws-hero-title">${esc(next)}</h2><p>Pièces avec un contrôle visuel, sur l’ensemble des pièces du dossier. Ce n’est pas une évaluation juridique.</p><div class="tile-actions"><button type="button" class="button small" ${canMutate() && state.selectedId ? 'data-action="upload"' : 'data-view="documents"'}>${icon('upload')}Ajouter une pièce</button><button type="button" class="button secondary small" data-view="documents">${icon('document')}Ouvrir les pièces</button><button type="button" class="button subtle small" data-action="tutorial-start">${icon('compass')}Visite guidée</button></div></div><ul class="ws-stats">${stat('Pièces', docs.length)}${stat('À vérifier', todo)}${stat('Messages', (state.detail?.messages || []).length)}${stat('Temps soumis', state.detail ? duration(minutes) : '—')}</ul></section>`;
+    return `<section class="ws-hero ws-glow" aria-labelledby="ws-hero-title">${ring}<div class="ws-hero-text"><span class="eyebrow">PRÉPARATION DU DOSSIER</span><h2 id="ws-hero-title">${esc(next)}</h2><p>Pièces avec un contrôle visuel, sur l’ensemble des pièces du dossier. Ce n’est pas une évaluation juridique.</p><div class="tile-actions"><button type="button" class="button small" ${canMutate() && state.selectedId ? 'data-action="upload"' : 'data-view="documents"'}>${icon('upload')}Ajouter une pièce</button><button type="button" class="button secondary small" data-view="documents">${icon('document')}Ouvrir les pièces</button></div></div></section>`;
   }
   function wsStage() {
     const item = currentCase();
-    const tabs = [['home', 'Aperçu'], ['documents', 'Pièces'], ['live', 'Appels et vidéo'], ['messages', 'Échanges'], ['communications', 'Rendez-vous'], ['time', 'Temps'], ['journal', 'Journal et actes'], ['search', 'Recherche']];
+    const tabs = [['home', 'Aperçu'], ['timeline', 'Chronologie'], ['documents', 'Pièces'], ['live', 'Appels et vidéo'], ['messages', 'Échanges'], ['communications', 'Rendez-vous'], ['time', 'Temps'], ['journal', 'Journal et actes'], ['search', 'Recherche']];
     const tabbar = `<nav class="ws-tabs" aria-label="Sections du dossier">${tabs.map(([view, label]) => view === 'home' ? `<span class="ws-tab is-active" aria-current="page">${esc(label)}</span>` : `<button type="button" class="ws-tab" data-view="${view}">${esc(label)}</button>`).join('')}</nav>`;
-    const head = item ? `<div class="ws-stage-head"><span class="ws-case-mark large" aria-hidden="true">${esc(initials(item.title))}</span><div class="ws-stage-title"><span class="eyebrow">${state.demo ? 'DOSSIER FICTIF' : 'DOSSIER'}</span><h1>${esc(item.title)}</h1><p><span class="mono">${esc(item.reference || 'Référence à préciser')}</span> · ${esc(roleLabel(item.role))}</p></div></div>` : `<div class="ws-stage-head"><div class="ws-stage-title"><span class="eyebrow">ESPACE DE TRAVAIL</span><h1>Bonjour.</h1><p>${state.cases.length ? 'Choisissez un dossier à gauche pour l’ouvrir ici.' : 'Créez votre premier dossier pour commencer.'}</p></div></div>`;
+    const head = item ? `<div class="ws-stage-head"><span class="ws-case-mark large" aria-hidden="true">${esc(initials(item.title))}</span><div class="ws-stage-title"><span class="eyebrow">${state.demo ? 'DOSSIER FICTIF' : 'DOSSIER'}</span><h1>${esc(item.title)}</h1><p><span class="mono">${esc(item.reference || 'Référence à préciser')}</span> · ${esc(roleLabel(item.role))}</p>${casePeople()}</div></div>` : `<div class="ws-stage-head"><div class="ws-stage-title"><span class="eyebrow">ESPACE DE TRAVAIL</span><h1>Bonjour.</h1><p>${state.cases.length ? 'Choisissez un dossier à gauche pour l’ouvrir ici.' : 'Créez votre premier dossier pour commencer.'}</p></div></div>`;
     const banner = tutorialMemory.status === 'unseen' ? `<div class="tour-banner" role="region" aria-label="Visite guidée"><span class="tile-icon">${icon('compass')}</span><p><strong>Nouveau : l’espace de travail</strong>Une visite de deux minutes présente chaque zone. Vous pouvez la passer.</p><div class="tile-actions"><button type="button" class="button small" data-action="tutorial-start">Commencer</button><button type="button" class="button subtle small" data-action="tutorial-dismiss">Plus tard</button></div></div>` : '';
     // Client side: one clear next step, four large actions and the pieces the lawyer is waiting for. Nothing else.
-    if (item && state.detail && !state.demo && isClientSide()) return `<section class="ws-pane ws-stage" aria-label="Dossier sélectionné">${head}${tabbar}<section class="client-home" data-live="client-home" aria-label="Votre dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section>${readOnlyNote()}</section>`;
-    const requestsPanel = item && state.detail ? '<section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-signatures" aria-label="Signature électronique" hidden></section><section class="panel cockpit-panel live-panel" data-live="case-clio" aria-label="Clio Manage" hidden></section>' : '';
-    return `<section class="ws-pane ws-stage" aria-label="Dossier sélectionné">${head}${tabbar}${cockpitRail()}${banner}${wsProgress()}${requestsPanel}<div class="cockpit-grid">${workQueue()}${activityFeed()}</div>${cockpitIntegrations()}${readOnlyNote()}</section>`;
+    if (item && state.detail && !state.demo && isClientSide()) return `<section class="ws-pane ws-stage" aria-label="Dossier sélectionné">${head}${tabbar}${caseReadiness()}${caseFiche()}<section class="client-home" data-live="client-home" aria-label="Votre dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section><section class="panel cockpit-panel live-panel" data-live="call-verify" aria-label="Vérifier qui vous appelle"></section>${readOnlyNote()}</section>`;
+    const requestsPanel = item && state.detail && !state.demo ? '<section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-signatures" aria-label="Signature électronique" hidden></section><section class="panel cockpit-panel live-panel" data-live="case-clio" aria-label="Clio Manage" hidden></section>' : '';
+    // Lot 9 : la liste de gauche choisit déjà le dossier (plus de pastilles ici); la prochaine étape vient d'abord,
+    // les instruments ensuite, puis la file de travail; la vue d'ensemble et les intégrations ferment la page.
+    return `<section class="ws-pane ws-stage" aria-label="Dossier sélectionné">${head}${tabbar}${banner}${wsProgress()}${caseReadiness()}${caseFiche()}${cockpitRail()}${requestsPanel}${state.detail && !state.demo ? '<section class="panel cockpit-panel live-panel" data-live="call-verify" aria-label="Vérifier qui vous appelle"></section>' : ''}${readyCasesPanel()}<div class="cockpit-grid">${workQueue()}${activityFeed()}</div>${casesOverview()}${cockpitIntegrations()}${readOnlyNote()}</section>`;
   }
   function wsContext() {
     const next = upcoming(30).sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt)).slice(0, 3);
     const meetings = next.length ? `<ul class="ws-meetings">${next.map(item => `<li><span class="ws-meeting-icon">${icon(item.kind === 'video' ? 'video' : 'phone')}</span><span><strong>${esc(item.title)}</strong><small><time datetime="${esc(item.scheduledAt)}">${esc(date(item.scheduledAt, true))}</time></small></span></li>`).join('')}</ul>` : '<p class="ws-empty">Aucun rendez-vous planifié dans les 30 prochains jours.</p>';
-    return `<aside class="ws-pane ws-context" aria-label="Guide, appels et rendez-vous"><section class="ws-card ws-guide ws-glow" aria-labelledby="ws-guide-title"><div class="ws-guide-top">${guideRobot('small')}<div><span class="eyebrow">GUIDE</span><h2 id="ws-guide-title">Le guide BesoinAvocat</h2></div></div><p class="ws-guide-quote">${esc(GUIDE_TEXT)}</p><button type="button" class="ws-ask" data-action="guide-open">${icon('spark')}<span>Demander au guide</span><span class="badge neutral">IA bientôt</span></button><p class="ws-fine">${esc(GUIDE_DISCLAIMER)}</p></section><section class="ws-card" aria-labelledby="ws-call-title"><h2 id="ws-call-title" class="ws-card-title">Joindre un avocat</h2><button type="button" class="ws-call" ${state.detail ? 'data-view="live"' : 'data-action="mimt-board" aria-haspopup="dialog"'}><span class="ws-call-icon">${icon('phone')}</span><span><strong>Appeler · Téléphonie MIMT</strong><small>Appels par MIMT et vidéo du dossier</small></span><span class="badge neutral">${esc(mimtBadge())}</span></button><button type="button" class="ws-call team" data-view="equipe"><span class="ws-call-icon">${icon('team')}</span><span><strong>Équipe · appel de groupe</strong><small>Le premier avocat qui accepte répond</small></span><span class="badge neutral">${esc(mimtBadge())}</span></button><p class="ws-fine">${mimtConnected() ? 'Heures et durées attestées par MIMT, versées au journal du dossier.' : 'Aucun appel n’est lancé tant que la clé MIMT Connect n’est pas configurée sur le serveur.'}</p></section><section class="ws-card" aria-labelledby="ws-meet-title"><div class="ws-card-row"><h2 id="ws-meet-title" class="ws-card-title">À venir</h2><button type="button" class="text-button" data-view="communications">Tout voir ${icon('arrow')}</button></div>${meetings}</section></aside>`;
+    return `<aside class="ws-pane ws-context" aria-label="Guide, appels et rendez-vous"><section class="ws-card ws-guide ws-glow" aria-labelledby="ws-guide-title"><div class="ws-guide-top">${guideRobot('small')}<div><span class="eyebrow">GUIDE</span><h2 id="ws-guide-title">Le guide BesoinAvocat</h2></div></div><p class="ws-guide-quote">${esc(GUIDE_TEXT)}</p><button type="button" class="ws-ask" data-action="guide-open">${icon('spark')}<span>Demander au guide</span>${assistantReady() ? '<span class="badge teal">IA</span>' : ''}</button><p class="ws-fine">${esc(GUIDE_DISCLAIMER)}</p></section><section class="ws-card" aria-labelledby="ws-call-title"><h2 id="ws-call-title" class="ws-card-title">Joindre un avocat</h2><button type="button" class="ws-call" ${state.detail ? 'data-view="live"' : 'data-action="mimt-board" aria-haspopup="dialog"'}><span class="ws-call-icon">${icon('phone')}</span><span><strong>Appeler · Téléphonie MIMT</strong><small>Appels par MIMT et vidéo du dossier</small></span><span class="badge neutral">${esc(mimtBadge())}</span></button><button type="button" class="ws-call team" data-view="equipe"><span class="ws-call-icon">${icon('team')}</span><span><strong>Équipe · appel de groupe</strong><small>Le premier avocat qui accepte répond</small></span><span class="badge neutral">${esc(mimtBadge())}</span></button><p class="ws-fine">${mimtConnected() ? 'Heures et durées attestées par MIMT, versées au journal du dossier.' : 'Aucun appel n’est lancé tant que la clé MIMT Connect n’est pas configurée sur le serveur.'}</p></section><section class="ws-card" aria-labelledby="ws-meet-title"><div class="ws-card-row"><h2 id="ws-meet-title" class="ws-card-title">À venir</h2><button type="button" class="text-button" data-view="communications">Tout voir ${icon('arrow')}</button></div>${meetings}</section></aside>`;
   }
   // The CSP forbids style attributes; custom properties are set through the CSSOM after rendering instead.
   function paintWorkspace(root) {
@@ -704,22 +1222,85 @@
     return `<div class="ws" id="ws">${wsList()}${wsStage()}${wsContext()}</div>`;
   }
   function cockpitView() {
-    const banner = tutorialMemory.status === 'unseen' ? `<div class="tour-banner" role="region" aria-label="Visite guidée"><span class="tile-icon">${icon('compass')}</span><p><strong>Nouveau : le centre de commandement</strong>Une visite de deux minutes présente chaque zone. Vous pouvez la passer.</p><div class="tile-actions"><button type="button" class="button small" data-action="tutorial-start">Commencer</button><button type="button" class="button subtle small" data-action="tutorial-dismiss">Plus tard</button></div></div>` : '';
+    const banner = tutorialMemory.status === 'unseen' ? `<div class="tour-banner" role="region" aria-label="Visite guidée"><span class="tile-icon">${icon('compass')}</span><p><strong>Nouveau : le tableau de bord</strong>Une visite de deux minutes présente chaque zone. Vous pouvez la passer.</p><div class="tile-actions"><button type="button" class="button small" data-action="tutorial-start">Commencer</button><button type="button" class="button subtle small" data-action="tutorial-dismiss">Plus tard</button></div></div>` : '';
     const greeting = state.demo ? 'Aperçu en lecture seule, avec des données fictives.' : 'Vos dossiers, vos pièces et ce qui demande votre attention.';
     if (state.detail && !state.demo && isClientSide()) {
       const item = currentCase();
-      return `<div class="cockpit client-cockpit"><div class="intro cockpit-intro"><div><span class="eyebrow">VOTRE DOSSIER</span><h1>${esc(item?.title || 'Votre dossier')}</h1><p>Tout ce que votre avocat attend de vous, au même endroit.</p></div></div><section class="client-home" data-live="client-home" aria-label="Votre dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section>${readOnlyNote()}</div>`;
+      return `<div class="cockpit client-cockpit"><div class="intro cockpit-intro"><div><span class="eyebrow">VOTRE DOSSIER</span><h1>${esc(item?.title || 'Votre dossier')}</h1><p>Tout ce que votre avocat attend de vous, au même endroit.</p></div></div>${caseReadiness()}${caseFiche()}<section class="client-home" data-live="client-home" aria-label="Votre dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section><section class="panel cockpit-panel live-panel" data-live="call-verify" aria-label="Vérifier qui vous appelle"></section>${readOnlyNote()}</div>`;
     }
-    const requestsPanel = state.detail ? '<section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-signatures" aria-label="Signature électronique" hidden></section><section class="panel cockpit-panel live-panel" data-live="case-clio" aria-label="Clio Manage" hidden></section>' : '';
-    return `<div class="cockpit">${cockpitRail()}<div class="intro cockpit-intro"><div><span class="eyebrow">CENTRE DE COMMANDEMENT</span><h1>Bonjour.</h1><p>${esc(greeting)}</p></div><div class="intro-actions"><button class="button secondary small" data-action="tutorial-start">${icon('compass')}Visite guidée</button><button class="button small" data-action="new-case"${canMutate() ? '' : ' disabled'}>${icon('plus')}Nouveau dossier</button></div></div>${banner}${requestsPanel}<div class="cockpit-grid">${workQueue()}${activityFeed()}</div>${cockpitIntegrations()}${soonTiles()}${quickSearch()}${readOnlyNote()}</div>`;
+    const requestsPanel = state.detail && !state.demo ? '<section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section><section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section><section class="panel cockpit-panel live-panel" data-live="case-signatures" aria-label="Signature électronique" hidden></section><section class="panel cockpit-panel live-panel" data-live="case-clio" aria-label="Clio Manage" hidden></section>' : '';
+    // Lot 9 : accueil, choix du dossier, instruments, puis ce qui demande une action; les tuiles de texte ont disparu
+    // (appels, rappel et Équipe restent dans le menu d'aide et les sections Appels et vidéo / Équipe).
+    return `<div class="cockpit"><div class="intro cockpit-intro"><div><span class="eyebrow">TABLEAU DE BORD</span><h1>Bonjour.</h1><p>${esc(greeting)}</p></div><div class="intro-actions">${tutorialMemory.status === 'unseen' ? '' : `<button class="button subtle small" data-action="tutorial-start">${icon('compass')}Revoir la visite</button>`}<button class="button small" data-action="new-case"${canMutate() ? '' : ' disabled'}>${icon('plus')}Nouveau dossier</button></div></div>${banner}${caseSwitcher()}${caseReadiness()}${caseFiche()}${cockpitRail()}${casesOverview()}${requestsPanel}${readyCasesPanel()}<div class="cockpit-grid">${workQueue()}${activityFeed()}</div>${cockpitIntegrations()}${quickSearch()}${readOnlyNote()}</div>`;
+  }
+  // Annuaire des clients (lot 17b) : les personnes clientes des dossiers où l'on est avocat ou responsable. Aucune fiche
+  // n'est inventée : le nom et le courriel viennent du compte de la personne, le reste de ses dossiers.
+  const DEMO_CLIENTS = [{ subject: 'demo-client', name: 'Personne cliente — fictive', email: 'exemple@besoinavocat.ca', since: '2026-10-10T16:00:00Z', lastActivity: '2026-10-13T16:00:00Z',
+    cases: [{ id: 'demo-preparation', title: 'Préparer une première rencontre', reference: 'EXEMPLE 01', createdAt: '2026-10-12T16:00:00Z', domain: 'civil', domainLabel: 'Civil et contrats', status: 'preparation', lastActivity: '2026-10-13T16:00:00Z' },
+      { id: 'demo-classement', title: 'Organiser les pièces d’un dossier', reference: 'EXEMPLE 02', createdAt: '2026-10-10T16:00:00Z', domain: null, domainLabel: null, status: 'preparation', lastActivity: null }] }];
+  const CLIENT_STATUS = { preparation: ['En préparation', 'neutral'], pret: ['Prêt à accepter', 'warning'], accepte: ['Accepté', 'teal'] };
+  function clientList() { return state.demo ? DEMO_CLIENTS : state.clients || []; }
+  function clientInitials(person) { return (person.name || person.email || person.subject).split(/[\s@._-]+/u).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'CL'; }
+  async function loadClients() {
+    if (state.demo || state.mode !== 'authenticated' || state.clients !== null || state.clientsLoading) return;
+    state.clientsLoading = true;
+    try { state.clients = (await api('/api/clients')).clients || []; } catch { state.clients = []; } finally { state.clientsLoading = false; }
+    if (state.view === 'clients') render();
+  }
+  function clientCard(person) {
+    const cases = person.cases.map(item => { const [label, tone] = CLIENT_STATUS[item.status] || CLIENT_STATUS.preparation; return `<li class="queue-item"><span class="queue-icon">${icon('folder')}</span><span class="queue-text"><strong>${esc(item.title)}</strong><small>${esc(item.reference || 'Référence à préciser')}${item.domainLabel ? ` · ${esc(item.domainLabel)}` : ''} · ${item.lastActivity ? `dernière activité ${esc(date(item.lastActivity))}` : `ouvert le ${esc(date(item.createdAt))}`}</small></span><span class="tile-actions"><span class="badge ${tone}">${esc(label)}</span><button type="button" class="button secondary small" data-action="open-case" data-id="${esc(item.id)}">Ouvrir</button></span></li>`; }).join('');
+    return `<article class="client-card" data-client-filter="${esc(fold(`${person.name || ''} ${person.email || ''} ${person.subject} ${person.cases.map(item => `${item.title} ${item.reference}`).join(' ')}`))}"><div class="client-head"><span class="avatar">${esc(clientInitials(person))}</span><div class="client-identity"><h3>${esc(person.name || 'Nom non renseigné')}</h3><p>${person.email ? `<a href="mailto:${esc(person.email)}">${esc(person.email)}</a>` : 'Courriel non renseigné'}${state.demo ? ' · fictif' : ''}</p></div><div class="client-figures"><span><strong class="mono">${person.cases.length}</strong> dossier${person.cases.length > 1 ? 's' : ''}</span><span>${person.lastActivity ? `Actif le ${esc(date(person.lastActivity))}` : `Depuis le ${esc(date(person.since))}`}</span></div></div><ul class="queue-list">${cases}</ul></article>`;
   }
   function clientsView() {
-    const rows = state.cases.map(item => `<li class="queue-item"><span class="queue-icon">${icon('folder')}</span><span class="queue-text"><strong>${esc(item.title)}</strong><small>${esc(item.reference || 'Référence à préciser')} · votre accès : ${esc(roleLabel(item.role))}</small></span><button type="button" class="button secondary small" data-action="open-case" data-id="${esc(item.id)}">Ouvrir</button></li>`).join('');
-    return `${intro('PERSONNES ET DOSSIERS', 'Clients', 'Les personnes sont rattachées à chaque dossier par leur identité TAKATAK et leurs habilitations.')}<section class="panel empty-state">${icon('users')}<h2>Annuaire des clients : bientôt</h2><p>Le pilote ne gère pas encore de fiches clients. Aucune fiche n’est inventée : retrouvez les personnes par leurs dossiers ci-dessous.</p></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Dossiers accessibles</h2><p>${state.demo ? 'Exemples fictifs.' : 'Selon vos habilitations.'}</p></div></div>${rows ? `<ul class="queue-list">${rows}</ul>` : '<p class="table-empty">Aucun dossier accessible.</p>'}</section>`;
+    const people = clientList();
+    const total = people.reduce((sum, person) => sum + person.cases.length, 0), ready = people.reduce((sum, person) => sum + person.cases.filter(item => item.status === 'pret').length, 0);
+    const lawyerSide = state.demo || state.cases.some(item => ['owner', 'lawyer'].includes(item.role));
+    const body = state.clientsLoading ? '<p class="table-empty">Chargement de l’annuaire…</p>'
+      : !lawyerSide ? `<div class="empty-state">${icon('users')}<h2>Réservé à l’avocat et au responsable.</h2><p>L’annuaire liste les personnes clientes des dossiers que vous suivez comme avocat ou responsable.</p></div>`
+        : people.length ? `<label class="searchbox" for="client-filter">${icon('search')}<input id="client-filter" type="search" placeholder="Rechercher un nom, un courriel, un dossier…" autocomplete="off" aria-label="Rechercher un client"></label><div class="client-list">${people.map(clientCard).join('')}</div><p id="client-filter-empty" class="table-empty" hidden>Aucun client ne correspond à cette recherche.</p>`
+          : `<div class="empty-state">${icon('users')}<h2>Aucune personne cliente pour l’instant.</h2><p>Dès qu’une personne vous rattache à son dossier, ou que vous acceptez un dossier prêt, elle apparaît ici avec ses dossiers.</p></div>`;
+    return `${intro('PERSONNES ET DOSSIERS', 'Clients', 'Chaque personne cliente, avec ses dossiers, son domaine et sa dernière activité. Rien n’est inventé : les données viennent des comptes et des dossiers.')}<div class="metrics">${metric('Personnes clientes', people.length, state.demo ? 'Exemple fictif' : 'Des dossiers que vous suivez', 'users')}${metric('Dossiers suivis', total, 'Avec une personne cliente', 'folder')}${metric('Prêts à accepter', ready, 'Dossiers marqués prêts', 'check')}</div><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Annuaire</h2><p>${state.demo ? 'Aperçu : une personne fictive.' : 'Les personnes clientes de vos dossiers, les plus actives en premier.'}</p></div><span class="badge outline">${people.length} client${people.length > 1 ? 's' : ''}</span></div><div class="panel-body">${body}${readOnlyNote()}</div></section>`;
+  }
+  // Chronologie du dossier (lot 19) : un seul fil, lu par GET /api/cases/{id}/timeline (lib/case-timeline.mjs), qui
+  // réunit ce que les modules enregistrent déjà. Rien n'est inventé; l'aperçu se construit depuis les données fictives locales.
+  const TIMELINE_VIEW = { dossier: 'home', piece: 'documents', message: 'messages', temps: 'time', echeance: 'communications', demande: 'documents', rendezvous: 'communications', appel: 'live', video: 'live', signature: 'documents' };
+  const TIMELINE_ICON = { dossier: 'folder', piece: 'document', message: 'message', temps: 'clock', echeance: 'calendar', demande: 'document', rendezvous: 'calendar', appel: 'phone', video: 'video', signature: 'check' };
+  function demoTimeline() {
+    const d = state.detail; if (!d) return null;
+    const events = [{ type: 'dossier', typeLabel: 'Dossier', at: d.case.createdAt, title: 'Dossier ouvert', detail: d.case.reference, by: 'vous', tone: 'neutral' }];
+    for (const doc of d.documents || []) events.push({ type: 'piece', typeLabel: 'Pièce', at: doc.createdAt, title: `Pièce versée : ${doc.name}`, detail: doc.reviewStatus === 'controle_visuel' ? 'Contrôle visuel fait' : 'À vérifier', by: 'vous', tone: doc.reviewStatus === 'controle_visuel' ? 'teal' : 'warning' });
+    for (const m of d.messages || []) events.push({ type: 'message', typeLabel: 'Échange', at: m.createdAt, title: String(m.body || '').slice(0, 140), detail: null, by: m.authorSubject, tone: 'neutral' });
+    events.sort((a, b) => (a.at < b.at ? 1 : -1));
+    const counts = {}; for (const e of events) counts[e.type] = (counts[e.type] || 0) + 1;
+    return { events, total: events.length, counts, role: 'client' };
+  }
+  async function loadTimeline() {
+    const id = state.selectedId;
+    if (!id || state.demo || state.mode !== 'authenticated' || state.timelineLoading || (state.timeline && state.timelineCase === id)) return;
+    state.timelineLoading = true; state.timeline = null; state.timelineCase = id;
+    try { state.timeline = await api(`/api/cases/${encodeURIComponent(id)}/timeline`); } catch (error) { state.timeline = { events: [], total: 0, counts: {}, error: error.message }; } finally { state.timelineLoading = false; }
+    if (state.view === 'timeline' && state.selectedId === id) render();
+  }
+  function timelineView() {
+    const data = state.demo ? demoTimeline() : (state.timelineCase === state.selectedId ? state.timeline : null);
+    const filter = state.timelineFilter;
+    const labels = { dossier: 'Dossier', piece: 'Pièces', message: 'Échanges', temps: 'Temps', echeance: 'Échéances', demande: 'Pièces demandées', rendezvous: 'Rendez-vous', appel: 'Appels', video: 'Salles vidéo', signature: 'Signatures' };
+    const chips = data ? Object.keys(labels).filter(type => data.counts[type]).map(type => `<button type="button" class="domain-chip" data-action="timeline-filter" data-type="${type}" aria-pressed="${filter === type}">${esc(labels[type])}<span class="mono">${data.counts[type]}</span></button>`).join('') : '';
+    const events = (data?.events || []).filter(e => !filter || e.type === filter);
+    const groups = [];
+    for (const e of events) { const day = date(e.at); const last = groups[groups.length - 1]; if (last && last.day === day) last.items.push(e); else groups.push({ day, items: [e] }); }
+    const row = e => `<li class="timeline-item" data-tone="${esc(e.tone || 'neutral')}"><span class="timeline-dot" aria-hidden="true"><i></i></span><div class="timeline-card"><div class="timeline-head"><span class="timeline-type">${icon(TIMELINE_ICON[e.type] || 'folder')}${esc(e.typeLabel || e.type)}</span><time class="mono" datetime="${esc(e.at)}">${esc(date(e.at, true))}</time></div><p class="timeline-title">${esc(e.title)}</p>${e.detail || e.by ? `<p class="timeline-meta">${e.detail ? `<span class="badge ${esc(e.tone || 'neutral')}">${esc(e.detail)}</span>` : ''}${e.by ? `<span>par ${esc(personName(e.by))}</span>` : ''}</p>` : ''}${TIMELINE_VIEW[e.type] && TIMELINE_VIEW[e.type] !== 'home' ? `<button type="button" class="text-button timeline-link" data-action="timeline-open" data-view="${TIMELINE_VIEW[e.type]}"${e.ref?.kind && e.ref?.id ? ` data-ref-kind="${esc(e.ref.kind)}" data-ref-id="${esc(e.ref.id)}"` : ''}>Ouvrir ${esc(VIEW_LABELS[TIMELINE_VIEW[e.type]])}</button>` : ''}</div></li>`;
+    const body = !state.selectedId ? '<p class="table-empty">Choisissez un dossier pour voir sa chronologie.</p>'
+      : !data ? '<p class="table-empty" aria-busy="true">Lecture de la chronologie…</p>'
+      : data.error ? `<div class="callout warning">${icon('info')}<p><strong>Chronologie indisponible</strong>${esc(data.error)}</p></div>`
+      : !events.length ? `<p class="table-empty">${filter ? 'Rien de ce type dans ce dossier.' : 'Aucun événement pour l’instant.'}</p>`
+      : `<ol class="timeline">${groups.map(g => `<li class="timeline-day"><h3>${esc(g.day)}</h3><ol>${g.items.map(row).join('')}</ol></li>`).join('')}</ol>`;
+    if (!state.demo) void loadTimeline();
+    return `${intro('FIL DU DOSSIER', 'Chronologie', 'Tout ce qui s’est passé dans le dossier, dans l’ordre : pièces, échanges, temps, échéances, rendez-vous, appels, salles vidéo et signatures. Chaque ligne vient d’une action réelle; rien n’est ajouté à la main.')}${context()}<section class="panel"><div class="panel-heading"><div><h2>Chronologie</h2><p>${data ? `${data.total} événement${data.total > 1 ? 's' : ''}${filter ? ` · filtre : ${esc(labels[filter])}` : ''}` : 'Du plus récent au plus ancien.'}</p></div>${!isClientSide() && canMutate() && data && !data.error ? `<button type="button" class="button secondary small" data-live-action="generate" data-kind="timeline">${icon('document')}PDF de la chronologie</button>` : ''}</div><div class="panel-body">${chips ? `<div class="domain-chips" role="group" aria-label="Filtrer par type">${chips}</div>` : ''}${body}</div></section>`;
   }
   function settingsView() {
     const tour = { unseen: 'pas encore vue', skipped: 'passée', done: 'terminée' }[tutorialMemory.status];
-    return `${intro('VOTRE ESPACE', 'Réglages', 'Ce qui est réglable aujourd’hui, et ce qui ne l’est pas encore.')}<div class="settings-grid"><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Session</h2><p>${esc(state.demo ? 'Aperçu sans session.' : state.mode === 'authenticated' ? 'Session TAKATAK vérifiée par le serveur.' : 'Non connecté.')}</p></div></div><div class="panel-body"><p class="table-subtext">Les droits sont accordés dossier par dossier. Fermez la session avec le bouton de déconnexion du menu.</p></div></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Visite guidée</h2><p>État : ${esc(tour)}.</p></div><button type="button" class="button small" data-action="tutorial-start">Relancer</button></div><div class="panel-body"><p class="table-subtext">Seule la progression de la visite est mémorisée, et seulement tant que la page reste ouverte. Aucune donnée de client ou de dossier n’y est liée.</p></div></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Langue et thème</h2><p><span class="badge neutral">bientôt</span></p></div></div><div class="panel-body"><p class="table-subtext">Français, thème clair. Les animations sont réduites si votre appareil le demande.</p></div></section><section class="panel cockpit-panel live-panel span-all" data-live="notices" aria-label="Courriels d’avis"></section><section class="panel cockpit-panel live-panel span-all" data-live="phone" aria-label="Téléphone et MIMT"></section><section class="panel cockpit-panel live-panel span-all" data-live="calendar-feed" aria-label="Abonnement agenda"></section><section class="panel cockpit-panel live-panel span-all" data-live="membership" aria-label="Abonnement à la plateforme"></section></div>`;
+    return `${intro('VOTRE ESPACE', 'Réglages', 'Ce qui est réglable aujourd’hui, et ce qui ne l’est pas encore.')}<div class="settings-grid"><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Session</h2><p>${esc(state.demo ? 'Aperçu sans session.' : state.mode === 'authenticated' ? 'Session vérifiée par le serveur.' : 'Non connecté.')}</p></div></div><div class="panel-body"><p class="table-subtext">Les droits sont accordés dossier par dossier. Fermez la session avec le bouton de déconnexion du menu.</p></div></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Visite guidée</h2><p>État : ${esc(tour)}.</p></div><button type="button" class="button small" data-action="tutorial-start">Relancer</button></div><div class="panel-body"><p class="table-subtext">Seule la progression de la visite est mémorisée, et seulement tant que la page reste ouverte. Aucune donnée de client ou de dossier n’y est liée.</p></div></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Langue et thème</h2><p><span class="badge neutral">bientôt</span></p></div></div><div class="panel-body"><p class="table-subtext">Français, thème clair. Les animations sont réduites si votre appareil le demande.</p></div></section><section class="panel cockpit-panel live-panel span-all" data-live="support" id="support" aria-label="Service à la clientèle"></section><section class="panel cockpit-panel live-panel span-all" data-live="lawyer-verify" aria-label="Vérification des avocats"></section><section class="panel cockpit-panel live-panel span-all" data-live="security" id="securite" aria-label="Sécurité de mon compte"></section><section class="panel cockpit-panel live-panel span-all" data-live="push" aria-label="Avis sur cet appareil"></section><section class="panel cockpit-panel live-panel span-all" data-live="notices" aria-label="Courriels d’avis"></section><section class="panel cockpit-panel live-panel span-all" data-live="phone" aria-label="Téléphone et MIMT"></section><section class="panel cockpit-panel live-panel span-all" data-live="calendar-feed" aria-label="Abonnement agenda"></section><section class="panel cockpit-panel live-panel span-all" data-live="billing" aria-label="Mon forfait"></section><section class="panel cockpit-panel live-panel span-all" data-live="membership" aria-label="Abonnement à la plateforme"></section></div>`;
   }
   // Calls, video, sealed journal and generated documents: placeholders filled by public/live.js (window.BALive).
   function liveView() {
@@ -738,7 +1319,8 @@
     if (!q) return null;
     const cases = state.cases.filter(item => fold(`${item.title} ${item.reference}`).includes(q)).slice(0, 6);
     const docs = (state.detail?.documents || []).filter(doc => fold(doc.name).includes(q)).slice(0, 6);
-    return { cases, docs };
+    const clients = clientList().filter(person => fold(`${person.name || ''} ${person.email || ''} ${person.subject}`).includes(q)).slice(0, 6);
+    return { cases, docs, clients };
   }
   function paintLocalSearch() {
     const box = document.getElementById('cockpit-search-results'), input = document.getElementById('cockpit-search');
@@ -748,7 +1330,7 @@
     const row = (action, id, glyph, title, sub) => `<li><button type="button" class="search-hit" data-action="${action}" data-id="${esc(id)}">${icon(glyph)}<span><strong>${esc(title)}</strong><small>${esc(sub)}</small></span></button></li>`;
     const group = (title, rows, empty) => `<div class="search-group"><p class="search-group-title">${esc(title)}</p>${rows.length ? `<ul>${rows.join('')}</ul>` : `<p class="search-empty">${esc(empty)}</p>`}</div>`;
     const total = found.cases.length + found.docs.length;
-    box.innerHTML = `<p class="sr-only" role="status">${total} résultat${total > 1 ? 's' : ''} local${total > 1 ? 'aux' : ''}</p>${group('Dossiers', found.cases.map(item => row('open-case', item.id, 'folder', item.title, item.reference || 'Dossier')), 'Aucun dossier correspondant.')}${group('Pièces · dossier sélectionné', found.docs.map(doc => row('preview', doc.id, KIND_ICONS[docKind(doc)], doc.name, SOURCE_LABELS[doc.sourceType] || 'Pièce')), state.detail ? 'Aucune pièce correspondante.' : 'Aucun dossier sélectionné.')}${group('Clients', [], 'Annuaire des clients : bientôt.')}<button type="button" class="search-fulltext" data-action="cockpit-fulltext">${icon('search')}Chercher « ${esc(state.cockpitQuery.trim())} » dans le texte des pièces</button><p class="search-note">Recherche locale dans les données déjà chargées. Aucune IA n’est utilisée.</p>`;
+    box.innerHTML = `<p class="sr-only" role="status">${total} résultat${total > 1 ? 's' : ''} local${total > 1 ? 'aux' : ''}</p>${group('Dossiers', found.cases.map(item => row('open-case', item.id, 'folder', item.title, item.reference || 'Dossier')), 'Aucun dossier correspondant.')}${group('Pièces · dossier sélectionné', found.docs.map(doc => row('preview', doc.id, KIND_ICONS[docKind(doc)], doc.name, SOURCE_LABELS[doc.sourceType] || 'Pièce')), state.detail ? 'Aucune pièce correspondante.' : 'Aucun dossier sélectionné.')}${group('Clients', found.clients.map(person => row('open-clients', person.subject, 'users', person.name || person.email || person.subject, `${person.cases.length} dossier${person.cases.length > 1 ? 's' : ''}`)), state.clients || state.demo ? 'Aucun client correspondant.' : 'Annuaire des clients : ouvrez la page Clients.')}<button type="button" class="search-fulltext" data-action="cockpit-fulltext">${icon('search')}Chercher « ${esc(state.cockpitQuery.trim())} » dans le texte des pièces</button><p class="search-note">Recherche locale dans les données déjà chargées. Aucune IA n’est utilisée.</p>`;
     box.hidden = false; input?.setAttribute('aria-expanded', 'true');
   }
   function closeLocalSearch(clear = false) {
@@ -791,8 +1373,8 @@
       actions = `<button type="button" class="button secondary" data-action="cockpit-modal-close">Fermer</button><button type="button" class="button secondary" data-action="integration-disconnect" data-id="${id}"${ready ? '' : ' disabled'}>Déconnecter</button>`;
       note = provider.connection?.account ? `<p class="integration-account">${icon('check')}<span>Compte relié : ${esc(provider.connection.account)}</span></p>` : '';
     } else if (provider.state === 'demo') note = '<p class="callout">Aperçu : aucune connexion réelle n’est possible ici.</p>';
-    else if (provider.state === 'not_configured') note = `<p class="callout">Bientôt : l’accès développeur de ce service n’est pas encore configuré sur le serveur.</p>`;
-    else if (s.label === 'Bientôt') note = '<p class="callout">Bientôt : cette intégration n’est pas encore réalisée.</p>';
+    else if (provider.state === 'not_configured') note = `<p class="callout">Ce service n’est pas offert sur ce serveur.</p>`;
+    else if (s.label === 'Non offert') note = '<p class="callout">Ce service n’est pas offert sur ce serveur.</p>';
     return `<div class="dialog-header"><div class="modal-title"><span class="tile-icon">${icon(INTEGRATION_ICONS[provider.category] || 'layers')}</span><div><h2 id="cockpit-modal-title">${esc(provider.label)}</h2><span class="badge ${esc(s.tone)}">${esc(s.label)}</span></div></div><button class="icon-button" type="button" data-action="cockpit-modal-close" aria-label="Fermer la fenêtre">${icon('close')}</button></div><div class="dialog-body"><p id="cockpit-modal-desc">${esc(provider.routine || '')}</p><div class="share-grid"><section><h3>Ce qui est partagé</h3><ul>${copy.shared.map(line => `<li>${esc(line)}</li>`).join('')}</ul></section><section><h3>Ce qui ne l’est jamais</h3><ul>${copy.never.map(line => `<li>${esc(line)}</li>`).join('')}</ul></section></div><p class="table-subtext">Les jetons d’accès restent chiffrés sur le serveur et ne sont jamais affichés. Vous pouvez déconnecter le service à tout moment.</p>${note}<div class="form-actions">${actions}</div></div>`;
   }
   function openIntegrationModal(id, trigger = null) {
@@ -804,6 +1386,35 @@
     (document.getElementById('cockpit-consent') || cockpitModal.querySelector('[data-action="cockpit-modal-close"]'))?.focus();
   }
   function closeCockpitModal() { if (cockpitModal?.open) cockpitModal.close(); }
+  // Carte à l'inscription (D-046, 27 novembre 2026) : un compte client sans forfait ni essai en cours choisit son forfait
+  // et donne sa carte chez Stripe, qui offre les 14 jours puis facture l'année (ou le mois, 50 % plus cher). Le serveur
+  // bloque aussi l'ouverture de dossiers et le dépôt de pièces (CARD_REQUIRED); les dossiers existants restent lisibles.
+  async function maybeCardGate() {
+    if (state.demo || !state.capabilities?.clientAccount || !state.capabilities?.billing?.enforced) return false;
+    const o = await api('/api/billing').catch(() => null);
+    if (!o?.cardRequired || !cockpitModal) return false;
+    const plans = o.pricing?.client?.plans || [], days = o.trialDays || 14;
+    const card = (id, interval) => {
+      const plan = plans.find(p => p.id === id); if (!plan) return '';
+      const ok = o.available?.[interval === 'year' ? `${id}Year` : id];
+      const main = interval === 'year';
+      return `<button type="button" class="button${main ? '' : ' secondary'}" data-action="card-gate-checkout" data-item="${id}" data-interval="${interval}"${ok ? '' : ' disabled'}>${esc(plan.label)} · ${esc(money(plan.prices[interval]))} ${main ? 'par année' : 'par mois'}</button>`;
+    };
+    document.getElementById('cockpit-modal-content').innerHTML = `<div class="dialog-header"><div class="modal-title"><span class="tile-icon">${icon('check')}</span><div><h2 id="cockpit-modal-title">Activez vos ${esc(String(days))} jours gratuits</h2></div></div></div><div class="dialog-body"><p id="cockpit-modal-desc">Choisissez votre forfait, puis entrez votre carte chez Stripe. Rien n’est facturé pendant ${esc(String(days))} jours; ensuite, le forfait choisi est facturé automatiquement, sauf si vous l’annulez avant. Au mois, le prix est 50 % plus élevé qu’à l’année. Taxes en sus. BesoinAvocat ne voit jamais votre carte.</p><div class="form-actions">${card('member', 'year')}${card('premium', 'year')}</div><div class="form-actions">${card('member', 'month')}${card('premium', 'month')}</div>${o.mode === 'test' ? '<p class="table-subtext">Mode test de Stripe : aucun vrai paiement.</p>' : ''}<div class="form-actions"><button type="button" class="button subtle" data-action="cockpit-modal-close">Plus tard : voir mes dossiers seulement</button></div></div>`;
+    if (!cockpitModal.open) cockpitModal.showModal();
+    cockpitModal.querySelector('[data-action="card-gate-checkout"]:not([disabled])')?.focus();
+    return true;
+  }
+  async function cardGateCheckout(button) {
+    if (state.busy) return;
+    state.busy = true; button.disabled = true;
+    try {
+      const { url } = await api('/api/billing/checkout', { method: 'POST', body: JSON.stringify({ item: button.dataset.item, interval: button.dataset.interval }) });
+      const target = new URL(url);
+      if (target.protocol !== 'https:' || target.hostname !== 'checkout.stripe.com') throw new Error('Adresse de paiement invalide.');
+      window.location.assign(target.href);
+    } catch (error) { notify(error.message, true); button.disabled = false; } finally { state.busy = false; }
+  }
   cockpitModal?.addEventListener('close', () => { const back = modalReturn; modalReturn = null; if (back?.isConnected) back.focus(); });
 
   // ---------- Téléphonie MIMT (direction du propriétaire, 30 octobre 2026) ----------
@@ -866,9 +1477,36 @@
   // ---------- « Besoin d'aide ? » button and the BesoinAvocat guide ----------
   // The guide only points to existing features. No AI service is called and nothing leaves the page.
   const GUIDE_TEXT = '« Je suis là pour vous aider et vous guider. Pas vous conseiller, mais bien vous guider à préparer votre dossier pour votre avocat. »';
+  // Lot 106 : l'assistant du guide répond aux questions sur le portail (POST /api/assistant). Seule la question part;
+  // rien du dossier. Sans clé sur le serveur, le guide garde ses raccourcis et n'affiche aucune promesse.
+  function assistantReady() { return !state.demo && state.capabilities?.ai === true; }
+  function assistantHtml() {
+    if (!assistantReady()) return '<p class="guide-badge"><span class="badge neutral">Aucun conseil juridique</span></p>';
+    const a = state.assistant || {};
+    const answer = a.answer ? `<div class="assistant-answer" role="status"><strong>Réponse du guide</strong><p>${esc(a.answer)}</p><small>Réponse automatique, sans conseil juridique. Pour votre dossier, écrivez à votre avocat.</small></div>` : '';
+    const error = a.error ? `<p class="assistant-error" role="alert">${esc(a.error)}</p>` : '';
+    return `<form id="assistant-form" class="assistant-form"><label for="assistant-question">Poser une question sur le portail</label><textarea id="assistant-question" name="question" rows="3" maxlength="800" required placeholder="Ex. : comment ajouter une pièce à mon dossier ?">${esc(a.question || '')}</textarea><button type="submit" class="button small"${a.busy ? ' disabled' : ''}>${a.busy ? 'Le guide réfléchit…' : 'Demander au guide'}</button><small>Seule votre question est envoyée, sans aucune donnée de votre dossier.</small></form>${error}${answer}`;
+  }
+  async function submitAssistant(form) {
+    const question = String(new FormData(form).get('question') || '').trim();
+    if (!question || state.assistant?.busy) return;
+    const sessionVersion = state.sessionVersion;
+    state.assistant = { question, busy: true }; render();
+    try {
+      const data = await api('/api/assistant', { method: 'POST', body: JSON.stringify({ question }) });
+      if (sessionVersion !== state.sessionVersion) return;
+      state.assistant = { question: '', answer: String(data.answer || '') };
+    } catch (error) {
+      if (sessionVersion !== state.sessionVersion) return;
+      state.assistant = { question, error: error.message || 'Le guide ne répond pas pour l’instant.' };
+    }
+    render();
+    document.getElementById?.('assistant-question')?.focus?.();
+  }
   const GUIDE_DISCLAIMER = 'BesoinAvocat n’est pas un cabinet d’avocats et ne donne aucun conseil juridique. Les décisions se prennent avec votre avocat.';
-  // Session memory only (no browser storage): the guide opens by itself once per page session.
+  // Session memory only (no browser storage). Lot 13 : autoShown marque l'ouverture d'accueil, une seule fois, sur ordinateur, avant connexion.
   const guideMemory = { autoShown: false, open: false };
+  const dockActive = () => ['demo', 'authenticated', 'signedout'].includes(state.mode);
   const helpMemory = { used: false, menuOpen: false };
   // Original illustration: a friendly robot wearing a judge's robe and a white collar with bands.
   function guideRobot(size = 'large') {
@@ -886,13 +1524,29 @@
 <line x1="60" y1="88" x2="60" y2="110" stroke="#33415e" stroke-width="1.5"/></svg>`;
   }
   function guideHtml() {
+    if (state.mode === 'signedout') return frontGuideHtml();
     const upload = canMutate() && state.selectedId ? 'data-action="upload"' : 'data-view="documents"';
     const action = (attrs, glyph, label, sub) => `<li><button type="button" class="guide-action" ${attrs}><span class="queue-icon">${icon(glyph)}</span><span><strong>${esc(label)}</strong><small>${esc(sub)}</small></span></button></li>`;
-    return `<div class="guide-head"><span class="eyebrow">GUIDE BESOINAVOCAT</span><button type="button" class="icon-button" data-action="guide-close" aria-label="Réduire le guide">${icon('close')}</button></div><div class="guide-hero">${guideRobot()}<div><h2 id="guide-title" class="sr-only">Guide BesoinAvocat</h2><p class="guide-quote">${esc(GUIDE_TEXT)}</p></div></div><p class="guide-badge"><span class="badge neutral">Assistant IA : réponses automatiques bientôt — aucun conseil juridique</span></p><ul class="guide-actions">${action('data-action="tutorial-start"', 'compass', 'Préparer mon dossier', 'Visite guidée, étape par étape')}${action(upload, 'upload', 'Ajouter une pièce', state.demo ? 'Aperçu : ajout désactivé' : 'Un document, une photo, avec sa provenance')}${action('data-view="messages"', 'message', 'Écrire mes questions pour l’avocat', 'Dans les échanges du dossier')}${action('data-view="communications"', 'calendar', 'Voir les rendez-vous', 'Du dossier sélectionné')}</ul><p class="guide-disclaimer">${icon('info')}<span>${esc(GUIDE_DISCLAIMER)}</span></p>`;
+    return `<div class="guide-head"><span class="eyebrow">GUIDE BESOINAVOCAT</span><button type="button" class="icon-button" data-action="guide-close" aria-label="Réduire le guide">${icon('close')}</button></div><div class="guide-hero">${guideRobot()}<div><h2 id="guide-title" class="sr-only">Guide BesoinAvocat</h2><p class="guide-quote">${esc(GUIDE_TEXT)}</p></div></div>${assistantHtml()}<ul class="guide-actions">${action('data-action="tutorial-start"', 'compass', 'Préparer mon dossier', 'Visite guidée, étape par étape')}${action(upload, 'upload', 'Ajouter une pièce', state.demo ? 'Aperçu : ajout désactivé' : 'Un document, une photo, avec sa provenance')}${action('data-view="messages"', 'message', 'Écrire mes questions pour l’avocat', 'Dans les échanges du dossier')}${action('data-view="communications"', 'calendar', 'Voir les rendez-vous', 'Du dossier sélectionné')}</ul><p class="guide-disclaimer">${icon('info')}<span>${esc(GUIDE_DISCLAIMER)}</span></p>`;
+  }
+  // Lot 13 : avant connexion, le guide accueille la personne et mène aux bons endroits de la page. Aucun appel réseau.
+  function frontGuideHtml() {
+    const T = ft(), en = frontLang() === 'en';
+    const signupOpen = state.health?.loginConfigured === true && (state.health?.emailCodeConfigured === true || state.health?.googleSignIn === true) && state.health?.clientSignup === true;
+    const space = state.health?.lawyerSpace?.url, lawyerUrl = space && /^(\.\/|\/)[A-Za-z0-9/_-]*$/u.test(space) ? space : '';
+    const link = (href, glyph, label, sub) => `<li><a class="guide-action" href="${esc(href)}"><span class="queue-icon">${icon(glyph)}</span><span><strong>${esc(label)}</strong><small>${esc(sub)}</small></span></a></li>`;
+    const button = (attrs, glyph, label, sub) => `<li><button type="button" class="guide-action" ${attrs}><span class="queue-icon">${icon(glyph)}</span><span><strong>${esc(label)}</strong><small>${esc(sub)}</small></span></button></li>`;
+    return `<div class="guide-head"><span class="eyebrow">${en ? 'BESOINAVOCAT GUIDE' : 'GUIDE BESOINAVOCAT'}</span><button type="button" class="icon-button" data-action="guide-close" aria-label="${en ? 'Close the guide' : 'Réduire le guide'}">${icon('close')}</button></div><div class="guide-hero">${guideRobot()}<div><h2 id="guide-title" class="sr-only">${en ? 'BesoinAvocat guide' : 'Guide BesoinAvocat'}</h2><p class="guide-quote">${esc(GUIDE_TEXT)}</p></div></div><p class="guide-welcome">${en ? 'Welcome. I explain the portal, never the law. Where would you like to start?' : 'Bienvenue. J’explique le portail, jamais le droit. Par où voulez-vous commencer ?'}</p><ul class="guide-actions">${signupOpen ? button('data-action="login-mode" data-mode="signup"', 'folder', T.cta, en ? 'Name, email, a code: one minute' : 'Nom, courriel, un code : une minute') : ''}${link('?demo=1', 'eye', T.demo, en ? 'The cockpit with fictitious data' : 'Le cockpit avec des données fictives')}${link('#fonctionnement', 'compass', en ? 'How it works' : 'Comment ça marche', en ? 'Three steps, no jargon' : 'Trois étapes, aucun jargon')}${link('#fonctionnalites', 'grid', en ? 'Everything included' : 'Tout ce qui est compris', en ? 'Features, integrations, apps, plans' : 'Fonctions, intégrations, applications, forfaits')}${lawyerUrl ? link(lawyerUrl, 'team', en ? 'I am a lawyer' : 'Je suis avocat', en ? 'Files ready to accept, 14 free days' : 'Dossiers prêts à accepter, 14 jours gratuits') : ''}</ul><p class="guide-disclaimer">${icon('info')}<span>${esc(GUIDE_DISCLAIMER)}</span></p>`;
+  }
+  function frontHelpMenuHtml() {
+    const en = frontLang() === 'en';
+    const item = (attrs, glyph, label) => `<button type="button" class="help-item" ${attrs}><span class="queue-icon">${icon(glyph)}</span><span>${esc(label)}</span></button>`;
+    const link = (href, glyph, label) => `<a class="help-item" href="${esc(href)}"><span class="queue-icon">${icon(glyph)}</span><span>${esc(label)}</span></a>`;
+    return `<p class="help-title">${en ? 'Need help?' : 'Besoin d’aide ?'}</p>${item('data-action="guide-open"', 'spark', en ? 'BesoinAvocat guide' : 'Guide BesoinAvocat')}${link('?demo=1', 'eye', en ? 'See the demo' : 'Voir la démonstration')}${link('/aide', 'info', en ? 'Help centre' : 'Centre d’aide')}${item('data-action="front-login"', 'lock', en ? 'Sign in' : 'Se connecter')}<p class="help-note">${en ? 'Support in French and English. No legal advice.' : 'Soutien en français et en anglais. Aucun conseil juridique.'}</p>`;
   }
   const guideNode = document.getElementById('cockpit-guide');
   function showGuide(focus = true) {
-    if (!guideNode || !['demo', 'authenticated'].includes(state.mode)) return;
+    if (!guideNode || !dockActive()) return;
     closeHelpMenu(false);
     guideNode.innerHTML = guideHtml(); guideNode.hidden = false; guideMemory.open = true;
     const avatar = document.getElementById('guide-avatar'); if (avatar) { avatar.hidden = true; avatar.setAttribute('aria-expanded', 'true'); }
@@ -903,12 +1557,13 @@
     if (!guideNode || !guideMemory.open) return;
     guideNode.hidden = true; guideMemory.open = false;
     const avatar = document.getElementById('guide-avatar');
-    if (avatar) { avatar.hidden = !['demo', 'authenticated'].includes(state.mode); avatar.setAttribute('aria-expanded', 'false'); if (focusAvatar) avatar.focus(); }
+    if (avatar) { avatar.hidden = !dockActive(); avatar.setAttribute('aria-expanded', 'false'); if (focusAvatar) avatar.focus(); }
   }
   function helpMenuHtml() {
+    if (state.mode === 'signedout') return frontHelpMenuHtml();
     const callback = state.detail && (state.demo || canMutate()) ? '' : ' disabled';
     const item = (attrs, glyph, label, badge = '') => `<button type="button" class="help-item" ${attrs}><span class="queue-icon">${icon(glyph)}</span><span>${esc(label)}</span>${badge ? `<span class="badge neutral">${esc(badge)}</span>` : ''}</button>`;
-    return `<p class="help-title">Besoin d’aide ?</p>${item(state.detail ? 'data-view="live"' : 'data-action="mimt-board" aria-haspopup="dialog"', 'phone', 'Appeler · Téléphonie MIMT', mimtBadge())}${item(`data-action="call-lawyer"${callback}`, 'message', 'Demander un rappel')}${item('data-view="equipe"', 'team', 'Équipe · appel de groupe', mimtBadge())}${item('data-action="tutorial-start"', 'compass', 'Visite guidée')}${item('data-action="guide-open"', 'spark', 'Guide BesoinAvocat')}<p class="help-note">${mimtConnected() ? 'Les appels passent par MIMT.' : 'Aucun appel n’est lancé tant que MIMT n’est pas raccordé.'}</p>`;
+    return `<p class="help-title">Besoin d’aide ?</p>${item(state.detail ? 'data-view="live"' : 'data-action="mimt-board" aria-haspopup="dialog"', 'phone', 'Appeler · Téléphonie MIMT', mimtBadge())}${item(`data-action="call-lawyer"${callback}`, 'message', 'Demander un rappel')}${item('data-view="equipe"', 'team', 'Équipe · appel de groupe', mimtBadge())}${item('data-action="support-open"', 'message', 'Écrire au service à la clientèle')}<a class="help-item" href="/securite"><span class="queue-icon">${icon('info')}</span><span>Votre sécurité : se protéger de la fraude</span></a>${item('data-action="tutorial-start"', 'compass', 'Visite guidée')}${item('data-action="guide-open"', 'spark', 'Guide BesoinAvocat')}<p class="help-note">${mimtConnected() ? 'Les appels passent par MIMT.' : 'Aucun appel n’est lancé tant que MIMT n’est pas raccordé.'}</p>`;
   }
   function openHelpMenu() {
     const menu = document.getElementById('help-menu'), fab = document.getElementById('help-fab');
@@ -925,7 +1580,8 @@
     if (focusFab) fab?.focus();
   }
   function paintHelpDock() {
-    const active = ['demo', 'authenticated'].includes(state.mode);
+    const active = dockActive();
+    const label = document.getElementById('help-fab')?.querySelector?.('.fab-label'); if (label) label.textContent = state.mode === 'signedout' && frontLang() === 'en' ? 'Need help?' : 'Besoin d’aide ?';
     const dock = document.getElementById('help-dock'); if (dock) dock.hidden = !active;
     const avatar = document.getElementById('guide-avatar');
     if (avatar && !avatar.dataset.ready) { avatar.innerHTML = guideRobot('small'); avatar.dataset.ready = '1'; }
@@ -938,11 +1594,11 @@
   const TOUR_STEPS = [
     { target: '#cockpit-search-form', title: 'Une seule recherche', text: 'Retrouvez un dossier ou une pièce déjà chargés, sans quitter la page. Pour chercher dans le texte des pièces, suivez le lien en bas des résultats.' },
     { target: '#status-lights', title: 'Les voyants d’état', text: 'Connexion, courriel et sauvegarde. Un voyant gris signifie « inconnu » : le portail n’affiche jamais un vert qu’il ne peut pas vérifier.' },
-    { target: '#cockpit-dials', title: 'Les instruments', text: 'Heure, dossier, pièces, temps, rendez-vous et voyants. Chaque instrument ouvre son panneau sous la barre; glissez ou utilisez les flèches pour passer de l’un à l’autre. Ce qui n’est pas relié affiche « bientôt ».' },
+    { target: '#cockpit-dials', title: 'Les instruments', text: 'Pièces, temps, rendez-vous, messages, état des services et échéances. Chaque instrument ouvre son panneau sous la barre; glissez ou utilisez les flèches pour passer de l’un à l’autre. Ce qui n’est pas relié affiche « bientôt ».' },
     { target: '#work-queue', title: 'La file de travail', text: 'Ce qui demande votre attention dans le dossier sélectionné, une ligne par élément, avec l’action directe.' },
     { target: '#activity-feed', title: 'L’activité récente', text: 'Les pièces, messages, temps et rendez-vous les plus récents du dossier.' },
     { target: '#cockpit-integrations', title: 'Les intégrations', text: 'Téléphonie MIMT, Zoom, Outlook, Google Agenda et les autres services. Chaque connexion explique d’abord ce qui est partagé.' },
-    { target: '#workspace-nav', mobileTarget: '.tabbar', title: 'La navigation', text: 'Accueil, Dossiers, Pièces, Clients, Intégrations et Réglages. Sur téléphone, la barre du bas.' },
+    { target: '#workspace-nav', mobileTarget: '.tabbar', title: 'La navigation', text: 'Accueil, Dossiers, Pièces, Intégrations et Réglages. Sur téléphone, la barre du bas.' },
   ];
   let tourTarget = null;
   function clearTourTarget() { tourTarget?.classList.remove('tour-target'); tourTarget = null; }
@@ -1025,27 +1681,66 @@
   function render(focus = false) {
     header();
     const shell = document.body?.classList;
-    if (typeof shell?.toggle === 'function') shell.toggle('ws-desktop', state.view === 'home' && ['demo', 'authenticated'].includes(state.mode) && desktop());
+    if (typeof shell?.toggle === 'function') shell.toggle('ws-desktop', state.view === 'home' && ['demo', 'authenticated'].includes(state.mode) && desktop() && !firstSteps());
+    if (typeof shell?.toggle === 'function') shell.toggle('signed-out', !['demo', 'authenticated', 'loading'].includes(state.mode));
     if (state.mode === 'loading') return;
     const shown = `${state.mode}:${state.view}:${state.selectedId || ''}`;
     main.classList.toggle('enter', main.dataset.shown !== shown);
     main.dataset.shown = shown;
-    if (state.mode === 'signedout') main.innerHTML = signedOut();
+    if (state.mode === 'signedout') {
+      main.innerHTML = signedOut();
+      // Lot 13 : sur ordinateur, le guide se présente une fois, deux secondes après l'arrivée; jamais sur téléphone (D-045).
+      if (!guideMemory.autoShown && desktop()) { guideMemory.autoShown = true; window.setTimeout(() => { if (state.mode === 'signedout' && !guideMemory.open && !helpMemory.menuOpen) showGuide(false); }, 2000); }
+    }
+    else if (state.view === 'home' && firstSteps()) main.innerHTML = firstStepsView();
     else if (state.view === 'home' && desktop()) { const railScroll = document.getElementById('cockpit-dials')?.scrollLeft, listScroll = document.querySelector?.('.ws-list')?.scrollTop; main.innerHTML = workspaceView(); paintWorkspace(main); const rail = document.getElementById('cockpit-dials'); if (rail && Number.isFinite(railScroll)) rail.scrollLeft = railScroll; const list = document.querySelector?.('.ws-list'); if (list && Number.isFinite(listScroll)) list.scrollTop = listScroll; }
     else if (state.view === 'home') { const railScroll = document.getElementById('cockpit-dials')?.scrollLeft; main.innerHTML = cockpitView(); const rail = document.getElementById('cockpit-dials'); if (rail && Number.isFinite(railScroll)) rail.scrollLeft = railScroll; }
     else if (state.view === 'cases') main.innerHTML = casesView();
     else if (state.view === 'search') main.innerHTML = searchView() + (state.demo ? '' : '<section class="panel cockpit-panel live-panel" data-live="canlii" aria-label="Vérifier une décision citée" hidden></section>');
     else if (state.view === 'integrations') main.innerHTML = integrationsView();
-    else if (state.view === 'clients') main.innerHTML = clientsView();
+    else if (state.view === 'clients') { main.innerHTML = clientsView(); void loadClients(); }
     else if (state.view === 'settings') main.innerHTML = settingsView();
     else if (state.view === 'equipe') main.innerHTML = equipeView();
     else if (!state.detail) main.innerHTML = noCase();
-    else main.innerHTML = ({ documents: () => documentsView() + (state.demo ? '' : '<section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section>' + (isClientSide() ? '' : '<section class="panel cockpit-panel live-panel" data-live="case-signatures" aria-label="Signature électronique" hidden></section>')), messages: messagesView, time: timeView, communications: () => communicationsView() + (state.demo ? '' : '<section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section>'), usage: usageView, live: liveView, journal: journalView })[state.view]();
+    else main.innerHTML = ({ documents: () => documentsView() + (state.demo ? '' : '<section class="panel cockpit-panel live-panel" data-live="case-requests" aria-label="Pièces demandées"></section>' + (isClientSide() ? '' : '<section class="panel cockpit-panel live-panel" data-live="case-signatures" aria-label="Signature électronique" hidden></section>')), messages: messagesView, timeline: timelineView, time: timeView, communications: () => communicationsView() + (state.demo ? '' : '<section class="panel cockpit-panel live-panel" data-live="case-deadlines" aria-label="Échéances du dossier"></section>'), usage: usageView, live: liveView, journal: journalView })[state.view]();
     window.BAWorkspace?.afterRender(main);
     window.BALive?.afterRender(main);
     if (focus) main.focus({ preventScroll: true });
-    // The guide opens by itself once per page session, on the cockpit, without taking the focus.
-    if (state.view === 'home' && ['demo', 'authenticated'].includes(state.mode) && !guideMemory.autoShown && !desktop()) { guideMemory.autoShown = true; showGuide(false); }
+    if (state.revealRef) revealPending();
+    // Lot 11 : the guide no longer opens by itself (it covered the phone screen); the robot button opens it on demand.
+  }
+  // Lot 41 : après « Ouvrir » depuis la chronologie, on fait défiler jusqu'à l'élément visé et on le souligne trois secondes.
+  // Les panneaux vivants (pièces demandées, échéances) arrivent après le rendu : on réessaie un moment, puis on abandonne sans bruit.
+  // La référence reste active trois secondes : un nouveau rendu pendant ce temps (panneau vivant qui arrive) la ré-applique sans
+  // refaire défiler si la ligne est déjà à l'écran.
+  function revealPending(attempt = 0) {
+    const ref = state.revealRef;
+    if (!ref) return;
+    const target = document.querySelector(`[data-ref="${ref.kind}:${ref.id}"]`) || document.getElementById(`${ref.kind}-${ref.id}`);
+    if (!target) { if (attempt < 12) setTimeout(() => revealPending(attempt + 1), 250); else state.revealRef = null; return; }
+    if (target.classList.contains('is-revealed')) return;
+    target.classList.add('is-revealed');
+    const box = target.getBoundingClientRect();
+    if (box.top < 0 || box.bottom > window.innerHeight) target.scrollIntoView?.({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+    target.focus?.({ preventScroll: true });
+    if (!ref.timer) ref.timer = setTimeout(() => { if (state.revealRef === ref) state.revealRef = null; document.querySelectorAll('.is-revealed').forEach(el => el.classList.remove('is-revealed')); }, 3200);
+  }
+  // Lot 51 : résultat d'un code QR scanné. Un code d'un dossier qui n'est pas le vôtre n'est jamais confirmé.
+  async function checkScannedCode(caseId, code) {
+    if (!state.cases.some(item => item.id === caseId)) {
+      render();
+      showDialog('Code non reconnu', 'Ce code ne correspond à aucun de vos dossiers.', `<div class="callout warning">${icon('info')}<p><strong>Ne donnez aucun renseignement</strong>La personne devant vous ne peut pas prouver qu’elle travaille sur votre dossier. En cas de doute, écrivez à votre avocat dans Échanges.</p></div>`);
+      return;
+    }
+    await loadCase(caseId, 'home');
+    try {
+      const result = await api(`/api/cases/${encodeURIComponent(caseId)}/verification/check`, { method: 'POST', body: JSON.stringify({ code }) });
+      const title = currentCase()?.title || 'votre dossier';
+      showDialog(result.valid ? 'Code vérifié' : 'Code invalide', result.valid ? `C’est bien le code du dossier « ${title} ».` : 'Ce code n’est pas, ou n’est plus, celui de ce dossier.', result.valid
+        ? `<div class="callout success">${icon('check')}<p><strong>Vérification réussie</strong>La vérification est inscrite au journal du dossier.</p></div>`
+        : `<div class="callout warning">${icon('info')}<p><strong>Ne donnez aucun renseignement</strong>Un code périmé peut venir d’une ancienne capture d’écran. Demandez à la personne de vous montrer le code actuel, ou écrivez à votre avocat dans Échanges.</p></div>`);
+    } catch (error) { notify(error.message, true); }
   }
   function showDialog(title, subtitle, body) {
     document.getElementById('dialog-content').innerHTML = `<div class="dialog-header"><div><h2 id="dialog-title">${esc(title)}</h2><p>${esc(subtitle)}</p></div><button class="icon-button" type="button" data-action="close-dialog" aria-label="Fermer la fenêtre">${icon('close')}</button></div><div class="dialog-body">${body}</div>`;
@@ -1054,9 +1749,178 @@
   function formFooter(submitLabel) {
     return `<p class="form-error" role="alert" hidden></p><div class="form-actions"><button class="button secondary" type="button" data-action="close-dialog">Annuler</button><button class="button" type="submit">${esc(submitLabel)}</button></div>`;
   }
-  function openNewCase() {
+  // Ce que la demande guidée (/demande) laisse au tableau de bord (élargi le 30 novembre 2026) : toutes ses réponses dans le
+  // fragment (#demande=, JSON), que le navigateur ne transmet jamais au serveur; l'ancien lien (#resume=) reste compris. Lu une
+  // fois au démarrage puis effacé de l'adresse. Le nom et le courriel préremplissent l'inscription; le reste est déposé dans le
+  // compte dès la preuve du courriel (syncPendingRequest), puis devient le premier dossier. Au départ vers Google, la demande
+  // part avec la requête et le serveur la garde avec le parcours PKCE : aucun stockage dans le navigateur.
+  // Noms des domaines avant la connexion (la liste complète arrive avec la session).
+  const DOMAIN_NAMES = { family: 'Famille et jeunesse', business: 'Affaires et entreprises', criminal: 'Criminel et pénal', 'real-estate': 'Immobilier', immigration: 'Immigration et citoyenneté', administrative: 'Administratif', liability: 'Responsabilité civile et dommages', employment: 'Travail et emploi', civil: 'Civil et contrats', tax: 'Fiscalité', housing: 'Logement et bail', estates: 'Successions et testaments', rights: 'Droits et libertés', insolvency: 'Faillite et dettes', municipal: 'Municipal', other: '' };
+  function handoffObject(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const domain = typeof value.domain === 'string' && /^[a-z-]{1,40}$/u.test(value.domain) ? value.domain : null;
+    const summary = typeof value.summary === 'string' ? value.summary.trim().slice(0, 1500) : '';
+    const name = typeof value.name === 'string' ? value.name.trim().slice(0, 160) : '';
+    const email = typeof value.email === 'string' ? value.email.trim().slice(0, 320) : '';
+    const { name: _n, email: _e, ...fiche } = value;
+    return domain || summary || name || email ? { domain, summary, name, email, fiche: { ...fiche, domain, summary } } : null;
+  }
+  function readHandoffFromLocation() {
+    let found = null;
+    try {
+      const domain = new URLSearchParams(window.location.search).get('domaine') || '';
+      const full = /^#demande=(.*)$/u.exec(window.location.hash || '');
+      const legacy = /^#resume=(.*)$/u.exec(window.location.hash || '');
+      if (full) { try { found = handoffObject(JSON.parse(decodeURIComponent(full[1]))) || found; } catch { /* lien abîmé : ignoré */ } }
+      else if (legacy || domain) {
+        let summary = '';
+        if (legacy) { try { summary = decodeURIComponent(legacy[1]); } catch { summary = ''; } }
+        found = handoffObject({ domain: /^[a-z-]{1,40}$/u.test(domain) ? domain : null, summary }) || found;
+      }
+      if (full || legacy) window.history?.replaceState?.(null, '', window.location.pathname + window.location.search);
+    } catch { /* adresse laissée telle quelle */ }
+    return found;
+  }
+  // Après la preuve du courriel : la demande en mémoire est déposée dans le compte, puis relue (elle survit à Stripe).
+  async function syncPendingRequest() {
+    state.pendingRequest = null;
+    if (state.demo || !state.capabilities?.clientAccount) return null;
+    if (state.handoff) {
+      try { await api('/api/client/demande', { method: 'POST', body: JSON.stringify(state.handoff.fiche) }); state.handoff = null; } catch { /* reste proposé dans le formulaire */ }
+    }
+    try { state.pendingRequest = (await api('/api/client/demande')).pending || null; } catch { state.pendingRequest = null; }
+    return state.pendingRequest;
+  }
+  function readHandoff() {
+    const pending = state.pendingRequest;
+    if (pending?.fiche) return { domain: pending.fiche.domain && caseDomains().some(d => d.id === pending.fiche.domain) ? pending.fiche.domain : null, summary: pending.fiche.summary || '', title: pending.suggestedTitle || '', sections: pending.sections || [], pending: true };
+    const value = state.handoff;
+    if (!value) return null;
+    const domain = value.domain && caseDomains().some(d => d.id === value.domain) ? value.domain : null;
+    return domain || value.summary ? { domain, summary: value.summary } : null;
+  }
+  function clearHandoff() { state.handoff = null; state.pendingRequest = null; }
+  // Domaines de droit du catalogue (D-036), annoncés par /api/capabilities; le champ n'apparaît pas sans eux.
+  function caseDomains() { return Array.isArray(state.capabilities?.caseMatching?.domains) ? state.capabilities.caseMatching.domains : []; }
+  function domainField(selected = null, { prefix = 'case' } = {}) {
+    const domains = caseDomains();
+    if (!domains.length) return '';
+    return `<div class="field"><label for="${prefix}-domain">Domaine de droit</label><select id="${prefix}-domain" name="domain"><option value=""${selected ? '' : ' selected'}>Je ne sais pas encore</option>${domains.map(d => `<option value="${esc(d.id)}"${d.id === selected ? ' selected' : ''}>${esc(d.label)}</option>`).join('')}</select><small>Le domaine dit à quels avocats votre dossier sera proposé quand il sera prêt.</small></div>`;
+  }
+  function summaryField(value = '', { prefix = 'case' } = {}) {
+    return `<div class="field"><label for="${prefix}-summary">Votre situation, en quelques phrases <span class="table-subtext">facultatif</span></label><textarea id="${prefix}-summary" name="summary" maxlength="1500" placeholder="Ce qui s’est passé, ce que vous cherchez à obtenir, les dates importantes…">${esc(value)}</textarea><small>Ce résumé est la première chose que l’avocat lit. Pas de numéro d’assurance sociale ni de mot de passe.</small></div>`;
+  }
+  // Dépôt de pièces dès la création du dossier (demande du propriétaire, 18 novembre 2026) : facultatif, plusieurs fichiers,
+  // envoyés un à un après la création, avec les mêmes limites et les mêmes gardes (forfait D-041) que l'espace de travail.
+  function filesField() {
+    const accept = '.pdf,.jpg,.jpeg,.png,.webp,.tif,.tiff,.txt,.csv,.json,.eml,.doc,.docx,.xls,.xlsx,.pptx,.webm,.mp4,.m4a,.mp3';
+    return `<div class="field"><label for="case-files">Vos premières pièces <span class="table-subtext">facultatif, plusieurs fichiers</span></label><input id="case-files" class="file-input" name="files" type="file" multiple accept="${accept}"><small>Photos, PDF, documents, vidéo ou audio · ${esc(bytes(state.capabilities?.maxDocumentBytes || MAX_FILE_BYTES))} au plus par fichier, 20 à la fois. Vous pourrez en ajouter en tout temps.</small></div>`;
+  }
+  function openNewCase({ welcome = false } = {}) {
     if (!canMutate()) return;
-    showDialog('Nouveau dossier', 'Un titre clair et une référence suffisent pour commencer.', `<form id="case-form"><div class="field"><label for="case-title">Titre du dossier</label><input id="case-title" name="title" required maxlength="200" autocomplete="off" placeholder="Nommer le dossier"></div><div class="field"><label for="case-reference">Référence</label><input id="case-reference" name="reference" maxlength="100" autocomplete="off" placeholder="Votre référence de classement"><small>Évitez les renseignements personnels inutiles dans le titre et la référence.</small></div>${formFooter('Créer le dossier')}</form>`);
+    const handoff = readHandoff();
+    const subtitle = handoff?.pending ? 'Toutes les réponses de votre demande sont reprises : vérifiez le titre, et le dossier est créé avec sa fiche.'
+      : handoff ? 'Le domaine et le résumé de votre demande sont repris : vérifiez-les, donnez un titre, et le dossier est créé.'
+      : welcome ? '14 jours gratuits pour commencer. Un titre, le domaine, vos premières pièces : votre dossier est prêt à être préparé.'
+        : 'Un titre clair, le domaine et quelques phrases suffisent pour commencer.';
+    showDialog(welcome ? 'Votre premier dossier' : 'Nouveau dossier', subtitle, `<form id="case-form"><div class="field"><label for="case-title">Titre du dossier</label><input id="case-title" name="title" required maxlength="200" autocomplete="off" placeholder="Nommer le dossier" value="${esc(handoff?.title || '')}"></div>${handoff?.pending ? `<input type="hidden" name="fromRequest" value="1">${ficheRecap(handoff.sections)}` : ''}${domainField(handoff?.domain || null)}${summaryField(handoff?.summary || '')}${filesField()}<div class="field"><label for="case-reference">Référence <span class="table-subtext">facultatif</span></label><input id="case-reference" name="reference" maxlength="100" autocomplete="off" placeholder="Votre référence de classement"><small>Évitez les renseignements personnels inutiles dans le titre et la référence.</small></div>${formFooter(welcome ? 'Créer mon dossier' : 'Créer le dossier')}</form>`);
+  }
+  function openCaseProfile() {
+    if (!canMutate() || !state.detail) return;
+    const profile = state.detail.case?.profile || {};
+    showDialog('Domaine et résumé du dossier', 'Ce que l’avocat lit avant d’accepter votre dossier.', `<form id="case-profile-form">${domainField(profile.domain, { prefix: 'profile' }) || '<p class="callout">Les domaines de droit ne sont pas disponibles pour l’instant.</p>'}${summaryField(profile.summary || '', { prefix: 'profile' })}${formFooter('Enregistrer')}</form>`);
+  }
+  // Fiche de demande (30 novembre 2026) : les réponses reprises, en sections; repliées dans la fenêtre de création.
+  function ficheRows(sections) {
+    return (sections || []).map(section => `<div class="fiche-section"><h3>${esc(section.title)}</h3><dl>${section.rows.map(row => `<div><dt>${esc(row.label)}</dt><dd>${esc(row.value)}</dd></div>`).join('')}</dl></div>`).join('');
+  }
+  function ficheRecap(sections) {
+    if (!sections?.length) return '';
+    const count = sections.reduce((sum, section) => sum + section.rows.length, 0);
+    return `<details class="fiche-recap"><summary>${icon('check')}<span>${count} réponse${count > 1 ? 's' : ''} de votre demande reprise${count > 1 ? 's' : ''} dans la fiche du dossier</span></summary><div class="fiche-grid">${ficheRows(sections)}</div></details>`;
+  }
+  function caseFiche() {
+    if (state.demo || !state.detail?.case) return '';
+    const data = state.detail.fiche || {};
+    const profile = state.detail.case.profile || {};
+    const questions = Array.isArray(data.questions) ? data.questions : [];
+    const client = isClientSide();
+    const answered = Boolean(data.fiche?.answers && Object.keys(data.fiche.answers).length);
+    const action = profile.domain && questions.length && canMutate() ? `<button type="button" class="button ${answered ? 'secondary ' : ''}small" data-action="case-fiche-answer">${answered ? 'Revoir les questions du domaine' : 'Répondre aux questions du domaine'}</button>` : '';
+    if (!data.sections?.length && !action) return '';
+    const lead = data.source === 'demande' ? (client ? 'Reprise de votre demande : vous n’avez rien eu à saisir de nouveau.' : 'Reprise de la demande guidée de la personne cliente.')
+      : client ? `Les questions propres au domaine « ${esc(profile.domainLabel || '')} » aident l’avocat à comprendre votre dossier en un coup d’œil.` : 'Réponses de la personne cliente aux questions du domaine.';
+    return `<section class="panel fiche-card" aria-labelledby="fiche-title"><div class="ready-head"><div><span class="eyebrow">FICHE DU DOSSIER</span><h2 id="fiche-title">${data.sections?.length ? 'Ce que vous avez déjà répondu' : 'Questions de votre domaine'}</h2></div>${profile.domainLabel ? `<span class="badge outline">${esc(profile.domainLabel)}</span>` : ''}</div><p>${lead}</p>${data.sections?.length ? `<div class="fiche-grid">${ficheRows(data.sections)}</div>` : ''}${action ? `<div class="ready-actions">${action}</div>` : ''}</section>`;
+  }
+  function openFicheAnswers() {
+    if (!canMutate() || !state.detail) return;
+    const questions = state.detail.fiche?.questions || [];
+    const answers = state.detail.fiche?.fiche?.answers || {};
+    if (!questions.length) return;
+    const body = questions.map(q => `<div class="field"${q.when ? ` data-when-field="${esc(q.when.field)}" data-when-values="${esc(q.when.values.join(' '))}"` : ''}><label for="fiche-${esc(q.id)}">${esc(q.label)}</label><select id="fiche-${esc(q.id)}" name="${esc(q.id)}"><option value="">Choisir</option>${q.options.map(o => `<option value="${esc(o.id)}"${answers[q.id] === o.id ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select></div>`).join('');
+    showDialog('Questions du domaine', 'Choisissez « Je ne sais pas » au besoin. Aucune conclusion juridique n’est tirée de vos réponses.', `<form id="fiche-form">${body}${formFooter('Enregistrer')}</form>`);
+    ficheConditions();
+  }
+  // Une question qui dépend d'une autre ne s'affiche que si la réponse attendue est choisie.
+  function ficheConditions() {
+    const form = document.getElementById('fiche-form'); if (!form) return;
+    form.querySelectorAll('[data-when-field]').forEach(node => {
+      const parent = form.elements[node.dataset.whenField];
+      const show = Boolean(parent) && !parent.closest('.field')?.hidden && node.dataset.whenValues.split(' ').includes(parent.value);
+      node.hidden = !show;
+    });
+  }
+  async function submitFiche(form) {
+    if (state.busy || !state.selectedId) return;
+    const caseId = state.selectedId, errorNode = form.querySelector('.form-error'), button = form.querySelector('[type="submit"]');
+    state.busy = true; button.disabled = true; if (errorNode) errorNode.hidden = true;
+    try {
+      const answers = {};
+      form.querySelectorAll('select').forEach(select => { if (select.value && !select.closest('.field')?.hidden) answers[select.name] = select.value; });
+      await api(`/api/cases/${encodeURIComponent(caseId)}/fiche`, { method: 'POST', body: JSON.stringify({ answers }) });
+      await refreshDetail(caseId);
+      if (dialog.open) dialog.close(); render(); notify('Réponses enregistrées dans la fiche du dossier.');
+    } catch (error) {
+      if (errorNode?.isConnected) { errorNode.textContent = error.message; errorNode.hidden = false; } else notify(error.message, true);
+    } finally { state.busy = false; button.disabled = false; }
+  }
+  // Du dossier en préparation au dossier accepté (D-036) : l'état se lit dans le dossier, avec le geste suivant.
+  function caseReadiness() {
+    if (state.demo || !state.detail?.case) return '';
+    const profile = state.detail.case.profile || { status: 'preparation', domain: null, summary: '' };
+    const client = isClientSide();
+    const domain = profile.domainLabel ? `<span class="badge outline">${esc(profile.domainLabel)}</span>` : '<span class="badge warning">Domaine à préciser</span>';
+    const mutate = canMutate() ? '' : ' disabled';
+    const edit = client ? `<button type="button" class="button secondary small" data-action="case-profile"${mutate}>${profile.domain ? 'Modifier le domaine ou le résumé' : 'Préciser le domaine'}</button>` : '';
+    const summary = profile.summary ? `<p class="ready-summary">${esc(profile.summary)}</p>` : (client ? '<p class="ready-summary muted">Aucun résumé pour l’instant : quelques phrases aident l’avocat à comprendre votre situation.</p>' : '');
+    let tone = 'prep', title, text, actions;
+    if (profile.status === 'accepte') {
+      tone = 'ok'; title = caseLawyerName() ? `Dossier accepté par ${caseLawyerName()}` : 'Dossier accepté par un avocat';
+      text = `Accepté le ${esc(date(profile.acceptedAt, true))}. ${client ? 'Les conditions du mandat se conviennent maintenant entre vous, dans les messages du dossier.' : 'Convenez des conditions du mandat avec la personne cliente dans les messages du dossier.'}`;
+      actions = `<button type="button" class="button small" data-view="messages">${icon('message')}Ouvrir les messages</button>`;
+    } else if (profile.status === 'pret') {
+      tone = 'wait'; title = client ? 'Votre dossier est offert aux avocats' : 'Dossier offert aux avocats';
+      text = `Prêt depuis le ${esc(date(profile.readyAt, true))}. Les avocats du domaine voient le titre, le résumé et le nombre de pièces, jamais les pièces. Aucune garantie d’acceptation ni de délai.`;
+      actions = client ? `<button type="button" class="button secondary small" data-action="case-reopen"${mutate}>Reprendre la préparation</button>${edit}` : '';
+    } else {
+      title = client ? 'Préparez votre dossier, puis offrez-le à un avocat' : 'Dossier en préparation';
+      text = client ? 'Rassemblez vos pièces et décrivez votre situation. Quand c’est prêt, déclarez-le : un avocat du domaine pourra l’accepter.' : 'La personne cliente rassemble ses pièces; le dossier n’est pas encore offert aux avocats.';
+      actions = client ? `<button type="button" class="button small" data-action="case-ready"${mutate || (profile.domain ? '' : ' disabled')} title="${profile.domain ? '' : 'Précisez d’abord le domaine de droit'}">${icon('check')}Mon dossier est prêt pour un avocat</button>${edit}` : '';
+    }
+    return `<section class="panel ready-card" data-tone="${tone}" aria-labelledby="ready-title"><div class="ready-head"><div><span class="eyebrow">VERS VOTRE AVOCAT</span><h2 id="ready-title">${esc(title)}</h2></div>${domain}</div><p>${text}</p>${summary}${actions ? `<div class="ready-actions">${actions}</div>` : ''}</section>`;
+  }
+  async function setCaseReadiness(step, button) {
+    if (!canMutate() || !state.selectedId || state.busy) return;
+    state.busy = true; if (button) button.disabled = true;
+    const caseId = state.selectedId;
+    try {
+      const result = await api(`/api/cases/${encodeURIComponent(caseId)}/${step}`, { method: 'POST', body: '{}' });
+      await refreshDetail(caseId);
+      state.cases = (await api('/api/cases')).cases || state.cases;
+      notify(result.profile?.status === 'pret' ? 'Votre dossier est maintenant offert aux avocats de ce domaine.' : 'Le dossier est de retour en préparation; les avocats ne le voient plus.');
+    } catch (error) {
+      notify(error.message, true);
+    } finally { state.busy = false; render(true); }
   }
   function openUpload() {
     if (!canMutate() || !state.selectedId) return;
@@ -1176,7 +2040,7 @@
     try {
       const data = await api('/api/integrations');
       if (sessionVersion !== state.sessionVersion) return;
-      state.integrations = data; state.busy = false; render();
+      state.integrations = usableIntegrations(data); state.busy = false; render();
       if (!quiet) notify('La liste des intégrations a été actualisée.');
     } catch (error) { if (sessionVersion === state.sessionVersion) notify(error.message, true); }
     finally { state.busy = false; if (trigger?.isConnected) trigger.disabled = false; }
@@ -1198,7 +2062,7 @@
     try {
       const result = await api(`/api/integrations/${encodeURIComponent(id)}/disconnect`, { method: 'POST', body: '{}' });
       if (sessionVersion !== state.sessionVersion) return;
-      state.integrations = await api('/api/integrations');
+      state.integrations = usableIntegrations(await api('/api/integrations'));
       state.busy = false; render();
       notify(result.revocation === 'revoked' ? 'Service déconnecté, et autorisation retirée chez le fournisseur.' : 'Service déconnecté. Retirez aussi l’autorisation dans les réglages de votre compte chez le fournisseur.');
     } catch (error) { if (sessionVersion === state.sessionVersion) notify(error.message, true); }
@@ -1287,8 +2151,11 @@
     try {
       const detail = state.demo ? examples[id] : await api(`/api/cases/${encodeURIComponent(id)}`);
       if (version !== state.requestVersion || sessionVersion !== state.sessionVersion || !detail) return false;
-      state.selectedId = id; state.detail = detail; state.view = newView; state.documentCategory = ''; state.onlyUnresolved = false;
+      state.selectedId = id; state.detail = detail; state.view = newView; state.documentCategory = ''; state.onlyUnresolved = false; if (state.timelineCase !== id) { state.timeline = null; state.timelineFilter = ''; }
+      clearUnread(id);
       if (!preserveSearch) { state.searchResults = null; state.searchQuery = ''; state.searchMeta = null; }
+      if (!state.demo) state.overview[id] = { summary: summarize(detail), at: Date.now() };
+      if (newView === 'home') void loadOverview();
       return true;
     } catch (error) { if (sessionVersion === state.sessionVersion) notify(error.message, true); }
     finally {
@@ -1332,8 +2199,9 @@
     if (!Object.hasOwn(VIEW_LABELS, view)) return;
     cancelSearchWork(); state.requestVersion += 1; state.caseLoading = false;
     if (dialog.open) dialog.close(); state.pageRequest += 1;
-    closeLocalSearch(); closeCockpitModal(); closeHelpMenu(false); state.cockpitPanel = null;
+    closeLocalSearch(); closeCockpitModal(); closeHelpMenu(false); hideGuide(false); state.cockpitPanel = null;
     state.view = view; render(true);
+    if (view === 'home') void loadReadyCases();
   }
   function openSearch(scope = 'all') {
     cancelSearchWork(); state.requestVersion += 1; state.caseLoading = false;
@@ -1457,9 +2325,45 @@
       const casePath = `/api/cases/${encodeURIComponent(caseId)}`;
       let message = '';
       if (form.id === 'case-form') {
-        const result = await api('/api/cases', { method: 'POST', body: JSON.stringify({ title: String(data.get('title')).trim(), reference: String(data.get('reference')).trim() }) });
+        const payload = { title: String(data.get('title')).trim(), reference: String(data.get('reference') || '').trim() };
+        if (data.get('domain')) payload.domain = String(data.get('domain'));
+        if (String(data.get('summary') || '').trim()) payload.summary = String(data.get('summary')).trim();
+        const files = data.getAll('files').filter(f => f instanceof File && f.size);
+        const max = state.capabilities?.maxDocumentBytes || MAX_FILE_BYTES;
+        if (files.length > 20) throw new Error('20 fichiers au plus à la fois.');
+        const tooBig = files.find(f => f.size > max);
+        if (tooBig) throw new Error(`« ${cleanName(tooBig.name)} » dépasse ${bytes(max)}. Retirez-le ou envoyez-le plus tard, compressé.`);
+        const fromRequest = data.get('fromRequest') === '1';
+        if (fromRequest) payload.domain = data.get('domain') ? String(data.get('domain')) : null;
+        if (fromRequest && !payload.reference) delete payload.reference;
+        if (fromRequest) payload.summary = String(data.get('summary') || '').trim();
+        let result;
+        try { result = await api(fromRequest ? '/api/client/demande/dossier' : '/api/cases', { method: 'POST', body: JSON.stringify(payload) }); }
+        catch (error) {
+          // Carte de l'essai pas encore activée (D-046) : la demande reste dans le compte et reviendra après Stripe.
+          if (error.code === 'CARD_REQUIRED') { if (dialog.open) dialog.close(); state.busy = false; button.disabled = false; void maybeCardGate(); return; }
+          throw error;
+        }
         state.cases = (await api('/api/cases')).cases || [];
-        state.selectedId = result.case.id; await refreshDetail(); state.view = 'documents'; message = 'Le dossier a été créé.';
+        clearHandoff();
+        state.selectedId = result.case.id;
+        // Les pièces choisies partent une à une; un refus du forfait (402) arrête la série sans annuler le dossier.
+        let sent = 0, refused = ''; const label = button.textContent;
+        for (const file of files) {
+          if (button.isConnected) button.textContent = `Envoi de la pièce ${sent + 1} sur ${files.length}…`;
+          try {
+            await queueUpload(() => postDocument(result.case.id, file, { name: cleanName(file.name), mimeType: mimeFor(file), sourceType: 'original', reviewStatus: 'a_verifier', extractedText: '', sourceReference: `Déposé à la création du dossier le ${date(new Date().toISOString(), true)} : provenance à préciser.` }));
+            sent += 1;
+          } catch (error) { refused = error.message; if (error.status === 402) break; }
+        }
+        if (button.isConnected) button.textContent = label;
+        await refreshDetail(); state.view = 'documents';
+        message = sent ? `Le dossier a été créé avec ${sent} pièce${sent > 1 ? 's' : ''}.${refused ? ` ${refused}` : ' Vous pourrez en ajouter, puis le déclarer prêt pour un avocat.'}` : refused ? `Le dossier a été créé, mais la pièce n’a pas été acceptée : ${refused}` : 'Le dossier a été créé. Ajoutez vos pièces, puis déclarez-le prêt pour un avocat.';
+      } else if (form.id === 'case-profile-form') {
+        const payload = { summary: String(data.get('summary') || '').trim() };
+        if (data.has('domain')) payload.domain = data.get('domain') ? String(data.get('domain')) : null;
+        await api(`${casePath}/profile`, { method: 'POST', body: JSON.stringify(payload) });
+        await refreshDetail(caseId); state.cases = (await api('/api/cases')).cases || state.cases; message = 'Domaine et résumé enregistrés.';
       } else if (form.id === 'upload-form') {
         const file = data.get('file');
         if (!(file instanceof File) || !file.size) throw new Error('Sélectionnez un fichier non vide.');
@@ -1613,7 +2517,7 @@
     save: saveFromWorkspace, provenance: id => preview(id), download: (id, trigger) => download(id, trigger),
   };
   function help() {
-    showDialog('Un espace pour préparer', 'Le document, sa source et ses limites restent accessibles.', `<p>Les dossiers regroupent les pièces, les échanges et le suivi du temps. Les droits sont contrôlés par le serveur pour chaque dossier.</p><div class="callout">${icon('info')}<p><strong>Une source reste à apprécier</strong>Un original, une déclaration, une analyse et une extraction OCR sont des natures distinctes. Un texte extrait reste à contrôler sur la pièce. Les doublons ne s’additionnent pas.</p></div><p>L’aperçu ne contient que des exemples fictifs et n’envoie aucune information au serveur. La connexion TAKATAK, l’assistant IA, les crédits et les appels ne sont pas présentés comme actifs lorsqu’ils ne sont pas configurés.</p><div class="form-actions"><button class="button" data-action="close-dialog">Compris</button></div>`);
+    showDialog('Un espace pour préparer', 'Le document, sa source et ses limites restent accessibles.', `<p>Les dossiers regroupent les pièces, les échanges et le suivi du temps. Les droits sont contrôlés par le serveur pour chaque dossier.</p><div class="callout">${icon('info')}<p><strong>Une source reste à apprécier</strong>Un original, une déclaration, une analyse et une extraction OCR sont des natures distinctes. Un texte extrait reste à contrôler sur la pièce. Les doublons ne s’additionnent pas.</p></div><p>L’aperçu ne contient que des exemples fictifs et n’envoie aucune information au serveur. La connexion, l’assistant IA, les crédits et les appels ne sont pas présentés comme actifs lorsqu’ils ne sont pas configurés.</p><div class="form-actions"><button class="button" data-action="close-dialog">Compris</button></div>`);
   }
   document.addEventListener('keydown', (event) => {
     if (event.target?.closest?.('#cockpit-dials') && railKey(event)) return;
@@ -1653,7 +2557,15 @@
     if (!button || button.disabled) return;
     if (button.closest?.('#help-menu')) closeHelpMenu(false);
     if (button.closest?.('#cockpit-guide') && button.dataset.action !== 'guide-close') hideGuide(false);
-    if (button.dataset.view) { navigate(button.dataset.view); return; }
+    if (button.dataset.view) {
+      // Lot 41 : « Ouvrir » depuis la chronologie mène à la ligne même (pièce, échange, temps, rendez-vous, pièce demandée,
+      // échéance), pas seulement à l'onglet : la référence de l'événement est gardée jusqu'au rendu (revealPending).
+      // Lot 42 : tout bouton de navigation peut porter cette référence (file de travail, prochaine étape du client).
+      const { refKind, refId } = button.dataset;
+      state.revealRef = refKind && refId ? { kind: refKind, id: refId } : null;
+      if (state.revealRef?.kind === 'document') { state.documentCategory = ''; state.onlyUnresolved = false; }
+      navigate(button.dataset.view); return;
+    }
     if (button.id === 'help-fab') { if (helpMemory.menuOpen) closeHelpMenu(); else openHelpMenu(); return; }
     if (button.id === 'guide-avatar') { showGuide(true); return; }
     const action = button.dataset.action;
@@ -1664,9 +2576,11 @@
     if (button.classList.contains('search-hit')) closeLocalSearch(true);
     if (action === 'cockpit-integration') openIntegrationModal(button.dataset.id, button);
     if (action === 'cockpit-modal-close') closeCockpitModal();
+    if (action === 'card-gate-checkout') void cardGateCheckout(button);
     if (action === 'cockpit-drawer') toggleDrawer(button.dataset.panel);
     if (action === 'cockpit-drawer-close') closeDrawer();
-    if (action === 'cockpit-select-case' && state.cases.some(item => item.id === button.dataset.id)) void loadCase(button.dataset.id, 'home');
+    if (action === 'cockpit-select-case' && state.cases.some(item => item.id === button.dataset.id)) { if (button.dataset.id !== state.selectedId) void loadCase(button.dataset.id, 'home'); else closeDrawer(false); }
+    if (action === 'open-case-view' && state.cases.some(item => item.id === button.dataset.id) && VIEW_LABELS[button.dataset.section]) { state.revealRef = button.dataset.refKind && button.dataset.refId ? { kind: button.dataset.refKind, id: button.dataset.refId } : null; void loadCase(button.dataset.id, button.dataset.section, true); }
     if (action === 'rail-prev') scrollRail(-1);
     if (action === 'rail-next') scrollRail(1);
     if (action === 'guide-open') showGuide(true);
@@ -1686,10 +2600,15 @@
       const query = state.cockpitQuery.trim(); closeLocalSearch(true);
       if (query) { openSearch('all'); state.searchQuery = query; void runSearch(query); }
     }
+    if (action === 'google-signin' && !state.busy && !state.demo) void startGoogle(button);
     if (action === 'login-mode' && !state.busy && !state.demo) {
-      state.loginStep = button.dataset.mode === 'password' ? 'password' : 'email';
+      state.loginStep = button.dataset.mode === 'password' ? 'password' : button.dataset.mode === 'signup' && state.health?.clientSignup === true ? 'signup' : 'email';
       state.loginNotice = ''; render();
+      // Lot 13 : sur la page d'accueil, le formulaire est amené à l'écran (sur téléphone il est sous le texte).
+      if (state.mode === 'signedout') document.getElementById('login-title')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     }
+    if (action === 'front-lang' && ['fr', 'en'].includes(button.dataset.lang) && state.mode === 'signedout') { state.frontLang = button.dataset.lang; render(); if (guideMemory.open) showGuide(false); }
+    if (action === 'front-login') { closeHelpMenu(false); hideGuide(false); const title = document.getElementById('login-title'); title?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); document.getElementById('login-email')?.focus?.({ preventScroll: true }); }
     if (action === 'go-cases') navigate('cases');
     if (action === 'open-search') openSearch(button.dataset.scope);
     if (action === 'dictate') beginDictation();
@@ -1698,7 +2617,16 @@
     if (action === 'search-preview') void openSearchSource(Number(button.dataset.resultIndex));
     if (action === 'search-download') void openSearchSource(Number(button.dataset.resultIndex), true, button);
     if (action === 'open-case') void loadCase(button.dataset.id, 'documents', true);
+    if (action === 'open-clients') { closeLocalSearch(); navigate('clients'); }
+    if (action === 'timeline-filter') { state.timelineFilter = state.timelineFilter === button.dataset.type ? '' : button.dataset.type; render(); }
     if (action === 'new-case') openNewCase();
+    else if (action === 'support-open') { if (state.demo || state.mode !== 'authenticated') navigate('settings'); else { navigate('settings'); window.BALive?.supportCompose?.(); setTimeout(() => document.getElementById('support')?.scrollIntoView?.({ block: 'start' }), 60); } }
+    else if (action === 'case-profile') openCaseProfile();
+    else if (action === 'case-fiche-answer') openFicheAnswers();
+    else if (action === 'pending-request') openNewCase({ welcome: !state.cases.length });
+    else if (action === 'ready-accept') openAcceptReady(button.dataset.id);
+    else if (action === 'case-domain') { state.caseDomainFilter = button.dataset.domain || ''; render(); }
+    else if (action === 'case-ready' || action === 'case-reopen') void setCaseReadiness(action === 'case-ready' ? 'ready' : 'reopen', button);
     if (action === 'upload') openUpload();
     if (action === 'new-time') openTime();
     if (action === 'new-communication') openCommunication();
@@ -1718,14 +2646,17 @@
     if (action === 'page') void loadPage(button.dataset.id, Number(button.dataset.offset));
     if (action === 'close-dialog') dialog.close();
     if (action === 'download') void download(button.dataset.id, button);
+    if (action === 'court-package') void courtPackage(button);
     if (action === 'approve-time') void approveTime(button.dataset.id, button);
     if (action === 'open-file') workspaceTool('openFile', button.dataset.id);
     if (action === 'annotate') workspaceTool('openStudio', button.dataset.id);
     if (action === 'edit-doc') workspaceTool('openEditor', button.dataset.id);
     if (action === 'new-doc') workspaceTool('openEditor');
+    if (action === 'new-sheet') workspaceTool('openSheet');
     if (action === 'new-drawing') workspaceTool('openStudio');
     if (action === 'record-video') workspaceTool('recordVideo');
     if (action === 'new-presentation') workspaceTool('openPresentation');
+    if (action === 'announcement-hide') { state.announcementHidden = state.announcement?.id || null; header(); return; }
     if (action === 'call-lawyer') openCall();
     if (action === 'pick-files') pickFiles();
     if (action === 'doc-layout') {
@@ -1742,14 +2673,20 @@
     if (form.id === 'login-form') void login(form);
     else if (form.id === 'email-code-request-form') void requestEmailCode(form);
     else if (form.id === 'email-code-verify-form') void verifyEmailCode(form);
+    else if (form.id === 'client-signup-form') void requestClientSignup(form);
+    else if (form.id === 'client-signup-verify-form') void verifyClientSignup(form);
     else if (['search-form', 'dashboard-search-form', 'case-search-form'].includes(form.id)) void submitSearch(form);
     else if (form.id === 'page-jump-form') void jumpPage(form);
     else if (['communication-form', 'communication-cancel-form'].includes(form.id)) void submitCommunication(form);
-    else if (['case-form', 'upload-form', 'message-form', 'time-form'].includes(form.id)) void submitMutation(form);
+    else if (form.id === 'fiche-form') void submitFiche(form);
+    else if (form.id === 'ready-accept-form') void submitAcceptReady(form);
+    else if (['case-form', 'upload-form', 'message-form', 'time-form', 'case-profile-form'].includes(form.id)) void submitMutation(form);
     else if (form.id === 'call-form') void submitCall(form);
+    else if (form.id === 'assistant-form') void submitAssistant(form);
     else if (form.id === 'cockpit-search-form') document.querySelector?.('#cockpit-search-results .search-hit, #cockpit-search-results .search-fulltext')?.focus();
   });
   document.addEventListener('change', (event) => {
+    if (event.target.closest?.('#fiche-form')) { ficheConditions(); return; }
     if (event.target.id === 'search-scope' || event.target.id === 'search-mode') {
       cancelSearchWork();
       if (event.target.id === 'search-scope') state.searchScope = event.target.value === 'case' ? 'case' : 'all';
@@ -1775,6 +2712,7 @@
     }
   });
   document.addEventListener('input', (event) => {
+    if (event.target.id === 'signup-code' || event.target.id === 'login-code') { const cleaned = String(event.target.value || '').replace(/[\s-]+/gu, ''); if (cleaned !== event.target.value) event.target.value = cleaned; return; }
     if (event.target.id === 'ws-filter') { wsMemory.query = String(event.target.value || '').slice(0, 80); const rows = document.getElementById('ws-case-rows'); if (rows) { rows.innerHTML = wsCaseRows(); paintWorkspace(rows); } return; }
     if (event.target.id === 'cockpit-search') { state.cockpitQuery = String(event.target.value || '').slice(0, 120); paintLocalSearch(); return; }
     if (event.target.id === 'document-query') {
@@ -1792,6 +2730,13 @@
         if (microphone) microphone.disabled = state.caseLoading || !window.BesoinAvocatDictation || !(window.SpeechRecognition || window.webkitSpeechRecognition);
         const status = document.getElementById('dictation-status'); if (status) status.textContent = state.dictationMessage;
       }
+      return;
+    }
+    if (event.target.id === 'client-filter') {
+      const query = fold(event.target.value);
+      let count = 0;
+      document.querySelectorAll('[data-client-filter]').forEach((card) => { card.hidden = !card.dataset.clientFilter.includes(query); if (!card.hidden) count += 1; });
+      const emptyNote = document.getElementById('client-filter-empty'); if (emptyNote) emptyNote.hidden = count !== 0;
       return;
     }
     if (event.target.id !== 'case-filter') return;
@@ -1823,11 +2768,15 @@
     if (!me.user?.active) throw new Error('Cette identité ne dispose pas d’un accès actif.');
     state.user = me.user;
     state.capabilities = await api('/api/capabilities');
+    { const badge = document.getElementById?.('ia-badge'); if (badge) badge.hidden = !assistantReady(); }
     // An older server without connectors still opens the workspace.
-    state.integrations = await api('/api/integrations').catch(error => { if (error.status === 401) throw error; return null; });
+    state.integrations = usableIntegrations(await api('/api/integrations').catch(error => { if (error.status === 401) throw error; return null; }));
     state.cases = (await api('/api/cases')).cases || [];
+    // Lot 80 : avis de service publié par l'équipe (panne, entretien, fraude qui circule). Jamais bloquant.
+    state.announcement = await api('/api/announcement').then(result => result.announcement || null).catch(error => { if (error.status === 401) throw error; return null; });
     state.mode = 'authenticated';
-    if (state.cases.length) { state.selectedId = state.cases[0].id; await refreshDetail(); }
+    if (state.cases.length) { state.selectedId = state.cases[0].id; await refreshDetail(); void loadOverview(); }
+    void loadReadyCases(true);
   }
   async function requestEmailCode(form) {
     if (state.demo || state.health?.emailCodeConfigured !== true || state.busy) return;
@@ -1858,6 +2807,7 @@
     state.busy = true; clearSession();
     const generation = state.sessionVersion;
     const button = form.querySelector('button[type="submit"]'); if (button) button.disabled = true;
+    let proposeFirstCase = false;
     try {
       const pending = api('/api/auth/email/verify', { method: 'POST', body: JSON.stringify({ email, code }) });
       code = ''; await pending;
@@ -1865,13 +2815,102 @@
       await loadSession();
       if (generation !== state.sessionVersion) return;
       state.loginEmail = ''; state.loginNotice = ''; state.loginStep = 'email';
-      notify('Vous êtes connecté à votre espace.');
+      // Une demande guidée laissée en attente (domaine, résumé) devient le premier dossier d'un compte encore vide.
+      await syncPendingRequest();
+      proposeFirstCase = Boolean(readHandoff()) && !(await maybeCardGate());
+      notify(proposeFirstCase ? 'Vous êtes connecté. Votre demande devient votre premier dossier.' : 'Vous êtes connecté à votre espace.');
     } catch (error) {
       if (generation === state.sessionVersion) { clearSession(); state.loginNotice = error.message; notify(error.message, true); render(); }
     } finally {
       code = ''; state.busy = false;
       render(true);
+      if (proposeFirstCase && generation === state.sessionVersion) openNewCase();
     }
+  }
+  // Création du tableau de bord (D-036) : nom + courriel + consentement, puis le code; la session s'ouvre et le premier
+  // dossier est proposé tout de suite.
+  async function requestClientSignup(form) {
+    if (state.demo || state.health?.clientSignup !== true || state.busy) return;
+    const email = form.elements.email.value.trim(), name = form.elements.name.value.trim();
+    if (!name) { notify('Indiquez votre nom.', true); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email) || email.length > 320) { notify('Vérifiez votre adresse courriel.', true); return; }
+    if (!form.elements.consent?.checked) { notify('Cochez la case de consentement pour continuer.', true); return; }
+    state.busy = true; clearSession();
+    const generation = state.sessionVersion;
+    state.loginEmail = email; state.signupName = name; state.loginNotice = ''; state.loginStep = 'signup';
+    const button = form.querySelector('button[type="submit"]'); if (button) button.disabled = true;
+    try {
+      const result = await api('/api/auth/client/signup', { method: 'POST', body: JSON.stringify({ email, name, consent: true }) });
+      if (generation !== state.sessionVersion) return;
+      state.loginStep = 'signup-code';
+      state.loginNotice = result.message || 'Un code vous a été envoyé par courriel. Consultez votre courriel et vos indésirables.';
+    } catch (error) {
+      if (generation === state.sessionVersion) { state.loginNotice = error.message; notify(error.message, true); }
+    } finally {
+      if (generation === state.sessionVersion) { state.busy = false; render(); if (state.loginStep === 'signup-code') document.getElementById('signup-code')?.focus(); }
+    }
+  }
+  async function verifyClientSignup(form) {
+    if (state.demo || state.health?.clientSignup !== true || state.busy || state.loginStep !== 'signup-code') return;
+    let code = form.elements.code.value;
+    form.elements.code.value = '';
+    if (!/^[0-9]{6,10}$/u.test(code)) { code = ''; notify('Saisissez le code de 6 à 10 chiffres reçu par courriel.', true); return; }
+    const email = state.loginEmail;
+    state.busy = true; clearSession();
+    const generation = state.sessionVersion;
+    const button = form.querySelector('button[type="submit"]'); if (button) button.disabled = true;
+    try {
+      const pending = api('/api/auth/client/verify', { method: 'POST', body: JSON.stringify({ email, code }) });
+      code = ''; await pending;
+      if (generation !== state.sessionVersion) return;
+      await loadSession();
+      if (generation !== state.sessionVersion) return;
+      // La demande guidée apportée par le lien est déposée dans le compte : elle survit au passage chez Stripe.
+      await syncPendingRequest();
+      if (generation !== state.sessionVersion) return;
+      state.loginEmail = ''; state.signupName = ''; state.loginNotice = ''; state.loginStep = 'email';
+      notify(state.cases.length ? 'Vous êtes connecté à votre tableau de bord.' : 'Votre tableau de bord est créé. Activez vos 14 jours gratuits, puis ouvrez votre premier dossier.');
+      state.busy = false; render(true);
+      if (await maybeCardGate()) return;
+      if (!state.cases.length) openNewCase({ welcome: true });
+      else if (state.pendingRequest) openNewCase();
+      return;
+    } catch (error) {
+      if (generation === state.sessionVersion) { clearSession(); state.loginEmail = email; state.loginStep = 'signup-code'; state.loginNotice = error.status === 401 ? 'Code non valide ou expiré. Demandez un nouveau code si besoin.' : error.message; notify(state.loginNotice, true); }
+    } finally {
+      code = ''; state.busy = false;
+      render(true);
+    }
+  }
+  // Départ vers Google : le serveur garde le vérificateur PKCE et renvoie seulement l'adresse de Google.
+  async function startGoogle(button) {
+    if (state.demo || state.health?.googleSignIn !== true || state.busy) return;
+    const signup = button.dataset.mode === 'signup';
+    const form = button.closest('form');
+    const body = { mode: signup ? 'signup' : 'login' };
+    if (signup) {
+      if (!form?.elements.consent?.checked) { notify('Cochez la case de consentement pour continuer.', true); form?.elements.consent?.focus(); return; }
+      body.consent = true;
+      const name = form.elements.name?.value.trim() || '';
+      if (name) { body.name = name; state.signupName = name; }
+    }
+    if (state.handoff) body.demande = state.handoff.fiche;
+    state.busy = true; render();
+    try {
+      const result = await api('/api/auth/google/start', { method: 'POST', body: JSON.stringify(body) });
+      const target = new URL(result.location);
+      if (target.protocol !== 'https:') throw new Error('Adresse de connexion Google invalide.');
+      window.location.assign(target.href);
+    } catch (error) {
+      state.busy = false; state.loginNotice = error.message; notify(error.message, true); render();
+    }
+  }
+  function googleReturnNotice(code) {
+    return { nouveau: 'Aucun tableau de bord n’est encore lié à ce compte Google. Cochez la case puis « Continuer avec Google » pour le créer.',
+      annule: 'Connexion avec Google annulée. Vous pouvez réessayer ou recevoir un code par courriel.',
+      erreur: 'La connexion avec Google n’a pas abouti. Réessayez ou recevez un code par courriel.',
+      attendre: 'Trop de tentatives. Réessayez dans quelques minutes.',
+      indisponible: 'La connexion avec Google n’est pas encore activée.' }[code] || '';
   }
   async function login(form) {
     if (state.demo || state.health?.loginConfigured !== true || state.busy) return;
@@ -1911,15 +2950,50 @@
   async function start() {
     fillIcons();
     window.BAWorkspace?.init(workspaceBridge);
-    window.BALive?.init({ api, esc, icon, notify, navigate, isDemo: () => state.demo, canMutate, caseId: () => state.selectedId, role: () => currentCase()?.role || null, documents: () => state.detail?.documents || [], nextMeeting: () => nextMeeting(), intakeReviewer: () => intakeReviewer(), capabilities: () => state.capabilities || null,
+    window.BALive?.init({ api, esc, icon, notify, navigate, cautionNote, isDemo: () => state.demo, canMutate, caseId: () => state.selectedId, role: () => currentCase()?.role || null, staff: () => isStaff(), documents: () => state.detail?.documents || [], people: () => state.detail?.people || null, profile: () => state.detail?.case?.profile || null, nextMeeting: () => nextMeeting(), intakeReviewer: () => intakeReviewer(), capabilities: () => state.capabilities || null,
       refresh: () => render(), reloadCase: async () => { if (state.selectedId) { await refreshDetail(state.selectedId).catch(() => false); render(); } } });
     if (state.demo) { examples = demoData(); state.detail = examples[state.selectedId]; state.mode = 'demo'; render(); return; }
+    state.handoff = readHandoffFromLocation();
+    if (state.handoff?.name) state.signupName = state.handoff.name;
+    if (state.handoff?.email) state.loginEmail = state.handoff.email;
     state.health = await publicHealth();
+    if (state.signupRequested && state.health?.clientSignup === true) state.loginStep = 'signup';
+    if (state.googleReturn) {
+      state.loginNotice = googleReturnNotice(state.googleReturn);
+      try { const params = new URLSearchParams(window.location.search); params.delete('google'); const rest = params.toString(); window.history?.replaceState?.(null, '', window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash); } catch { /* adresse laissée telle quelle */ }
+    }
     try {
       await loadSession();
-      // The connector return page links back to /#integrations.
-      if (window.location.hash === '#integrations') state.view = 'integrations';
+      if (state.mode === 'authenticated') await syncPendingRequest();
+      if (state.googleReturn === 'connecte' && state.mode === 'authenticated') {
+        state.googleReturn = '';
+        notify(state.cases.length ? 'Vous êtes connecté à votre tableau de bord.' : 'Votre tableau de bord est créé. Activez vos 14 jours gratuits, puis ouvrez votre premier dossier.');
+        render();
+        if (await maybeCardGate()) return;
+        if (!state.cases.length) { openNewCase(); return; }
+      }
+      // Lot 51 : code QR de vérification (#verifier=<dossier>.<code>). Le fragment est effacé de l'adresse aussitôt lu.
+      const scanned = /^#verifier=([A-Za-z0-9_.:-]{1,80})\.(\d{6})$/u.exec(window.location.hash || '');
+      if (scanned && state.mode === 'authenticated') {
+        try { window.history?.replaceState?.(null, '', window.location.pathname + window.location.search); } catch { /* adresse laissée telle quelle */ }
+        await checkScannedCode(scanned[1], scanned[2]);
+        return;
+      }
+      // Deep links: /#case/<id>[/<section>] opens one dossier directly (used by the lawyer space); /#integrations is the connector return page.
+      const deep = /^#case\/([A-Za-z0-9_.:-]{1,80})(?:\/([a-z]+))?$/u.exec(window.location.hash || '');
+      if (deep && state.cases.some(item => item.id === deep[1])) {
+        const section = VIEW_LABELS[deep[2]] ? deep[2] : 'home';
+        if (deep[1] !== state.selectedId) { await loadCase(deep[1], section); return; }
+        state.view = section;
+      } else if (window.location.hash === '#integrations') state.view = 'integrations';
+      // Lot 55 : un avis du service à la clientèle ouvre Réglages, à la section « Service à la clientèle ».
+      else if (window.location.hash === '#support' || window.location.hash === '#securite') state.view = 'settings';
       render();
+      if (window.location.hash === '#support' || window.location.hash === '#securite') { const target = window.location.hash.slice(1); setTimeout(() => document.getElementById(target)?.scrollIntoView({ block: 'start' }), 400); }
+      // Au retour de Stripe (#settings), la confirmation arrive par webhook : on n'affiche pas la fenêtre tout de suite.
+      const gated = window.location.hash !== '#settings' ? await maybeCardGate() : false;
+      // Une demande guidée attend dans le compte (après Stripe, Google ou un rechargement) : elle devient le dossier.
+      if (!gated && state.pendingRequest && canMutate()) openNewCase({ welcome: !state.cases.length });
     }
     catch (error) {
       clearSession(); render();

@@ -120,7 +120,7 @@ test('createApp reads both authentication configurations from its injected envir
   await once(app, 'listening');
   try {
     const response = await fetch(`http://127.0.0.1:${app.address().port}/api/health`);
-    assert.deepEqual(await response.json(), { status: 'ok', mode: 'pilot', identityConfigured: true, loginConfigured: true, emailCodeConfigured: false, intakeConfigured: false });
+    assert.deepEqual(await response.json(), { status: 'ok', mode: 'production', identityConfigured: true, loginConfigured: true, emailCodeConfigured: false, intakeConfigured: false, apiKeysConfigured: false, assistantConfigured: false, lawyerSpace: { url: '/avocat', trialDays: 14 }, clientSignup: false, googleSignIn: false, connectorsReady: false, connectors: { zoom: false, microsoft365: false, google: false, docusign: false, clio: false, quickbooks: false } });
   } finally { await new Promise((resolve, reject) => app.close(error => error ? reject(error) : resolve())); }
 });
 

@@ -51,3 +51,7 @@
   .inbox-detail dt { margin-top: 6px; }
 }
 .inbox-empty { padding: 16px; color: var(--muted); }
+
+/* Lot 83 : contraste AA de la marque sur le fond marine de l’en-tête. */
+.inbox-top .brand-light { color: #c9d3e2; }
+.inbox-top .brand small { color: #d9b86c; }

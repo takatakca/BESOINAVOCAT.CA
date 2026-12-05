@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, createSecretKey, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, statSync, writeSync } from 'node:fs';
+import { dirname, isAbsolute } from 'node:path';
 import { privatePath } from './browser-session-store.mjs';
 import { httpsOrigin } from './browser-session.mjs';
 import { zoomJoinUrl } from './communications.mjs';
@@ -44,10 +45,11 @@ const CATALOG = Object.freeze([
     routine: 'Vérifier une décision citée : titre officiel, date, numéro de dossier, lien canlii.org et nombre de décisions qui la citent. Dans Recherche.' },
   { id: 'notarius', label: 'Notarius · ConsignO Cloud', category: 'signature', connectionType: 'partnership', status: 'planned', actions: [],
     routine: 'Signature numérique reconnue par le Barreau du Québec. Accès par entente de partenariat avec Notarius.' },
-  { id: 'quickbooks', label: 'QuickBooks Online', category: 'accounting', connectionType: 'oauth', status: 'planned', actions: [],
-    routine: 'Comptabilité du cabinet : clients et factures. À réaliser.' },
+  { id: 'quickbooks', label: 'QuickBooks Online', category: 'accounting', connectionType: 'oauth', status: 'connect_only', actions: [],
+    routine: 'Relier le compte QuickBooks du cabinet (entreprise choisie à la connexion). L’envoi des clients et des factures viendra à un prochain lot.' },
 ]);
-const ENV_PREFIX = Object.freeze({ zoom: 'ZOOM', microsoft365: 'MICROSOFT', google: 'GOOGLE', docusign: 'DOCUSIGN', clio: 'CLIO' });
+const ENV_PREFIX = Object.freeze({ zoom: 'ZOOM', microsoft365: 'MICROSOFT', google: 'GOOGLE', docusign: 'DOCUSIGN', clio: 'CLIO', quickbooks: 'QUICKBOOKS' });
+const QUICKBOOKS_API = Object.freeze({ sandbox: 'sandbox-quickbooks.api.intuit.com', production: 'quickbooks.api.intuit.com' });
 const CLIO_HOSTS = Object.freeze({ ca: 'ca.app.clio.com', us: 'app.clio.com', eu: 'eu.app.clio.com', au: 'au.app.clio.com' });
 
 // Server-side OAuth endpoints, from each provider's official documentation (see docs/INTEGRATIONS.md).
@@ -77,6 +79,15 @@ function oauthDefinition(id, env) {
     return { authorize: `https://${host}/oauth/authorize`, token: `https://${host}/oauth/token`, clientAuth: 'post', pkce: false, scope: null,
       revoke: { url: `https://${host}/oauth/deauthorize`, style: 'bearer_form' }, account: { url: `https://${host}/api/v4/users/who_am_i?fields=id,email`, id: 'data.id', label: 'data.email' } };
   }
+  if (id === 'quickbooks') {
+    // Intuit sends the chosen company (realmId) back with the code; the account is that company, named by CompanyInfo.
+    const apiHost = QUICKBOOKS_API[env.BESOINAVOCAT_QUICKBOOKS_ENVIRONMENT || 'sandbox'];
+    if (!apiHost) return null;
+    return { authorize: 'https://appcenter.intuit.com/connect/oauth2', token: 'https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer', clientAuth: 'basic', pkce: false,
+      scope: 'com.intuit.quickbooks.accounting', realm: true, apiHost,
+      revoke: { url: 'https://developer.api.intuit.com/v2/oauth2/tokens/revoke', style: 'basic_json' },
+      account: { url: realm => `https://${apiHost}/v3/company/${realm}/companyinfo/${realm}?minorversion=75`, id: 'CompanyInfo.Id', label: ['CompanyInfo.CompanyName', 'CompanyInfo.LegalName'] } };
+  }
   return null;
 }
 
@@ -92,6 +103,11 @@ export function integrationConfiguration(env = process.env) {
   for (const [id, prefix] of Object.entries(ENV_PREFIX)) {
     const clientId = setting(env, `BESOINAVOCAT_${prefix}_CLIENT_ID`, 4, 512), clientSecret = setting(env, `BESOINAVOCAT_${prefix}_CLIENT_SECRET`);
     const definition = oauthDefinition(id, env);
+    // Lot 109 : rien en bac à sable devant les clients (demande du propriétaire, 1er décembre). DocuSign « demo » et QuickBooks
+    // « sandbox » ne touchent que des comptes d'essai : le connecteur reste éteint tant que l'environnement n'est pas « production »,
+    // sauf BESOINAVOCAT_ALLOW_SANDBOX_CONNECTORS=true (tests et poste de développement seulement).
+    const sandbox = (id === 'docusign' && (env.BESOINAVOCAT_DOCUSIGN_ENVIRONMENT || 'demo') !== 'production') || (id === 'quickbooks' && (env.BESOINAVOCAT_QUICKBOOKS_ENVIRONMENT || 'sandbox') !== 'production');
+    if (sandbox && env.BESOINAVOCAT_ALLOW_SANDBOX_CONNECTORS !== 'true') continue;
     if (clientId && clientSecret && definition) oauth[id] = Object.freeze({ ...definition, clientId, clientSecret });
   }
   const webhooks = Object.freeze({ zoom: setting(env, 'BESOINAVOCAT_ZOOM_WEBHOOK_SECRET'), stripe: setting(env, 'BESOINAVOCAT_STRIPE_WEBHOOK_SECRET'),
@@ -105,8 +121,21 @@ export function integrationConfiguration(env = process.env) {
   });
 }
 
-function loadVault(keyFile) {
+// D-048: when developer credentials are configured but the key file was never created on the volume, the
+// portal creates it once (32 random bytes, 0600, exclusive create) instead of leaving every connector off.
+// An existing file is never touched; a wrong or exposed file still fails closed as before.
+function createVaultKey(keyFile) {
+  if (!isAbsolute(keyFile) || existsSync(keyFile) || !existsSync(dirname(keyFile))) return;
+  const bytes = randomBytes(32);
+  let fd;
+  try { fd = openSync(keyFile, 'wx', 0o600); writeSync(fd, bytes); }
+  catch { /* another start created it, or the volume is read-only: loadVault decides */ }
+  finally { if (fd !== undefined) closeSync(fd); bytes.fill(0); }
+}
+
+function loadVault(keyFile, { create = false } = {}) {
   if (!keyFile) return { ready: false, reason: 'key_not_configured' };
+  if (create) createVaultKey(keyFile);
   try {
     const keyPath = privatePath(keyFile);
     if (statSync(keyPath).size !== 32) return { ready: false, reason: 'key_invalid' };
@@ -182,7 +211,7 @@ export async function readWebhookBody(req) {
 
 export function createIntegrations({ db, access, audit, config = integrationConfiguration(), fetch: fetchImpl = globalThis.fetch, clock = Date.now }) {
   if (!db || typeof access !== 'function' || typeof audit !== 'function' || typeof fetchImpl !== 'function') throw new Error('Integrations require db, access, audit and fetch');
-  const vault = loadVault(config.keyFile);
+  const vault = loadVault(config.keyFile, { create: Object.keys(config.oauth).length > 0 });
   db.exec(`
     CREATE TABLE IF NOT EXISTS integration_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS integration_states (
@@ -357,7 +386,7 @@ export function createIntegrations({ db, access, audit, config = integrationConf
   // The provider sends the browser back to /integrations/callback; that page posts state and code here, with the
   // person's own session. The state is single-use, short-lived and bound to the same tenant, person and provider.
   async function complete(user, body) {
-    fields(body, ['state', 'code', 'error'], ['state']);
+    fields(body, ['state', 'code', 'error', 'realmId'], ['state']);
     const state = text(body.state, 'Autorisation', 64);
     if (!/^[A-Za-z0-9_-]{43}$/u.test(state)) throw expired();
     const time = clock();
@@ -379,15 +408,21 @@ export function createIntegrations({ db, access, audit, config = integrationConf
     const code = text(body.code, 'Code d’autorisation', 4096);
     if (!PRINTABLE.test(code)) throw invalid('Code d’autorisation invalide.');
     const provider = oauthProvider(id); requireEngine();
+    // Checked before the code is exchanged: a single-use code must not be spent on a request that cannot be stored.
+    let realm = null;
+    if (provider.realm) {
+      realm = body.realmId === undefined ? null : text(body.realmId, 'Entreprise', 32);
+      if (!realm || !/^\d{1,32}$/u.test(realm)) throw invalid('Aucune entreprise QuickBooks n’a été choisie. Recommencez la connexion.');
+    }
     let verifier;
     try { ({ verifier } = unseal(vault.key, row.sealed, aad('state', row.tenantId, row.subject, id))); } catch { throw expired(); }
     let tokens;
     try { tokens = await tokenRequest(provider, { grant_type: 'authorization_code', code, redirect_uri: config.redirectUri, ...(verifier ? { code_verifier: verifier } : {}) }); }
     catch (error) { if (error instanceof GrantRejected) throw expired(); throw error; }
-    const account = await call(provider.account.url, { headers: { Authorization: `Bearer ${tokens.accessToken}` } });
+    const account = await call(typeof provider.account.url === 'function' ? provider.account.url(realm) : provider.account.url, { headers: { Authorization: `Bearer ${tokens.accessToken}` } });
     if (account.status >= 500) throw unavailable();
     const accountId = account.status === 200 ? accountValue(account.body, provider.account.id) : null;
-    if (!accountId) throw rejected();
+    if (!accountId || (realm && accountId !== realm)) throw rejected();
     const label = accountValue(account.body, provider.account.label) || accountId;
     const stamp = iso();
     const binding = aad('token', user.tenantId, user.subject, id);
@@ -412,6 +447,7 @@ export function createIntegrations({ db, access, audit, config = integrationConf
         const { url, style } = provider.revoke;
         const basic = { Authorization: `Basic ${Buffer.from(`${provider.clientId}:${provider.clientSecret}`, 'utf8').toString('base64')}` };
         const response = style === 'zoom' ? await call(url, { method: 'POST', headers: basic, form: { token: tokens.accessToken } })
+          : style === 'basic_json' ? await call(url, { method: 'POST', headers: basic, json: { token: tokens.refreshToken || tokens.accessToken } })
           : style === 'bearer_form' ? await call(url, { method: 'POST', headers: { Authorization: `Bearer ${tokens.accessToken}` }, form: { token: tokens.accessToken } })
           : await call(url, { method: 'POST', form: { token: tokens.refreshToken || tokens.accessToken } });
         revocation = response.status >= 200 && response.status < 300 ? 'revoked' : 'failed';
@@ -474,7 +510,9 @@ export function createIntegrations({ db, access, audit, config = integrationConf
   function appointment(user, caseId, sessionId, id) {
     identifier(caseId); identifier(sessionId);
     if (typeof id !== 'string' || !Object.hasOwn(ACTIONS, id)) throw unknown();
-    access(user, caseId, MANAGERS);
+    // A Zoom meeting is shared by the whole case, so a manager creates it. A calendar entry goes in the person's own
+    // calendar only, so every member of the case, the client included, may add the appointment to theirs.
+    if (ACTIONS[id].kind === 'meeting') access(user, caseId, MANAGERS); else access(user, caseId);
     const session = sql('SELECT * FROM communication_sessions WHERE tenantId=? AND caseId=? AND id=?').get(user.tenantId, caseId, sessionId);
     if (!session) throw new HttpError(404, 'NOT_FOUND', 'Rendez-vous introuvable ou non accessible.');
     return session;
@@ -527,7 +565,16 @@ export function createIntegrations({ db, access, audit, config = integrationConf
       .all(user.tenantId, caseId, user.subject).map(row => publicLink(row, user));
   }
 
-  // Provider notifications: signature first, then a durable, deduplicated record. No business action yet.
+  // Zoom app_deauthorized: delete every connection (sealed tokens included) held for that Zoom user.
+  function forgetZoomAccount(zoomUserId) {
+    if (typeof zoomUserId !== 'string' || zoomUserId.length < 1 || zoomUserId.length > 128 || !PRINTABLE.test(zoomUserId)) return 0;
+    const rows = sql("SELECT tenantId, subject FROM integration_connections WHERE provider='zoom' AND accountId=?").all(zoomUserId);
+    sql("DELETE FROM integration_connections WHERE provider='zoom' AND accountId=?").run(zoomUserId);
+    for (const row of rows) audit({ tenantId: row.tenantId, subject: row.subject }, null, 'integration.deauthorized', null, { provider: 'zoom' });
+    return rows.length;
+  }
+
+  // Provider notifications: signature first, then a durable, deduplicated record. Zoom deauthorization deletes the connection.
   function record(provider, eventId, type, raw) {
     const result = sql('INSERT OR IGNORE INTO integration_events VALUES (?,?,?,?,?)').run(provider, eventId, type, sha256(raw), iso());
     return { status: 200, body: { received: true, duplicate: result.changes === 0 } };
@@ -554,7 +601,10 @@ export function createIntegrations({ db, access, audit, config = integrationConf
         if (typeof plain !== 'string' || plain.length < 1 || plain.length > 256 || !PRINTABLE.test(plain)) throw invalid('Notification illisible.');
         return { status: 200, body: { plainToken: plain, encryptedToken: createHmac('sha256', secret).update(plain).digest('hex') } };
       }
-      return record(id, sha256(Buffer.concat([Buffer.from(`${timestamp}:`), raw])), eventType(event.event), raw);
+      const result = record(id, sha256(Buffer.concat([Buffer.from(`${timestamp}:`), raw])), eventType(event.event), raw);
+      // The person removed the app in the Zoom Marketplace: Zoom has already revoked the tokens, we delete the connection.
+      if (event.event === 'app_deauthorized') forgetZoomAccount(event.payload?.user_id);
+      return result;
     }
     if (id === 'stripe') {
       const parts = (header(headers, 'stripe-signature') ?? '').split(',').map(part => part.split('='));
@@ -607,5 +657,15 @@ export function createIntegrations({ db, access, audit, config = integrationConf
     connected: user => connectionRow(user, 'clio')?.status === 'connected',
     api: (user, url, options) => api(user, 'clio', url, options),
   });
-  return Object.freeze({ list, connect, complete, disconnect, linkAppointment, unlinkAppointment, linksFor, webhook, engineReady, docusign, clio });
+  // Same narrow handle for a future accounting lot: the company (realmId) chosen at connection and the API host.
+  const quickbooks = Object.freeze({
+    ready: () => engineReady() && Boolean(config.oauth.quickbooks),
+    host: () => config.oauth.quickbooks?.apiHost ?? null,
+    realm: user => { const row = connectionRow(user, 'quickbooks'); return row?.status === 'connected' ? row.accountId : null; },
+    connected: user => connectionRow(user, 'quickbooks')?.status === 'connected',
+    api: (user, url, options) => api(user, 'quickbooks', url, options),
+  });
+  // Booleans only: which OAuth connectors have developer access on this server (public health check).
+  const configuredProviders = () => Object.fromEntries(Object.keys(ENV_PREFIX).map(id => [id, engineReady() && Boolean(config.oauth[id])]));
+  return Object.freeze({ list, configuredProviders, connect, complete, disconnect, linkAppointment, unlinkAppointment, linksFor, webhook, engineReady, docusign, clio, quickbooks });
 }

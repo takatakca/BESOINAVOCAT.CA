@@ -45,6 +45,7 @@ export function createSignatures({ db, access, audit, store, docusign, clock = D
       seq INTEGER PRIMARY KEY AUTOINCREMENT, envelopeRowId TEXT NOT NULL, tenantId TEXT NOT NULL, caseId TEXT NOT NULL,
       status TEXT NOT NULL, source TEXT NOT NULL CHECK(source IN ('send','refresh','connect','void','retrieve')), at TEXT NOT NULL
     ) STRICT;
+    CREATE INDEX IF NOT EXISTS signature_envelope_events_envelope ON signature_envelope_events(envelopeRowId,seq);
     CREATE TRIGGER IF NOT EXISTS signature_envelope_events_no_update BEFORE UPDATE ON signature_envelope_events BEGIN SELECT RAISE(ABORT, 'append-only'); END;
     CREATE TRIGGER IF NOT EXISTS signature_envelope_events_no_delete BEFORE DELETE ON signature_envelope_events BEGIN SELECT RAISE(ABORT, 'append-only'); END;
   `);

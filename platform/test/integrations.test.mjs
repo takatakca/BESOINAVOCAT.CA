@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createStore } from '../lib/store.mjs';
@@ -20,6 +20,7 @@ const credentials = {
   [`${base}MICROSOFT_CLIENT_ID`]: 'ms-client', [`${base}MICROSOFT_CLIENT_SECRET`]: 'ms-secret-value',
   [`${base}GOOGLE_CLIENT_ID`]: 'google-client', [`${base}GOOGLE_CLIENT_SECRET`]: 'google-secret-value',
   [`${base}CLIO_CLIENT_ID`]: 'clio-client', [`${base}CLIO_CLIENT_SECRET`]: 'clio-secret-value',
+  [`${base}QUICKBOOKS_CLIENT_ID`]: 'qb-client', [`${base}QUICKBOOKS_CLIENT_SECRET`]: 'qb-secret-value',
 };
 
 // Everything SQLite holds on disk, including recent writes still in the WAL file.
@@ -52,7 +53,7 @@ function fixture(t, extra = {}) {
   const clock = () => time;
   const communications = createCommunications({ db: store.db, access: store.access, audit: store.audit, clock });
   const fake = providers();
-  const env = { APP_ORIGIN: ORIGIN, [`${base}INTEGRATIONS_KEY_FILE`]: keyFile, ...credentials, ...extra };
+  const env = { APP_ORIGIN: ORIGIN, BESOINAVOCAT_ALLOW_SANDBOX_CONNECTORS: 'true', [`${base}INTEGRATIONS_KEY_FILE`]: keyFile, ...credentials, ...extra };
   const make = (overrides = {}) => createIntegrations({ db: store.db, access: store.access, audit: store.audit, config: integrationConfiguration({ ...env, ...overrides }), fetch: fake.fetch, clock });
   t.after(() => { store.close(); assert.equal(dirname(dir), resolve(tmpdir())); assert.ok(basename(dir).startsWith('ba-integrations-')); rmSync(dir, { recursive: true, force: true }); });
   const appointment = (kind = 'video') => communications.schedule(users.lawyer, caseId, { kind, title: 'Consultation synthétique', scheduledAt: '2026-11-03T15:00:00Z' }, randomUUID());
@@ -88,9 +89,10 @@ test('without server configuration every connector reports its real state and no
   assert.deepEqual(list.engine, { ready: false, reason: 'origin_not_configured', redirectUri: null });
   const state = Object.fromEntries(list.providers.map(item => [item.id, item.state]));
   assert.deepEqual(state, { zoom: 'not_configured', microsoft365: 'not_configured', google: 'not_configured', docusign: 'not_configured', clio: 'not_configured',
-    stripe: 'not_configured', twilio: 'not_configured', canlii: 'not_configured', notarius: 'planned', quickbooks: 'planned' });
+    stripe: 'not_configured', twilio: 'not_configured', canlii: 'not_configured', notarius: 'planned', quickbooks: 'not_configured' });
   throws(() => bare.connect(users.lawyer, 'zoom'), 503, 'INTEGRATION_NOT_CONFIGURED');
-  throws(() => bare.connect(users.lawyer, 'quickbooks'), 404);
+  throws(() => bare.connect(users.lawyer, 'quickbooks'), 503, 'INTEGRATION_NOT_CONFIGURED');
+  throws(() => bare.connect(users.lawyer, 'notarius'), 404);
   throws(() => bare.connect(users.lawyer, 'stripe'), 404);
   throws(() => bare.connect(users.lawyer, '__proto__'), 404);
   // Credentials alone are not enough: without the vault key no token could be stored.
@@ -271,6 +273,17 @@ test('Outlook and Google entries carry the meeting link, belong to their creator
   assert.equal(f.api.linksFor(users.lawyer, f.caseId).filter(link => link.provider === 'google').length, 1, 'kept while the provider fails');
   const actions = f.store.db.prepare("SELECT action FROM audit_events WHERE action LIKE 'integration.link%'").all().map(row => row.action);
   assert.deepEqual(actions, ['integration.link_created', 'integration.link_created', 'integration.link_created', 'integration.link_created', 'integration.link_removed']);
+  // The client puts the appointment in their own Google Agenda too, and removes it; the Zoom meeting stays the lawyer's.
+  await connected(f, users.client, 'google');
+  await connected(f, users.client, 'zoom');
+  f.fake.on('POST https://www.googleapis.com/calendar/v3/calendars/primary/events', () => ({ status: 200, body: { id: 'client0event', htmlLink: 'https://calendar.google.com/calendar/event?eid=client' } }));
+  f.fake.on('DELETE https://www.googleapis.com/calendar/v3/calendars/primary/events/client0event', () => ({ status: 204 }));
+  const mine = await f.api.linkAppointment(users.client, f.caseId, session.id, 'google');
+  assert.equal(mine.link.url, 'https://calendar.google.com/calendar/event?eid=client');
+  assert.deepEqual(f.api.linksFor(users.client, f.caseId).map(link => [link.provider, link.mine]).sort(), [['google', true], ['zoom', false]]);
+  await rejects(f.api.linkAppointment(users.client, f.caseId, session.id, 'zoom'), 403);
+  assert.deepEqual(await f.api.unlinkAppointment(users.client, f.caseId, session.id, 'google'), { removed: true });
+  await rejects(f.api.linkAppointment(users.stranger, f.caseId, session.id, 'google'), 404);
 });
 
 test('an expiring token is refreshed once for concurrent actions, and a refused refresh asks to reconnect', async t => {
@@ -386,6 +399,24 @@ test('provider notifications are accepted once, and only with a valid, recent si
   assert.equal(f.api.list(users.lawyer).providers.find(item => item.id === 'twilio').state, 'active_on_server');
 });
 
+test('removing the app in the Zoom Marketplace deletes that Zoom account connection and its tokens', async t => {
+  const f = fixture(t, { [`${base}ZOOM_WEBHOOK_SECRET`]: 'zoom-webhook-secret' });
+  oauthProviders(f.fake);
+  await connected(f, users.lawyer, 'zoom');
+  await connected(f, users.lawyer, 'google');
+  const seconds = Math.floor(f.now() / 1000);
+  const send = body => f.api.webhook('zoom', { headers: { 'x-zm-request-timestamp': String(seconds), 'x-zm-signature': `v0=${createHmac('sha256', 'zoom-webhook-secret').update(`v0:${seconds}:${body}`).digest('hex')}` }, raw: Buffer.from(body), url: '/api/webhooks/zoom' });
+  const other = JSON.stringify({ event: 'app_deauthorized', payload: { user_id: 'someone-else', account_id: 'acc' } });
+  assert.deepEqual(send(other).body, { received: true, duplicate: false });
+  assert.equal(f.store.db.prepare("SELECT count(*) n FROM integration_connections WHERE provider='zoom'").get().n, 1);
+  const removed = JSON.stringify({ event: 'app_deauthorized', payload: { user_id: 'zoom-user', account_id: 'acc', deauthorization_time: '2026-11-18T10:00:00Z' } });
+  assert.deepEqual(send(removed).body, { received: true, duplicate: false });
+  assert.equal(f.store.db.prepare("SELECT count(*) n FROM integration_connections WHERE provider='zoom'").get().n, 0);
+  assert.equal(f.store.db.prepare("SELECT count(*) n FROM integration_connections WHERE provider='google'").get().n, 1);
+  assert.equal(f.api.list(users.lawyer).providers.find(item => item.id === 'zoom').state, 'available');
+  assert.equal(f.store.db.prepare("SELECT count(*) n FROM audit_events WHERE action='integration.deauthorized'").get().n, 1);
+});
+
 test('over HTTP: account connectors, appointment actions, signed notifications and the return page', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'ba-integrations-http-'));
   const keyFile = join(dir, 'integrations.key');
@@ -459,4 +490,74 @@ test('over HTTP: account connectors, appointment actions, signed notifications a
   assert.match(page.headers.get('content-security-policy'), /script-src 'self'/u);
   assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
   assert.equal((await request('/integrations-callback.js', { token: null })).status, 200);
+});
+
+test('QuickBooks connects the company chosen at Intuit: realmId required, Basic token auth, revocation by JSON', async t => {
+  const f = fixture(t);
+  let issued = 0, revoked = null;
+  f.fake.on('POST https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer', request => {
+    assert.match(request.headers.Authorization, /^Basic /u);
+    assert.equal(request.form.client_secret, undefined);
+    issued++;
+    return { body: { access_token: `qb-access-${issued}`, refresh_token: `qb-refresh-${issued}`, token_type: 'bearer', expires_in: 3600, x_refresh_token_expires_in: 8726400 } };
+  });
+  f.fake.on('GET https://sandbox-quickbooks.api.intuit.com/v3/company/9130357/companyinfo/9130357', () => ({ body: { CompanyInfo: { Id: '9130357', CompanyName: 'Cabinet synthétique inc.' } } }));
+  f.fake.on('POST https://developer.api.intuit.com/v2/oauth2/tokens/revoke', request => { revoked = request.json; return { status: 200, body: {} }; });
+  const url = new URL(f.api.connect(users.lawyer, 'quickbooks').authorizationUrl);
+  assert.equal(`${url.origin}${url.pathname}`, 'https://appcenter.intuit.com/connect/oauth2');
+  assert.equal(url.searchParams.get('scope'), 'com.intuit.quickbooks.accounting');
+  assert.equal(url.searchParams.get('redirect_uri'), `${ORIGIN}/integrations/callback`);
+  assert.equal(url.searchParams.has('code_challenge'), false);
+  // Without the company nothing is stored, and the state was consumed: the person starts again.
+  await rejects(f.api.complete(users.lawyer, { state: url.searchParams.get('state'), code: 'qb-code' }), 400);
+  assert.equal(f.api.list(users.lawyer).providers.find(item => item.id === 'quickbooks').state, 'available');
+  const state = new URL(f.api.connect(users.lawyer, 'quickbooks').authorizationUrl).searchParams.get('state');
+  await rejects(f.api.complete(users.lawyer, { state, code: 'qb-code', realmId: 'not-a-realm' }), 400);
+  const again = new URL(f.api.connect(users.lawyer, 'quickbooks').authorizationUrl).searchParams.get('state');
+  const done = await f.api.complete(users.lawyer, { state: again, code: 'qb-code', realmId: '9130357' });
+  assert.equal(done.connection.account, 'Cabinet synthétique inc.');
+  assert.equal(f.api.quickbooks.realm(users.lawyer), '9130357');
+  assert.equal(f.api.quickbooks.host(), 'sandbox-quickbooks.api.intuit.com');
+  assert.equal(f.api.quickbooks.realm(users.owner), null);
+  // A company that does not match the token's realm is refused.
+  f.fake.on('GET https://sandbox-quickbooks.api.intuit.com/v3/company/42/companyinfo/42', () => ({ body: { CompanyInfo: { Id: '43', CompanyName: 'Autre' } } }));
+  const mismatch = new URL(f.api.connect(users.owner, 'quickbooks').authorizationUrl).searchParams.get('state');
+  await rejects(f.api.complete(users.owner, { state: mismatch, code: 'qb-code', realmId: '42' }), 502);
+  const result = await f.api.disconnect(users.lawyer, 'quickbooks');
+  assert.deepEqual(result, { provider: 'quickbooks', disconnected: true, revocation: 'revoked' });
+  assert.deepEqual(revoked, { token: 'qb-refresh-1' });
+  assert.equal(f.api.quickbooks.realm(users.lawyer), null);
+  const production = f.make({ [`${base}QUICKBOOKS_ENVIRONMENT`]: 'production' });
+  assert.equal(production.quickbooks.host(), 'quickbooks.api.intuit.com');
+  assert.equal(f.make({ [`${base}QUICKBOOKS_ENVIRONMENT`]: 'other' }).list(users.lawyer).providers.find(item => item.id === 'quickbooks').state, 'not_configured');
+});
+
+test('D-048: a missing key file is created once when credentials exist, and an existing key is never replaced', t => {
+  const f = fixture(t);
+  const fresh = join(f.dir, 'created.key');
+  // No credentials: nothing is created and the connectors stay off.
+  const none = f.make({ [`${base}INTEGRATIONS_KEY_FILE`]: fresh, ...Object.fromEntries(Object.keys(credentials).map(key => [key, undefined])) });
+  assert.equal(existsSync(fresh), false);
+  assert.equal(none.list(users.lawyer).engine.ready, false);
+  // Credentials present: the key is created with 32 bytes, private mode, and connectors can start.
+  const made = f.make({ [`${base}INTEGRATIONS_KEY_FILE`]: fresh });
+  assert.equal(made.list(users.lawyer).engine.ready, true);
+  assert.equal(statSync(fresh).size, 32);
+  if (process.platform !== 'win32') assert.equal(statSync(fresh).mode & 0o777, 0o600);
+  const before = readFileSync(fresh);
+  f.make({ [`${base}INTEGRATIONS_KEY_FILE`]: fresh });
+  assert.deepEqual(readFileSync(fresh), before);
+  // A file left readable by others still fails closed rather than being rewritten.
+  const open = join(f.dir, 'open.key');
+  writeFileSync(open, randomBytes(32), { mode: 0o644 });
+  chmodSync(open, 0o644);
+  assert.equal(f.make({ [`${base}INTEGRATIONS_KEY_FILE`]: open }).list(users.lawyer).engine.reason, 'key_invalid');
+});
+
+test('lot 109: DocuSign demo and QuickBooks sandbox stay off unless explicitly allowed; production turns them on', () => {
+  const keys = { APP_ORIGIN: 'https://portail.example.test', BESOINAVOCAT_DOCUSIGN_CLIENT_ID: 'ds-client', BESOINAVOCAT_DOCUSIGN_CLIENT_SECRET: 'ds-secret-value', BESOINAVOCAT_QUICKBOOKS_CLIENT_ID: 'qb-client', BESOINAVOCAT_QUICKBOOKS_CLIENT_SECRET: 'qb-secret-value' };
+  assert.deepEqual(Object.keys(integrationConfiguration(keys).oauth), []);
+  assert.deepEqual(Object.keys(integrationConfiguration({ ...keys, BESOINAVOCAT_DOCUSIGN_ENVIRONMENT: 'demo', BESOINAVOCAT_QUICKBOOKS_ENVIRONMENT: 'sandbox' }).oauth), []);
+  assert.deepEqual(Object.keys(integrationConfiguration({ ...keys, BESOINAVOCAT_DOCUSIGN_ENVIRONMENT: 'production', BESOINAVOCAT_QUICKBOOKS_ENVIRONMENT: 'production' }).oauth).sort(), ['docusign', 'quickbooks']);
+  assert.deepEqual(Object.keys(integrationConfiguration({ ...keys, BESOINAVOCAT_ALLOW_SANDBOX_CONNECTORS: 'true' }).oauth).sort(), ['docusign', 'quickbooks']);
 });

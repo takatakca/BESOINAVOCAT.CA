@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="same-origin">
+  <meta name="description" content="Espace avocat BesoinAvocat : inscription, essai gratuit de 14 jours, dossiers de vos clients.">
+  <title>Espace avocat · BesoinAvocat</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#792936">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="BesoinAvocat">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <script src="/pwa.js" defer></script>
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./avocat.css">
+  <script src="./avocat.js" defer></script>
+</head>
+<body class="lawyer-page">
+  <a class="skip-link" href="#lawyer-main">Aller au contenu</a>
+  <header class="lawyer-top">
+    <a class="brand" href="./" aria-label="BesoinAvocat — espace de travail"><span class="brand-mark" aria-hidden="true">b<span>.</span></span><span>besoin<span class="brand-light">avocat</span><small>ESPACE AVOCAT</small></span></a>
+    <nav class="lawyer-top-actions" aria-label="Actions du compte">
+      <a class="text-button" href="./">Centre de commandement</a>
+      <button type="button" class="button secondary small" id="lawyer-logout" hidden>Fermer la session</button>
+    </nav>
+  </header>
+  <main id="lawyer-main" class="lawyer" tabindex="-1">
+    <div id="lawyer-state" class="lawyer-state" role="status" aria-live="polite">Ouverture de votre espace…</div>
+    <div id="lawyer-content"></div>
+  </main>
+  <footer class="page-footer lawyer-foot"><span>BesoinAvocat <span aria-hidden="true">·</span> besoinavocat.ca</span><nav class="lawyer-foot-links" aria-label="Liens utiles"><a href="/aide">Aide</a> <span aria-hidden="true">·</span> <a href="/securite">Votre sécurité</a> <span aria-hidden="true">·</span> <a href="/confidentialite">Confidentialité</a> <span aria-hidden="true">·</span> <a href="/conditions">Conditions</a></nav><span>Un outil de préparation, pas un cabinet d’avocats ni un service de conseils juridiques. Aucune commission sur vos honoraires.</span></footer>
+  <dialog id="lawyer-dialog" class="lawyer-dialog" aria-labelledby="lawyer-dialog-title"><div id="lawyer-dialog-content"></div></dialog>
+  <div id="lawyer-toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <noscript><p class="noscript">Cette page nécessite JavaScript.</p></noscript>
+</body>
+</html>

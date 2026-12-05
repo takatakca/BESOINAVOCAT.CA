@@ -9,6 +9,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { reviewerDirectory } from '../lib/intake.mjs';
+import { apiKeyConfiguration } from '../lib/api-keys.mjs';
 
 function httpsOrigin(value) {
   if (typeof value !== 'string' || value.length > 300) return null;
@@ -61,6 +62,8 @@ export function readiness(env = process.env) {
   if (!env.TAKATAK_SUPABASE_PUBLISHABLE_KEY) add('fail', 'login', 'TAKATAK_SUPABASE_PUBLISHABLE_KEY is missing (publishable key only, never service_role).');
   if (env.BESOINAVOCAT_EMAIL_OTP_ENABLED === 'true') add('ok', 'login', 'Email login code is enabled. Delivery still depends on the Supabase SMTP sender (domain verified, recipient allowed).');
   else add('warn', 'login', 'BESOINAVOCAT_EMAIL_OTP_ENABLED is not true: only the password form is offered.');
+  if (env.BESOINAVOCAT_GOOGLE_SIGNIN_ENABLED === 'true') add('ok', 'login', 'Google sign-in is enabled. The Supabase Redirect URLs must include APP_ORIGIN/** or users land on the Site URL.');
+  else add('warn', 'login', 'BESOINAVOCAT_GOOGLE_SIGNIN_ENABLED is not true: the free « Continuer avec Google » button is not offered.');
 
   const grantsFile = env.BESOINAVOCAT_GRANTS_FILE;
   if (!grantsFile || !existsSync(grantsFile)) add('fail', 'login', `Access grants not found at BESOINAVOCAT_GRANTS_FILE (${grantsFile || 'unset'}): a signed-in person sees no case.`);
@@ -145,9 +148,25 @@ export function readiness(env = process.env) {
   else if (reviewers.length && !directory.length) add('fail', 'requests', 'BESOINAVOCAT_INTAKE_REVIEWERS has an invalid or duplicate entry (each one is a subject or {subject, name}, 32 at most): the server ignores the whole list and nobody can read received requests at /demandes.');
   else add(directory.length ? 'ok' : 'warn', 'requests', `${directory.length} team member(s) can read received requests at /demandes${directory.length ? ` (${directory.filter(entry => entry.name).length} with a display name)` : ''}.`);
 
+  // Service à la clientèle (lot 52) : les réviseurs des demandes répondent déjà; BESOINAVOCAT_SUPPORT_AGENTS en ajoute.
+  const supportAgents = reviewerDirectory(env.BESOINAVOCAT_SUPPORT_AGENTS);
+  if (env.BESOINAVOCAT_SUPPORT_AGENTS && !supportAgents.length) add('fail', 'support', 'BESOINAVOCAT_SUPPORT_AGENTS has an invalid entry (same format as BESOINAVOCAT_INTAKE_REVIEWERS): the server ignores the whole list.');
+  else add(supportAgents.length || directory.length ? 'ok' : 'warn', 'support', `${new Set([...supportAgents, ...directory].map(entry => entry.subject)).size} person(s) answer help requests (support queue in Réglages).`);
+
+  // Platform API keys (site besoinavocat.ca, TAKATAK tools): optional; a malformed list disables every key.
+  const apiKeys = apiKeyConfiguration(env);
+  if (apiKeys.malformed) add('fail', 'api', 'BESOINAVOCAT_API_KEYS is not a valid JSON array of {id, name, sha256, scopes}: every platform key is ignored and /api/v1 refuses all calls.');
+  else if (apiKeys.configured) add('ok', 'api', `${apiKeys.keys.length} platform API key(s) accepted on /api/v1: ${apiKeys.keys.map(entry => `${entry.id} [${entry.scopes.join(' ')}]`).join(', ')}.`);
+  else add('warn', 'api', 'No BESOINAVOCAT_API_KEYS: the site and the owner\'s tools cannot call /api/v1 (create one with node platform/tools/api-key.mjs).');
+
   // Connectors are optional; report only whether the encryption key exists.
   const integrationsKey = env.BESOINAVOCAT_INTEGRATIONS_KEY_FILE;
-  if (!integrationsKey || !existsSync(integrationsKey)) add('warn', 'connectors', 'No connector key file: Zoom, Outlook, Google and the other connectors stay off.');
+  const anyConnector = ['ZOOM', 'MICROSOFT', 'GOOGLE', 'DOCUSIGN', 'CLIO', 'QUICKBOOKS'].some(p => env[`BESOINAVOCAT_${p}_CLIENT_ID`] && env[`BESOINAVOCAT_${p}_CLIENT_SECRET`]);
+  if (!integrationsKey) add('warn', 'connectors', 'BESOINAVOCAT_INTEGRATIONS_KEY_FILE is unset: Zoom, Outlook, Google and the other connectors stay off.');
+  else if (!existsSync(integrationsKey)) add(anyConnector ? 'ok' : 'warn', 'connectors', anyConnector ? 'Connector key file will be created at start (D-048). Back it up privately once created.' : 'No connector credentials yet: Zoom, Outlook, Google and the other connectors stay off.');
+  for (const [name, value] of [['DOCUSIGN', 'production'], ['QUICKBOOKS', 'production']]) {
+    if (env[`BESOINAVOCAT_${name}_CLIENT_ID`] && env[`BESOINAVOCAT_${name}_ENVIRONMENT`] !== value) add('warn', 'connectors', `BESOINAVOCAT_${name}_ENVIRONMENT is not ${value}: this connector reaches the provider's test environment only.`);
+  }
 
   // Phone calls through MIMT and the built-in video room. Only names and counts are reported.
   const mimtMissing = ['BESOINAVOCAT_MIMT_API_KEY', 'BESOINAVOCAT_MIMT_WEBHOOK_SECRET'].filter(name => !env[name]);

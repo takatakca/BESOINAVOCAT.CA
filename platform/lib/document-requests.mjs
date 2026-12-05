@@ -24,6 +24,7 @@ export function createDocumentRequests({ db, access, audit, clock = Date.now }) 
       seq INTEGER PRIMARY KEY AUTOINCREMENT, requestId TEXT NOT NULL, tenantId TEXT NOT NULL, caseId TEXT NOT NULL,
       action TEXT NOT NULL, subject TEXT NOT NULL, documentId TEXT, detail TEXT NOT NULL, at TEXT NOT NULL
     ) STRICT;
+    CREATE INDEX IF NOT EXISTS document_request_events_request ON document_request_events(requestId,seq);
     CREATE TRIGGER IF NOT EXISTS document_request_events_no_update BEFORE UPDATE ON document_request_events BEGIN SELECT RAISE(ABORT, 'append-only'); END;
     CREATE TRIGGER IF NOT EXISTS document_request_events_no_delete BEFORE DELETE ON document_request_events BEGIN SELECT RAISE(ABORT, 'append-only'); END;
   `);

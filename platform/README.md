@@ -82,6 +82,8 @@ Toutes les routes ci-dessous, sauf health, sont protégées :
 | `POST /api/integrations/complete` | Appelé par `/integrations/callback` : `{ "state", "code" }` |
 | `POST /api/cases/:caseId/communications/:sessionId/integrations/:id` (`/remove`) | Réunion Zoom ou inscription Outlook/Google d'un rendez-vous (owner/lawyer) |
 | `POST /api/webhooks/:provider` | Notifications signées de Zoom, Stripe, Twilio et DocuSign, sans session |
+| `GET /api/openapi.json` | Description OpenAPI 3.1 de l'API, publique |
+| `GET /api/v1/me` · `GET /api/v1/catalog` · `POST /api/v1/intake` · `GET /api/v1/intakes/summary` | API de plateforme pour le site et les outils du propriétaire, avec une clé `Authorization: Bearer ba_…` (jamais un dossier) : voir [API](../docs/API.md) |
 
 La recherche est une sous-chaîne littérale SQLite, limitée à 100 résultats; elle n’est pas une recherche sémantique ni une garantie de couverture documentaire. Les outils d’IA, paiements et Twilio ne sont pas raccordés. Les connecteurs Zoom, Outlook et Google fonctionnent dès que leurs accès développeur sont configurés : voir [INTEGRATIONS](../docs/INTEGRATIONS.md).
 
@@ -112,3 +114,7 @@ Les tests utilisent seulement des personnes, dossiers et pièces synthétiques d
 Ces tests ne constituent pas une validation de l’authentification TAKATAK réelle, du raccordement à MochaHost, du domaine, de sauvegardes restaurables, d’une protection antivirus, d’un audit de sécurité ou d’une revue juridique. Le stockage local n’est pas chiffré par l’application. Les règles de conservation, sauvegarde, exploitation et provisionnement doivent être arrêtées avant l’ouverture à des dossiers réels.
 
 Références techniques consultées : [tests Node.js 24](https://nodejs.org/docs/latest-v24.x/api/test.html), [cryptographie](https://nodejs.org/docs/latest-v24.x/api/crypto.html), [fichiers](https://nodejs.org/docs/latest-v24.x/api/fs.html). La vitrine publique reste indépendante de ce pilote.
+
+## Balayage QA en session réelle (lot 38)
+
+`node platform/tools/qa-sweep.mjs [identifiers|phone|a11y|keyboard|contrast] [--out dossier]` démarre le serveur sur une base temporaire avec deux personnes nommées et un dossier garni, parcourt les 15 écrans dans Chromium (Playwright, comme `.github/workflows/browser-qa.yml`) pour l’avocat, la cliente et l’aperçu public (`/?demo=1`), et signale : erreurs de console et réponses 4xx/5xx, identifiants techniques affichés au lieu des noms, défilement horizontal au format téléphone, défauts d'accessibilité (noms, étiquettes, alt, identifiants en double, sauts de titre) et tabulation au clavier (focus invisible, hors écran, sans anneau), et contraste du texte sous WCAG AA (4,5:1, 3:1 pour le grand texte; `QA_CONTRAST_MIN=7` pour le seuil AAA). Code de sortie 1 dès qu'un constat est fait; `--out` enregistre une capture par écran. Aucun réseau sortant, aucune donnée réelle. Depuis le lot 43, GitHub Actions le lance à chaque PR et sur `main` (`.github/workflows/portal-qa-sweep.yml`, captures en artefact 7 jours).

@@ -96,12 +96,12 @@ test('the streaming route enforces the same limits and access rules', async t =>
 
 test('a new version through the streaming route keeps the version chain', async t => {
   const { stream } = await fixture(t);
-  const first = await stream(Buffer.from('version 1 fictive'));
+  const first = await stream(Buffer.from('%PDF-1.4 version 1 fictive'));
   assert.equal(first.status, 201);
-  const second = await stream(Buffer.from('version 2 fictive'), { 'X-BesoinAvocat-Document': header({ ...meta, versionOf: first.json.document.id }) });
+  const second = await stream(Buffer.from('%PDF-1.4 version 2 fictive'), { 'X-BesoinAvocat-Document': header({ ...meta, versionOf: first.json.document.id }) });
   assert.equal(second.status, 201, second.text);
   assert.equal(second.json.document.versionNumber, 2);
   assert.equal(second.json.document.rootDocumentId, first.json.document.id);
-  const stale = await stream(Buffer.from('version 3 fictive'), { 'X-BesoinAvocat-Document': header({ ...meta, versionOf: first.json.document.id }) });
+  const stale = await stream(Buffer.from('%PDF-1.4 version 3 fictive'), { 'X-BesoinAvocat-Document': header({ ...meta, versionOf: first.json.document.id }) });
   assert.equal(stale.status, 409);
 });

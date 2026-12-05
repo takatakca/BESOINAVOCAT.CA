@@ -1,0 +1,38 @@
+# Lot 43 (30 novembre 2026) : le balayage QA du portail (platform/tools/qa-sweep.mjs) tourne à chaque PR et sur main.
+# Il démarre le serveur sur une base temporaire, parcourt les 15 écrans pour l'avocat, la cliente et l'aperçu public,
+# et échoue dès qu'un constat revient : identifiant brut à l'écran, débordement au format téléphone, défaut
+# d'accessibilité, focus clavier invisible, texte sous le contraste WCAG AA, erreur de console ou réponse 4xx/5xx.
+# Aucune donnée réelle, aucun secret, aucun réseau sortant au-delà de l'installation de Chromium.
+name: Portal QA sweep (identifiers, phone, a11y, keyboard, contrast)
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qa-sweep:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.19.0'
+      - name: Install Playwright and Chromium
+        run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.63.0
+          npx --prefix /tmp/pw playwright install --with-deps chromium
+      - name: Sweep the 15 screens for the lawyer, the client and the public preview
+        env:
+          PLAYWRIGHT_ROOT: /tmp/pw/
+        run: node platform/tools/qa-sweep.mjs --out qa-sweep-artifacts
+      - name: Save sweep screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: portal-qa-sweep-screenshots
+          path: qa-sweep-artifacts/
+          if-no-files-found: ignore
+          retention-days: 7

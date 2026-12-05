@@ -1,5 +1,38 @@
 # PROJECT_STATUS — BESOINAVOCAT.CA
 
+## Dépôt de pièces à la création du premier dossier — 19 novembre 2026 (branche `claude/project-thread-e2cjtb`)
+
+Réponse à la question du propriétaire (18 novembre : « pourquoi l'inscription ne donne pas le choix de commencer à uploader un dossier ? ») : la fenêtre « Votre premier dossier », ouverte juste après le code courriel, accepte maintenant plusieurs fichiers (photos, PDF, documents, vidéo, audio), envoyés un à un après la création du dossier, avec les limites et les gardes du forfait (D-041). Les refus du forfait (402) renvoient vers « Mon forfait ». La monétisation elle-même est déjà en place depuis la PR 77 (D-041, [MONETISATION](MONETISATION.md)); [TARIFICATION-2026-11-19](TARIFICATION-2026-11-19.md) compare la grille en place avec une grille à trois paliers et chiffre coûts et revenus (1 000 → 10 000 clients); **le propriétaire doit confirmer la grille** (A trois paliers, B = grille en place, C = A plus chère). 417/417 tests Node. Reste au technicien : redéploiement manuel depuis `main` (autodéploiement éteint).
+
+
+## Monétisation complète (D-041) — 18 novembre 2026 (branche `claude/project-thread-ygkgpu`)
+
+Forfaits client (grille A, D-043 du 20 novembre 2026) Découverte (gratuit, 1 dossier, 1 Go) / Membre (15 $/mois, 150 $/an, 5 dossiers, 25 Go) / Premium (39 $/mois, 390 $/an, illimité, 100 Go), essai Premium 14 jours sans carte, espace compté par compte (tranches de 50 Go à 5 $/mois avec un forfait payé), vidéos réservées à Membre et Premium, modules d'intégration 30 $ chacun + abonnement Intégrations 19 $/mois ou 190 $/an, accès avocat 14 jours gratuits puis 100 $/semaine ou 300 $/mois avec engagement d'un an (D-044). Routes `/api/pricing` (publique), `/api/billing`, `/api/billing/checkout`, `/api/billing/portal`; page `/forfaits`; panneau « Mon forfait » dans Réglages; notifications Stripe signées. Rien n'est limité tant que Stripe n'est pas raccordé. À faire : créer les dix prix (huit clients, deux avocats), les taux TPS/TVQ et le webhook dans Stripe ALKAO.CA, poser les variables dans Coolify et redéployer (liste dans [MONETISATION](MONETISATION.md) §4).
+
+## Demande guidée → tableau de bord, client pilote Costa — 18 novembre 2026 (PR #67 fusionnée, `main` c6ec46a)
+
+La demande guidée `/demande` mène maintenant à « Créer mon tableau de bord » (domaine et résumé repris dans le premier dossier, rien d'autre ne voyage, aucun stockage navigateur); `/?signup=1` ouvre directement l'inscription cliente. 391/391 tests Node. Le site WordPress besoinavocat.ca n'a **aucun lien vers le portail** : liste exacte des boutons à rebrancher dans [RACCORDEMENT-SITE-PUBLIC-2026-11-18](RACCORDEMENT-SITE-PUBLIC-2026-11-18.md) (propriétaire ou Mike, Elementor). Client pilote : **Costa / Chambly** (dossier sinistre R2NETTE, pièces sur le Drive, jamais dans ce dépôt); Quadro Holding = compte du propriétaire. Inscription Costa lancée dans le Chrome du propriétaire le 18 novembre 05:10 UTC (code courriel envoyé). Reste au technicien : **redéployer `main` manuellement** (autodéploiement éteint) pour que `/demande` → tableau de bord soit en ligne.
+
+## Textes légaux en projet — 14 novembre 2026 (branche `claude/project-thread-x6dyq7`)
+
+Sur réponse du propriétaire (20:57 UTC) : numéro public **(855) 3-AVOCAT**, appels facturés à la minute, textes légaux à rédiger par nous. Livrés dans [`docs/legal/`](legal/README.md) : politique de confidentialité, conditions de l'espace avocat, entente Loi 25 avec MIMT, relecture du consentement de la demande guidée avec reformulations (D-037). **Projets à faire valider par un avocat avant publication**; crochets à compléter par le propriétaire (identité légale, responsable PRP, durées de conservation D-030, tarifs). Reste ensuite : publication de la politique sur le WordPress (propriétaire/Mike), lien des conditions dans `/avocat`, signature de l'entente avant d'activer les appels, nouvelle version du consentement si les reformulations sont retenues.
+
+
+## Parcours complet « préparer son dossier → un avocat l'accepte » — 14 novembre 2026 (branche `claude/project-thread-x6dyq7`)
+
+Inscription libre d'une personne cliente par code courriel (« Créer mon tableau de bord »), domaine de droit + résumé + état *préparation / prêt / accepté* sur chaque dossier, liste « Dossiers prêts à accepter » et bouton « Accepter ce dossier » dans l'espace avocat, domaines de pratique dans le profil de l'avocat, message automatique à la personne à l'acceptation (D-036, [ESPACE-AVOCAT](ESPACE-AVOCAT.md)). 388/388 tests Node, 17/17 Python, 3/3 archive. Aucun paiement (consigne du 13 novembre). Reste au technicien : redéploiement manuel du portail depuis `main` (autodéploiement éteint), `BESOINAVOCAT_EMAIL_OTP_ENABLED=true` avec livraison réelle du courriel, « Enable email signups » chez le fournisseur TAKATAK; au propriétaire : rien de nouveau pour ce lot.
+
+
+## PR #52 — conflit de fusion résolu, en attente de la revue du 14 novembre 2026 20:00
+
+La PR #52 (cockpit : carte « Votre avocat », téléphone (514) 949-0887 + « Par chat / Par courriel », coordonnées aussi côté responsable) ne pouvait plus fusionner : `main` (c603a550, PR #60) avait avancé. Conflit limité à `docs/JOURNAL-AGENTS.md` (ajout-ajout) : les 4 entrées SOCIO du 2026-11-11 sont conservées avant les 20 entrées `main` du 2026-11-13, verbatim (133 entrées). `platform/public/app.js` et `platform/test/cockpit.test.mjs` ont fusionné sans conflit. Contrôles : `node --check` OK, suite plateforme 384/384 (Node 24.22). Branche `socio/cockpit-avocat-2026-11-11` mise à jour par fusion de `main` (commit `a2e8131`). **La PR n'est pas fusionnée** : fusion décidée à la revue de ce soir 20:00 avec Matt. Reste ensuite : redéploiement manuel Coolify (`besoinavocat-portail`) et provisionnement du compte avocat 6280.ca@gmail.com (accès Supabase + Coolify à confirmer : propriétaire ou Matt). — SOCIO, Agent Lévesque, 2026-11-14.
+
+
+
+## Espace avocat — 13 novembre 2026 (branche `claude/project-thread-llrshb`)
+
+Inscription des avocats avec essai gratuit de 14 jours à 0 $, sans carte ni Stripe, page `/avocat`, codes d'invitation pour rejoindre le dossier d'un client (D-034, [ESPACE-AVOCAT](ESPACE-AVOCAT.md)). 378/378 tests Node, 17/17 tests Python. Reste au technicien : redéploiement manuel depuis `main`, `BESOINAVOCAT_EMAIL_OTP_ENABLED=true` et signups courriel actifs chez le fournisseur; au propriétaire : choix du compte Stripe pour le paiement après l'essai.
+
 ## Réception du portail — 2026-11-07 08:02 UTC
 
 Signé **Codex**. Le propriétaire a demandé de fusionner, pousser et vérifier les dépôts **un par un**, en commençant par BESOINAVOCAT.

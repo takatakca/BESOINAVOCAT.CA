@@ -138,7 +138,7 @@ L'image Node ne contient ni Python ni `backup-corpus.py`. Le développeur exécu
 
 ## Contrôles après chaque déploiement
 
-D'abord, lire le rapport de préparation. Le serveur l'imprime dans les journaux du conteneur (Coolify → Logs) à chaque démarrage, juste après la ligne « BESOINAVOCAT pilote »; il s'obtient aussi à tout moment dans le terminal du conteneur : `node tools/deploy-readiness.mjs`. Ce rapport en lecture seule lit les mêmes variables et fichiers de `/data` que le serveur. Il n'affiche aucune valeur secrète et n'écrit rien. Il indique ligne par ligne :
+D'abord, lire le rapport de préparation. Le serveur l'imprime dans les journaux du conteneur (Coolify → Logs) à chaque démarrage, juste après la ligne « BESOINAVOCAT portail »; il s'obtient aussi à tout moment dans le terminal du conteneur : `node tools/deploy-readiness.mjs`. Ce rapport en lecture seule lit les mêmes variables et fichiers de `/data` que le serveur. Il n'affiche aucune valeur secrète et n'écrit rien. Il indique ligne par ligne :
 
 - le nombre de dossiers, de documents et d'habilitations;
 - les réglages de connexion manquants;
@@ -162,3 +162,32 @@ Après installation complète, le volume `/data` contiendra les bases SQLite (mo
 Archive vérifiable des données clients, à lancer depuis le dépôt sur le poste opérateur ou dans le conteneur :
 `python platform/tools/backup-corpus.py create --database /data/platform.sqlite --blobs /data/blobs --intake /data/intake.sqlite --output <archive-privee>.zip`.
 `--intake` ajoute la base des demandes publiques (chemin de `BESOINAVOCAT_INTAKE_DB_PATH`) à la même archive, sous `intake.sqlite`, avec son empreinte et ses décomptes dans le manifeste (version 2). `verify` et `restore` la contrôlent comme le reste; la restauration la dépose à côté de `platform.sqlite`. Sans `--intake`, les demandes ne sont pas sauvegardées. Les clés (session, connecteurs, pièces) et les grants ne sont jamais dans l'archive : les copier à part, dans un coffre privé. Avant d'y placer des dossiers juridiques réels, noter où se trouve physiquement le serveur : un hébergement hors Québec demande une évaluation des facteurs relatifs à la vie privée (Loi 25).
+
+## Relais sans erreur (approuvé par Matt le 1er décembre 2026)
+
+Depuis le lot 97, le portail finit ses requêtes avant de s'arrêter (SIGTERM, `BESOINAVOCAT_DRAIN_MS`, 5 s par défaut), garde `/api/health` à 200 pendant ce temps et garde les connexions 95 s. Il peut rester un 502 ou un 504 isolé pendant le relais, car Traefik envoie encore une requête à l'ancien conteneur. Pour l'éviter, on peut ajouter dans Coolify (Configuration, « Container Labels ») un nouvel essai Traefik :
+
+```
+traefik.http.middlewares.portail-retry.retry.attempts=3
+traefik.http.middlewares.portail-retry.retry.initialinterval=200ms
+```
+
+puis ajouter `portail-retry` à la liste `middlewares` du routeur https existant. Matt l'a approuvé le 1er décembre 2026 (15:41 et 15:43 UTC), en mode d'étiquettes **personnalisé** : Coolify ne permet pas d'ajouter ces lignes autrement. Conséquence : **Coolify ne régénère plus les étiquettes du portail**. Au changement de domaine ou de certificat (par exemple la bascule de besoinavocat.ca), il faut corriger les étiquettes à la main. Routeurs : `https-1-…` (portail.besoinavocat.ca) `middlewares=gzip-sse,portail-retry`; `https-0-…` (sslip.io) `middlewares=gzip-sse,0-fluzlqgkhifrgkmygknj4mjj-noindex,portail-retry`.
+
+## Relais vidéo TURN (lot 105, approuvé par Matt le 1er décembre 2026)
+
+Fichier prêt : `platform/deploy/coturn/docker-compose.yml` (coturn, réseau de l'hôte, secret partagé, refus de relayer vers les adresses privées ou locales).
+
+1. Coolify, projet BESOINAVOCAT, serveur vps1 : nouvelle ressource « Docker Compose », coller le fichier.
+2. Dans cette ressource, poser `TURN_SECRET` (au moins 32 caractères aléatoires, sans espace; jamais dans GitHub ni dans le clavardage).
+3. Pare-feu du serveur : ouvrir 3478 en TCP et UDP, et 49160 à 49200 en UDP.
+4. Dans le portail : `BESOINAVOCAT_TURN_SECRET` = la même valeur, et `BESOINAVOCAT_TURN_URLS=turn:31.220.96.134:3478?transport=udp,turn:31.220.96.134:3478?transport=tcp`, puis redéployer.
+5. Vérifier : un appel vidéo entre deux réseaux différents indique « relais » dans la salle; sinon, regarder les journaux de coturn.
+
+## Assistant du guide (lot 106)
+
+Le guide du portail répond aux questions sur l'usage du portail (jamais de conseil juridique), par l'API de Claude. Seule la question tapée est envoyée; rien n'est gardé de la question ni de la réponse. 40 questions par personne par 24 heures.
+
+- `BESOINAVOCAT_AI_API_KEY` : clé d'API créée par Matt dans console.anthropic.com (« API Keys »), collée par Matt dans Coolify (jamais dans le clavardage ni GitHub). Sans elle, le guide garde ses raccourcis et rien n'affiche « bientôt ».
+- facultatif `BESOINAVOCAT_AI_MODEL` (défaut `claude-opus-5-5`; `claude-haiku-5-5` coûte beaucoup moins cher).
+- Vérifier : `/api/health` indique `assistantConfigured: true`, puis poser une question dans le guide.

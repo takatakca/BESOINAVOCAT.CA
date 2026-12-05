@@ -125,7 +125,7 @@ function sqliteStore(config) {
     function seal(id, value, revision) {
       const iv = randomBytes(12), cipher = createCipheriv('aes-256-gcm', secret, iv);
       cipher.setAAD(aad(id, revision, value.expiresAt));
-      const bytes = Buffer.from(JSON.stringify({ accessToken: value.accessToken, subject: value.subject, tenantId: value.tenantId }));
+      const bytes = Buffer.from(JSON.stringify({ accessToken: value.accessToken, subject: value.subject, tenantId: value.tenantId, issuedAt: value.issuedAt }));
       try { const ciphertext = Buffer.concat([cipher.update(bytes), cipher.final()]); return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]); }
       finally { bytes.fill(0); }
     }

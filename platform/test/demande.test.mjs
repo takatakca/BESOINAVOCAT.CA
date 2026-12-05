@@ -183,8 +183,8 @@ test('every payload the page builds is accepted unchanged by the real intake ser
   assert.deepEqual(municipal.questionnaire.answers, { topic: 'permit', municipalRole: 'resident', writtenDecision: 'no' }); assert.deepEqual(municipal.otherParties, { status: 'unknown' });
   const contact = plain(api.payloadFrom({ ...api.initialState('client', 'en', false), domain: 'civil', region: 'estrie', name: 'Synthetic', email: 'contact@example.test', consent: true }));
   assert.equal(contact.consentVersion, CONSENT_VERSION); assert.equal('summary' in contact, false);
-  const lawyer = plain(api.payloadFrom({ ...api.initialState('professional', 'fr', true), domain: 'business', region: 'montreal', periodicity: 'weekly', name: 'Avocate', email: 'lawyer@example.test', consent: true }));
-  assert.equal(lawyer.periodicity, 'weekly'); assert.equal('summary' in lawyer, false);
+  const lawyer = plain(api.payloadFrom({ ...api.initialState('professional', 'fr', true), domain: 'business', region: 'montreal', periodicity: 'yearly', name: 'Avocate', email: 'lawyer@example.test', consent: true }));
+  assert.equal(lawyer.periodicity, 'yearly'); assert.equal('summary' in lawyer, false);
   for (const payload of [detailed, noDeadline, slots, criminal, business, municipal, contact, lawyer]) assert.equal(service.receive(payload, randomUUID(), PORTAL).status, 'received');
 });
 
@@ -197,8 +197,8 @@ test('service state comes only from matching consent versions; preselection read
   assert.deepEqual(plain(api.serviceFrom(stale)), { open: true, requestMode: false });
   for (const bad of [null, {}, { intake: { enabled: 'true' } }, 'x']) assert.deepEqual(plain(api.serviceFrom(bad)), { open: false, requestMode: false });
   assert.deepEqual(plain(api.preselection('?domaine=family&lang=en')), { domain: 'family', language: 'en' });
-  assert.deepEqual(plain(api.preselection('?role=professional&formule=weekly')), { role: 'professional', periodicity: 'weekly' });
-  assert.deepEqual(plain(api.preselection('?domaine=__proto__&email=a@b.c&name=x&lang=de&formule=yearly')), {});
+  assert.deepEqual(plain(api.preselection('?role=professional&formule=yearly')), { role: 'professional', periodicity: 'yearly' });
+  assert.deepEqual(plain(api.preselection('?domaine=__proto__&email=a@b.c&name=x&lang=de&formule=weekly')), {});
 });
 
 test('idempotent attempts keep one key per exact body and receipts must match the exact contract', () => {
@@ -224,12 +224,13 @@ test('the page is static, script-free in markup and served with the strict CSP',
   t.after(async () => { if (app.listening) await new Promise((resolve) => app.close(resolve)); await rm(root, { recursive: true, force: true }); });
   app.listen(0, '127.0.0.1'); await once(app, 'listening');
   const base = `http://127.0.0.1:${app.address().port}`;
-  for (const [route, type] of [['/demande', 'text/html'], ['/demande/', 'text/html'], ['/demande.js', 'text/javascript'], ['/demande.css', 'text/css'], ['/fonts/inter-latin.woff2', 'font/woff2'], ['/fonts/montserrat-latin.woff2', 'font/woff2'], ['/fonts/jetbrains-mono-latin.woff2', 'font/woff2'], ['/brand/besoinavocat-logo.png', 'image/png']]) {
+  for (const [route, type] of [['/demande', 'text/html'], ['/demande/', 'text/html'], ['/demande.js', 'text/javascript'], ['/demande.css', 'text/css'], ['/fonts/inter-latin.woff2', 'font/woff2'], ['/fonts/montserrat-latin.woff2', 'font/woff2'], ['/fonts/jetbrains-mono-latin.woff2', 'font/woff2'], ['/brand/besoinavocat-logo.png', 'image/png'], ['/aide', 'text/html'], ['/aide/', 'text/html'], ['/aide/zoom', 'text/html'], ['/securite', 'text/html'], ['/aide.css', 'text/css'], ['/confidentialite', 'text/html'], ['/conditions', 'text/html'], ['/suppression-compte', 'text/html']]) {
     const response = await fetch(base + route);
     assert.equal(response.status, 200, route);
     assert.match(response.headers.get('content-type'), new RegExp(type));
     assert.match(response.headers.get('content-security-policy'), /script-src 'self'/);
-    assert.equal(response.headers.get('cache-control'), 'no-store');
+    // Lot 88 : polices, logo et feuilles partagées sont revalidés (ETag); la page de demande et ses fichiers restent no-store.
+    assert.equal(response.headers.get('cache-control'), /^\/(?:fonts|brand)\/|^\/aide\.css$/u.test(route) ? 'no-cache' : 'no-store', route);
     await response.arrayBuffer();
   }
   assert.equal((await fetch(base + '/demande.html')).status, 404);
@@ -253,4 +254,37 @@ test('a same-origin page submission is received without any cookie or credential
   const withCookie = await fetch(base + '/api/intake', { method: 'POST', body: attempt.body,
     headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'Idempotency-Key': randomUUID(), Origin: PORTAL, Cookie: '__Host-ba_session=synthetic' } });
   assert.equal(withCookie.status, 403);
+});
+
+// Passage vers le tableau de bord (18 nov 2026) : la page ne garde que le domaine (?domaine=) et le résumé (#resume=, jamais envoyé
+// au serveur) dans le lien « Créer mon tableau de bord », qui mène à /?signup=1 (ouverture directe de l'inscription dans app.js).
+test('handoffFrom and dashboardUrl carry every answer of a client request to the dashboard, in the fragment only (owner, 2026-11-30)', () => {
+  const full = detailedState({ domain: 'civil', answers: { topic: 'debt', notice: 'received', amountBand: 'under_5000' }, summary: '  Résumé fictif de la situation.\r\n ', name: 'Personne Fictive', email: 'fictif@example.test', phone: '514 555-0100', otherPartiesNames: 'Partie adverse fictive', hasDeadline: 'yes', deadline: in30days(), contactPreference: 'email' });
+  const handoff = plain(api.handoffFrom(full));
+  assert.equal(handoff.domain, 'civil');
+  assert.equal(handoff.summary, 'Résumé fictif de la situation.');
+  assert.equal(handoff.name, 'Personne Fictive');
+  assert.equal(handoff.email, 'fictif@example.test');
+  assert.equal(handoff.phone, '514 555-0100');
+  assert.deepEqual(handoff.answers, { topic: 'debt', notice: 'received', amountBand: 'under_5000' });
+  assert.deepEqual(handoff.otherParties, { status: 'named', names: 'Partie adverse fictive' });
+  assert.deepEqual(handoff.legalAid, { interest: 'check', household: 'single', income: 'under_30000' });
+  assert.deepEqual(handoff.availability, { asap: true });
+  assert.deepEqual(handoff.contactTimes, ['morning', 'evening']);
+  assert.equal(handoff.deadline, in30days());
+  assert.equal(handoff.region, 'laval');
+  assert.equal(api.handoffFrom({ ...full, role: 'professional' }), null, 'a professional interest leaves nothing');
+  assert.equal(api.handoffFrom({ ...full, domain: '', summary: '', name: '', email: '' }), null, 'nothing to carry');
+  assert.equal(api.handoffFrom(null), null);
+  const url = api.dashboardUrl(full);
+  assert.ok(url.startsWith('/?signup=1&domaine=civil#demande='), url);
+  const query = url.slice(0, url.indexOf('#'));
+  assert.ok(!query.includes('Fictive') && !query.includes('example.test') && !query.includes('adverse'), 'nothing personal in the part sent to the server');
+  assert.deepEqual(JSON.parse(decodeURIComponent(url.slice(url.indexOf('#demande=') + 9))), handoff);
+  assert.equal(JSON.parse(decodeURIComponent(api.dashboardUrl({ ...full, domain: 'pas-un-domaine', summary: 'x'.repeat(2000) }).split('#demande=')[1])).summary.length, 1500);
+  assert.equal(api.dashboardUrl({ ...full, role: 'professional' }), '/?signup=1');
+  assert.equal(api.DASHBOARD_URL, '/?signup=1');
+  assert.ok(script.includes("escaped('dashboardButton')") && script.includes('dashboardBlock('), 'the page renders the dashboard button on receipt and while intake is closed');
+  assert.ok(script.includes("escaped('toDashboard')") && script.includes('global.location.assign(dashboardUrl(state))'), 'while intake is closed, the last step opens the dashboard with the answers');
+  for (const lang of ['fr', 'en']) for (const key of ['dashboardTitle', 'dashboardButton', 'dashboardText', 'dashboardClosed', 'toDashboard', 'contactDashboard']) assert.equal(typeof api.COPY[lang][key], 'string');
 });

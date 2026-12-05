@@ -102,7 +102,30 @@ test('phone calls and video report MIMT and TURN settings by name only', t => {
     BESOINAVOCAT_TURN_URLS: 'turn:turn.example.test:3478', BESOINAVOCAT_TURN_SECRET: 'turnsecrethiddenvalue' }));
   assert.match(on, /2 lawyer\(s\) answer the public line/u);
   assert.match(on, /TURN relay configured/u);
+  assert.match(on, /Public number is set and valid/u);
   assert.doesNotMatch(on, /hidden|5550100/u);
+  const mimt = { BESOINAVOCAT_MIMT_API_KEY: 'mimt_pk_hiddenhiddenhidden', BESOINAVOCAT_MIMT_WEBHOOK_SECRET: 'whsec_hiddenhiddenhidden' };
+  for (const value of ['+18553286228', '(855) 328-6228', '1 855 328 6228']) assert.deepEqual(fails(readiness({ ...env, ...mimt, BESOINAVOCAT_MIMT_PUBLIC_NUMBER: value })), []);
+  const vanity = fails(readiness({ ...env, ...mimt, BESOINAVOCAT_MIMT_PUBLIC_NUMBER: '(855) 3-AVOCAT' }));
+  assert.equal(vanity.length, 1);
+  assert.match(vanity[0].message, /BESOINAVOCAT_MIMT_PUBLIC_NUMBER is not a 10-digit/u);
+  assert.match(report(readiness({ ...env, BESOINAVOCAT_MIMT_PUBLIC_NUMBER: '+18553286228' })), /set but the MIMT key or webhook secret is missing/u);
+});
+
+test('Amazon purchases report the shared key by name only and warn while the test sandbox is open', t => {
+  const { env } = fixture(t);
+  assert.match(report(readiness(env)), /WARN amazon +BESOINAVOCAT_AMAZON_SHARED_SECRET is not set/u);
+  const secret = 'amazonsharedhiddenvalue0123456789';
+  const on = report(readiness({ ...env, BESOINAVOCAT_AMAZON_SHARED_SECRET: secret }));
+  assert.match(on, /OK +amazon +Amazon shared key is set/u);
+  for (const sku of ['ca.besoinavocat.membre.annuel', 'ca.besoinavocat.membre.mensuel', 'ca.besoinavocat.premium.mensuel', 'ca.besoinavocat.premium.semestriel']) assert.ok(on.includes(sku), sku);
+  assert.ok(!on.includes('ca.besoinavocat.premium.annuel'), 'the term above the Amazon price cap is not listed');
+  assert.doesNotMatch(on, /hidden|SANDBOX/u);
+  assert.match(fails(readiness({ ...env, BESOINAVOCAT_AMAZON_SHARED_SECRET: 'short' }))[0].message, /is not usable/u);
+  const sandbox = readiness({ ...env, BESOINAVOCAT_AMAZON_SHARED_SECRET: secret, BESOINAVOCAT_AMAZON_RVS_SANDBOX: 'true' });
+  assert.deepEqual(fails(sandbox), []);
+  assert.match(report(sandbox), /WARN amazon +BESOINAVOCAT_AMAZON_RVS_SANDBOX is true: App Tester/u);
+  assert.match(report(readiness({ ...env, BESOINAVOCAT_AMAZON_RVS_SANDBOX: '1' })), /has no effect/u);
 });
 
 test('the document key is reported without blocking when absent and blocks when unusable', t => {

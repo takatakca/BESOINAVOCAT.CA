@@ -235,3 +235,6 @@ Les instructions et statuts ci-dessous décrivent l'ancienne livraison d'orienta
 ## Clôture du lot contact et WordPress 0.2.1
 
 WordPress 0.2.1 installé avec succès; contrôle visuel final du bloc prix ouvert et funnel désactivé. Backend v1 à `identityConfigured: false`; v2 bloquée par l'antivirus, sans contournement. Aucun accès réel au corpus validé. Voir [INTAKE_QA.md](INTAKE_QA.md) et [WORDPRESS_QA.md](WORDPRESS_QA.md).
+
+## 5 décembre 2026 — mise en service du portail (fil « Portal go-live steps »)
+Liste exacte des gestes restants du propriétaire (ligne MIMT publique, abonnements Amazon, Submit IAP, copie du .pem) : [GO-LIVE-PORTAIL-2026-12-05.md](GO-LIVE-PORTAIL-2026-12-05.md). `/api/health` annonce maintenant `telephonyConfigured`, `publicLine`, `amazonBilling`, `amazonSandbox`; `deploy-readiness` vérifie le numéro public et la clé Amazon. Les PR 238 et 239 restent ouvertes (autres fils).

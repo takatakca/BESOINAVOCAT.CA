@@ -282,3 +282,17 @@ test('renewals and cancellations follow Amazon; a lapsed receipt stops counting 
   const closed = (await f.request('/api/billing', { cookie: client })).json;
   assert.deepEqual([closed.plan.id, closed.subscriptions.premium.status, closed.subscriptions.premium.store], ['free', 'canceled', 'amazon']);
 });
+
+test('/api/health says whether Amazon purchases are open and whether the test sandbox is, without the key', async t => {
+  const closed = await fixture(t, { env: { ...STRIPE_ENV, BESOINAVOCAT_AMAZON_RVS_SANDBOX: 'true' } });
+  const off = (await closed.request('/api/health')).json;
+  assert.equal(off.amazonBilling, false);
+  assert.equal(off.amazonSandbox, false, 'the sandbox flag means nothing without the shared key');
+  const open = await fixture(t, { env: AMAZON_ENV });
+  const on = await open.request('/api/health');
+  assert.equal(on.json.amazonBilling, true);
+  assert.equal(on.json.amazonSandbox, false);
+  assert.ok(!on.text.includes(SECRET));
+  const testing = await fixture(t, { env: { ...AMAZON_ENV, BESOINAVOCAT_AMAZON_RVS_SANDBOX: 'true' } });
+  assert.equal((await testing.request('/api/health')).json.amazonSandbox, true);
+});

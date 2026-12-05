@@ -10,6 +10,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { reviewerDirectory } from '../lib/intake.mjs';
 import { apiKeyConfiguration } from '../lib/api-keys.mjs';
+import { telephonyConfiguration } from '../lib/telephony.mjs';
+import { AMAZON_SHARED_SECRET_NAME, amazonCatalog, amazonConfiguration } from '../lib/billing-amazon.mjs';
 
 function httpsOrigin(value) {
   if (typeof value !== 'string' || value.length > 300) return null;
@@ -173,10 +175,20 @@ export function readiness(env = process.env) {
   if (mimtMissing.length) add('warn', 'calls', `Phone calls are off: ${mimtMissing.join(' and ')} not set.`);
   else add('ok', 'calls', 'MIMT key and webhook secret are set (MIMT still checks their validity on the first call).');
   if (!env.BESOINAVOCAT_MIMT_PUBLIC_NUMBER) add('warn', 'calls', 'BESOINAVOCAT_MIMT_PUBLIC_NUMBER is not set: the public line does not ring the team.');
+  else if (telephonyConfiguration(env).publicNumberInvalid) add('fail', 'calls', 'BESOINAVOCAT_MIMT_PUBLIC_NUMBER is not a 10-digit Canadian or US number (expected form +1XXXXXXXXXX): the server ignores it and the public line does not ring the team.');
+  else add(mimtMissing.length ? 'warn' : 'ok', 'calls', mimtMissing.length ? 'BESOINAVOCAT_MIMT_PUBLIC_NUMBER is set but the MIMT key or webhook secret is missing: the public line stays off.' : 'Public number is set and valid. It is in service once MIMT accepts the team group on it with an active lawyer (/api/health then says publicLine: true); after changing the number, a team lawyer synchronizes the group in « Équipe ».');
   let team = [];
   try { team = JSON.parse(env.BESOINAVOCAT_TEAM_MEMBERS || '[]'); } catch { team = null; }
   if (!Array.isArray(team)) add('warn', 'calls', 'BESOINAVOCAT_TEAM_MEMBERS is not a JSON array of "tenantId/subject".');
   else add(team.length ? 'ok' : 'warn', 'calls', `${team.length} lawyer(s) answer the public line (BESOINAVOCAT_TEAM_MEMBERS).`);
+  // Amazon Appstore purchases of the native app (Receipt Verification Service). Names and counts only.
+  const amazon = amazonConfiguration(env);
+  if (!env[AMAZON_SHARED_SECRET_NAME]) add('warn', 'amazon', `${AMAZON_SHARED_SECRET_NAME} is not set: the Amazon app cannot sell Membre or Premium (the screen says purchases are not open yet).`);
+  else if (!amazon.configured) add('fail', 'amazon', `${AMAZON_SHARED_SECRET_NAME} is not usable (16 to 512 printable characters, no space): Amazon purchases stay closed.`);
+  else add('ok', 'amazon', `Amazon shared key is set. Console terms the portal recognizes: ${amazonCatalog().filter(term => term.withinCap).map(term => term.sku).join(', ')}.`);
+  if (env.BESOINAVOCAT_AMAZON_RVS_SANDBOX === 'true') add('warn', 'amazon', 'BESOINAVOCAT_AMAZON_RVS_SANDBOX is true: App Tester (test) receipts activate real plans. Remove it before the app is resubmitted to Amazon.');
+  else if (env.BESOINAVOCAT_AMAZON_RVS_SANDBOX) add('warn', 'amazon', 'BESOINAVOCAT_AMAZON_RVS_SANDBOX is set to something other than "true": it has no effect. Remove it.');
+
   if (!env.BESOINAVOCAT_TURN_URLS || !env.BESOINAVOCAT_TURN_SECRET)
     add('warn', 'video', 'No TURN relay (BESOINAVOCAT_TURN_URLS and BESOINAVOCAT_TURN_SECRET): video may fail on strict office or mobile networks.');
   else add('ok', 'video', 'TURN relay configured for video.');

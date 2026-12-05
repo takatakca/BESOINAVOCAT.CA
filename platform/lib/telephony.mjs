@@ -105,7 +105,7 @@ export function telephonyConfiguration(env = process.env) {
   try { publicNumber = env.BESOINAVOCAT_MIMT_PUBLIC_NUMBER ? normalizePhone(env.BESOINAVOCAT_MIMT_PUBLIC_NUMBER) : null; } catch { publicNumber = null; }
   const ready = Boolean(apiKey && webhookSecret && apiBase);
   return Object.freeze({ ready, provider: 'mimt', apiKey: ready ? apiKey : null, webhookSecret: ready ? webhookSecret : null, apiBase,
-    huntGroup, publicNumber, team: Object.freeze(teamMembers(env.BESOINAVOCAT_TEAM_MEMBERS)),
+    huntGroup, publicNumber, publicNumberInvalid: Boolean(env.BESOINAVOCAT_MIMT_PUBLIC_NUMBER) && !publicNumber, team: Object.freeze(teamMembers(env.BESOINAVOCAT_TEAM_MEMBERS)),
     missing: Object.freeze([!apiKey && 'BESOINAVOCAT_MIMT_API_KEY', !webhookSecret && 'BESOINAVOCAT_MIMT_WEBHOOK_SECRET', !apiBase && 'BESOINAVOCAT_MIMT_API_BASE'].filter(Boolean)) });
 }
 
@@ -497,6 +497,13 @@ export function createTelephony({ db, access, audit, store, config = telephonyCo
     audit(user, null, 'telephony.team_synced', null, { members: members.length });
     return teamConsole(user);
   }
+  // The public line is « in service » only on proof: key and secret set, a valid public number, at least one team lawyer,
+  // and MIMT has accepted the hunt group on that very number with at least one active lawyer (last successful sync). Never from configuration alone.
+  function publicLine() {
+    if (!config.ready || !config.publicNumber || !config.team.length) return false;
+    const group = json(state('huntGroup'));
+    return group?.did === config.publicNumber && group.members > 0;
+  }
   function teamConsole(user) {
     teamOnly(user);
     const members = config.team.map(m => {
@@ -685,7 +692,7 @@ export function createTelephony({ db, access, audit, store, config = telephonyCo
     return { call: publicCall(row, user), events: sql('SELECT status, at, source, details FROM telephony_events WHERE callId=? ORDER BY at, rowid').all(row.id).map(e => ({ ...e, details: json(e.details, {}) })) };
   }
 
-  return Object.freeze({ configured: () => config.ready, overview, savePhone, removePhone,
+  return Object.freeze({ configured: () => config.ready, publicLine, overview, savePhone, removePhone,
     registerMember, requestLink, refreshMember, chooseLine, setAvailability, unlink, deactivate,
     participants, listCalls, startCaseCall, addCallTime, recording,
     teamConsole, syncHuntGroup, teamCallback, teamRecording, refreshCredits, syncCalls,

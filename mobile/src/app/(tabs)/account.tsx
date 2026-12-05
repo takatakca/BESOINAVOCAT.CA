@@ -8,6 +8,7 @@ import { Card, Eyebrow, Row, Screen } from '../../components/ui';
 import { Monogram } from '../../components/Logo';
 import { useSession } from '../../lib/session';
 import { LINKS } from '../../lib/config';
+import { isAmazonBuild } from '../../../modules/amazon-iap';
 import { colors, fonts, type } from '../../lib/theme';
 
 export default function Account() {
@@ -44,9 +45,11 @@ export default function Account() {
 
       <Eyebrow>Mon espace</Eyebrow>
       <Card style={{ paddingVertical: 4, marginBottom: 22 }}>
-        <Row icon="star" title="Forfaits" subtitle="Votre forfait, votre espace utilisé" onPress={() => router.push('/plans')} />
-        {isLawyer ? <Row icon="briefcase" title="Dossiers prêts à accepter" onPress={() => router.push('/ready')} /> : null}
-        <Row icon="globe" title="Ouvrir le portail Web" subtitle="Toutes les fonctions avancées" onPress={() => open(LINKS.web)} last />
+        <Row icon="star" title="Forfaits" subtitle="Votre forfait, votre espace utilisé" onPress={() => router.push('/plans')} last={isAmazonBuild && !isLawyer} />
+        {isLawyer ? <Row icon="briefcase" title="Dossiers prêts à accepter" onPress={() => router.push('/ready')} last={isAmazonBuild} /> : null}
+        {/* Version Amazon : aucun lien vers le portail Web, où les forfaits se paient par carte. Amazon exige que les
+            abonnements numériques passent par son achat intégré (refus du 1er décembre 2026). */}
+        {isAmazonBuild ? null : <Row icon="globe" title="Ouvrir le portail Web" subtitle="Toutes les fonctions avancées" onPress={() => open(LINKS.web)} last />}
       </Card>
 
       <Eyebrow>Sécurité</Eyebrow>

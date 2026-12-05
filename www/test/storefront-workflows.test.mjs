@@ -136,14 +136,13 @@ test('the cookie banner is in French and only its own labels change', async () =
   assert.equal(outside(built), outside(page));
 });
 
-test('consent is kept in the visitor cookie instead of the missing WordPress endpoint', () => {
-  const script = read('overrides/assets/consent-local.js');
-  const saved = [];
-  const window = { cookieadmin_save_consent_cookie: (preference, days, id) => saved.push({ preference, days, id }), crypto: { randomUUID: () => 'id-1' } };
-  runInNewContext(script, { window });
-  assert.equal(window.cookieadmin_pro_set_consent({ reject: 'true' }, 365), true);
-  assert.deepEqual(saved, [{ preference: { reject: 'true' }, days: 365, id: 'id-1' }]);
-  assert.doesNotMatch(script.replace(/^\s*\/\/.*$/gm, ''), /XMLHttpRequest|fetch\(|admin-ajax/);
+test('no page, script or rule names wp-login or wp-admin, and the cookie banner has no local override', () => {
+  const bridge = read('overrides/assets/static-bridge.js');
+  assert.doesNotMatch(bridge, /wp-login|wp-admin/);
+  assert.equal(existsSync(fileURLToPath(new URL('overrides/assets/consent-local.js', root))), false);
+  assert.doesNotMatch(read('build.mjs'), /consent-local/);
+  assert.doesNotMatch(read('nginx.conf'), /wp-login|wp-admin/);
+  assert.doesNotMatch(read('parity/robots.txt'), /wp-admin/);
 });
 
 test('search metadata: French language, one h1, description, Open Graph and JSON-LD, visible text unchanged', async () => {
@@ -189,7 +188,7 @@ test('exact copy: a MetForm submission opens the professional portal page and a 
 test('exact copy is the default style: no destination added, no heading, language or head change, no form notice', () => {
   assert.match(source, /const EXACT = !LEGAL;/);
   assert.match(source, /EXACT \? html : wireButtons\(/);
-  assert.match(source, /repairKnownReferences\(html, \{ loginLinks: false \}\)/);
+  assert.match(source, /repairKnownReferences\(html\)/);
   assert.match(source, /if \(!EXACT && pagePath\.endsWith/);
   assert.match(source, /\(EXACT \? html : prepareLegacyForms\(html\)\)/);
 });

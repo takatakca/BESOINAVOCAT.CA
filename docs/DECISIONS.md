@@ -449,3 +449,9 @@ SQLite et les blobs privés servent au pilote sur un même hôte; les sessions c
 - Playwright/Chromium sur les quatre tailles est exécuté à chaque push et PR; ses captures sont conservées comme artéfacts GitHub.
 - Les captures ont révélé un symbole masqué et des titres de carte disproportionnés, corrigés dans les commits `22e8970` et `2cd5be9`.
 - Cette QA automatisée ne remplace ni NVDA/VoiceOver ni les validations légales et métier BA-009/BA-010.
+
+## D-034 — Aucune trace de wp-login / wp-admin; bandeau de cookies comme en production (5 décembre 2026)
+- Il n'y a aucun WordPress : plus de lien, d'adresse, de redirection ni de règle qui nomme `wp-login` ou `wp-admin` dans `www/` (pages, nginx, robots.txt, CI, vérificateur).
+- Les liens « mot de passe oublié » et « inscription » de `/log-in/` mènent au portail; l'action du formulaire de connexion vise le portail.
+- L'adresse d'enregistrement du bandeau de cookies devient la racine du site, sans gestionnaire : l'enregistrement échoue comme en production. `consent-local.js` est supprimé.
+- Limite : noms de variables CSS `--wp-admin-*` et un test de chaîne dans un fichier tiers minifié d'Elementor sont laissés tels quels.

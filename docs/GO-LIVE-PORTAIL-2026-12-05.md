@@ -1,6 +1,6 @@
 # Mise en service du portail — numéro public MIMT et achats Amazon (5 décembre 2026)
 
-Constat du fil « Portal go-live steps », sur `main` `0c6df35`. Aucun secret ici : seulement des noms de variables.
+Constat du fil « Portal go-live steps », départ sur `main` `0c6df35`, puis `main` `1c7cdb1` (PR 238 et 239 fusionnées entre-temps). Aucun secret ici : seulement des noms de variables.
 Les cases ☐ sont des gestes du propriétaire; rien ci-dessous n'est « fait » sans la preuve indiquée.
 
 ## A. Numéro public MIMT — (855) 328-6228
@@ -42,13 +42,11 @@ La clé partagée se lit sous `BESOINAVOCAT_AMAZON_SHARED_SECRET` seulement.
 | Aucun moyen de voir à distance si Amazon est ouvert, ni si le bac à sable (reçus de test) est resté ouvert. | `/api/health` : `amazonBilling`, `amazonSandbox` (booléens; `amazonSandbox` vrai seulement si la clé est posée **et** `BESOINAVOCAT_AMAZON_RVS_SANDBOX=true`). |
 | `deploy-readiness` ne disait rien d'Amazon. | Ligne `amazon` : clé absente (WARN), clé inutilisable (FAIL), clé posée (OK, liste des SKU acceptés sous le plafond), bac à sable ouvert (WARN « à retirer avant la resoumission »). |
 
-**À signaler (non corrigé ici, hors du périmètre de cette PR) :** la PR 238 (mode `?app=amazon` des pages d'aide et
-retrait du lien « Ouvrir le portail Web ») est **encore ouverte** et la fiche de la PR 239 suppose que la version Amazon
-n'a aucun lien de paiement externe. La resoumission dépend donc de sa fusion et d'un redéploiement. PR 239 est aussi ouverte.
+**État du dépôt :** les PR 238 (mode `?app=amazon`, retrait du lien « Ouvrir le portail Web ») et 239 (fiche IAP) sont fusionnées dans `main`. Le mode Amazon des pages d'aide n'est en ligne qu'après un redéploiement du portail.
 
 **Gestes restants (propriétaire seulement) :**
 
-1. ☐ Fusionner les PR 238 et 239 (et cette PR), puis Redeploy du portail; vérifier `https://portail.besoinavocat.ca/conditions?app=amazon`.
+1. ☐ Fusionner cette PR, puis Redeploy du portail (met en ligne `?app=amazon` de la PR 238); vérifier `https://portail.besoinavocat.ca/conditions?app=amazon`.
 2. ☐ **Console Amazon → BesoinAvocat → In-App Items → Subscription** :
    - Premium (`ca.besoinavocat.premium`) : termes `…premium.mensuel` (63,70 $ CAD, Monthly) et `…premium.semestriel` (253,50 $ CAD, Semi-Annually), essai gratuit 14 jours chacun. Pas de terme annuel.
    - Membre (`ca.besoinavocat.membre`) : termes `…membre.mensuel` (24,70 $, Monthly) et `…membre.annuel` (195,00 $, Annually), essai 14 jours chacun.

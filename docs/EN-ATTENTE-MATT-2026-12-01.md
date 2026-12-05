@@ -54,3 +54,42 @@ hors du web (archive réversible). **Geste de Matt, au choix :** dire s'il faut 
   à l'APK Amazon sur le PC, juste avant la signature (la CI vérifie ce chemin avec une fausse clé jetable).
 - **Gestes de Matt après :** signer le nouvel APK sur le PC (SIGNER.bat), puis dire oui à l'envoi des abonnements
   (Submit IAP) et de l'app à Amazon.
+- **État au 2 décembre 2026 (fil « Connecter et activer toutes les intégrations ») :**
+  - Premium et Membre : tous les champs sont remplis (titre, description, icônes, SKU, prix, essai de 14 jours).
+    La console calcule « Ready for Submission » et le bouton Submit IAP est actif. Le mot « Incomplete » affiché sur
+    le terme Monthly et dans la liste est seulement l'état enregistré « pas encore soumis » : il change au Submit.
+  - Nouvelle version de l'app créée en brouillon (Release Tracks, « Add Upcoming Version », release
+    `amzn1.devportal.apprelease.9f428eec803c450f9da025661b4a4751`). Notes de version et instructions aux testeurs
+    remplies en anglais seulement (règle Amazon du 21 novembre), enregistrées automatiquement par la console.
+    Le fichier de l'ancienne version (BesoinAvocat.aab, code 1, refusé) y est encore : Matt le remplace par le nouvel
+    APK signé (bouton « Replace », sélecteur de fichier = geste de Matt).
+  - Correctif de l'app : la version Amazon n'affiche plus « Ouvrir le portail Web » dans Mon compte (le portail
+    vend les forfaits par carte, ce qu'Amazon refuse). Test ajouté. **Prendre le kit `besoinavocat-store-kit` de la
+    CI qui suit ce correctif, pas celui du run 46766049087.**
+  - Risque restant, signalé le 2 décembre : les pages Conditions et Aide (liens obligatoires) mènent encore au site, où
+    l'on peut payer par carte. Les conditions ne parlent pas encore des achats faits par Amazon : texte juridique, à
+    faire relire par Matt ou un avocat.
+  - **Corrigé le 4 décembre (PR 238)** : la version Amazon ouvre Aide, Conditions, Confidentialité et Suppression du
+    compte avec `?app=amazon`. Le portail (`platform/public/app-mode.js`) y retire alors tout lien vers le portail, les
+    forfaits et l'inscription, et affiche en tête : les forfaits de l'app Amazon s'achètent uniquement par l'achat
+    intégré d'Amazon; renouvellement et annulation dans le compte Amazon. Le texte des conditions n'est pas modifié
+    (la phrase sur Amazon dans les conditions elles-mêmes reste à faire relire). Sans `?app=amazon`, rien ne change.
+  - **Ordre pour la resoumission** : 1. Matt fusionne la PR 238; 2. le fil redéploie le portail (sinon le mode Amazon
+    n'est pas encore en ligne) et le vérifie en direct; 3. Matt prend le kit `besoinavocat-store-kit` de la CI qui
+    suit le dernier commit de la PR 238 (ou de main après la fusion), signe avec SIGNER.bat, clique « Replace » dans le
+    brouillon et dit « soumets ».
+
+## 4. Numéro MIMT public du portail (2 décembre 2026)
+
+- Le port du (855) 328-6228 vers Twilio se termine le 2 décembre entre 11 h 30 et 13 h 00 (heure de l'Est),
+  soit 16 h 30 à 18 h 00 UTC.
+- Après le port, le fil « Connecter et activer toutes les intégrations » pose `BESOINAVOCAT_MIMT_PUBLIC_NUMBER=+18553286228`
+  dans Coolify (portail, production), redéploie (workflow « BesoinAvocat Coolify deploy », cible portal) et vérifie la
+  santé. Un rappel est programmé vers 18 h 05 UTC. Aucun geste de Matt, sauf l'appel de test réel.
+- **État au 3 décembre 2026, 08 h 00 UTC (fait)** : port terminé dans Twilio le 2 décembre à 12 h 59 (relayé par
+  Taktak). La variable n'existait pas encore : `BESOINAVOCAT_MIMT_PUBLIC_NUMBER=+18553286228` est créée dans Coolify
+  (portail, production) ; workflow de déploiement lancé sur main `0c6df35` (run 47062157409, succès) ; déploiement Coolify
+  réussi en 1 min 45 ; `/api/health` répond 200 « ok ». Le portail affiche ce numéro comme « 855 328-6228 ».
+- **Reste à Matt** : l'appel de test réel au (855) 3-AVOCAT, et un coup d'œil connecté au panneau « Équipe · appel de
+  groupe », qui doit montrer « Numéro public 855 328-6228 » (cette route est réservée aux comptes connectés, Claude ne
+  peut pas la lire sans session).

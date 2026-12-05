@@ -51,6 +51,7 @@ for source, target, title in PAGES:
   <meta name="theme-color" content="#f8f6ef">
   <title>{html.escape(title)} | BesoinAvocat</title>
   <link rel="stylesheet" href="/aide.css">
+  <script src="/app-mode.js" defer></script>
 </head>
 <body>
   <!-- Généré par scripts/legal-pages.py à partir de docs/legal/{source}. Ne pas modifier à la main. -->

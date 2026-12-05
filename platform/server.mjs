@@ -104,6 +104,8 @@ const assets = new Map([
   ['/securite', ['securite.html', 'text/html; charset=utf-8']],
   ['/securite/', ['securite.html', 'text/html; charset=utf-8']],
   ['/aide.css', ['aide.css', 'text/css; charset=utf-8']],
+  // Version Amazon de l'app : pages d'aide et légales sans lien vers les forfaits payés par carte (?app=amazon).
+  ['/app-mode.js', ['app-mode.js', 'text/javascript; charset=utf-8']],
   // Grille publique des forfaits (lib/pricing.mjs, docs/MONETISATION.md).
   ['/forfaits', ['forfaits.html', 'text/html; charset=utf-8']],
   ['/forfaits/', ['forfaits.html', 'text/html; charset=utf-8']],

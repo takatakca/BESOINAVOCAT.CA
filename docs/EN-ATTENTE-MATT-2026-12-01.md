@@ -41,6 +41,14 @@ besoinavocat.ca et www mènent au portail (vérifié en ligne, certificats valid
 hors du web (archive réversible). **Geste de Matt, au choix :** dire s'il faut effacer pour de bon l'archive et la base
 `bolonca_wp817` (irréversible) ou les garder un temps. L'hébergement MochaHost reste (zone DNS, courriel, autres sites).
 
+**Mise à jour du 5 décembre 2026 (12 h 45 UTC) :** Matt a dit (05:58 UTC) « supprime seulement les fichiers WordPress,
+rien d'autre ». Revérifié en direct avant : MX `0 mail.besoinavocat.ca`, courriel chez MochaHost, apex et www en 301
+vers le portail. Le geste se fera dans le Gestionnaire de fichiers cPanel, vers la corbeille (le moins destructif), sur
+le seul dossier `ARCHIVE-wordpress-besoinavocat-2026-12-01`. On garde la base `bolonca_wp817` (ce n'est pas un fichier),
+la page de redirection de `/home/bolonca/besoinavocat.ca`, le courriel, le domaine supplémentaire, la zone DNS et le
+compte. **Geste de Matt :** se reconnecter à MochaHost (clients.mochahost.com) : la session a expiré et Claude ne tape
+pas de mot de passe.
+
 ## 3. Paiement Amazon de l'app (PR 235)
 
 - Fait : le portail lit la clé partagée Amazon sous `BESOINAVOCAT_AMAZON_SHARED_SECRET`, le seul nom posé en
@@ -78,6 +86,14 @@ hors du web (archive réversible). **Geste de Matt, au choix :** dire s'il faut 
     n'est pas encore en ligne) et le vérifie en direct; 3. Matt prend le kit `besoinavocat-store-kit` de la CI qui
     suit le dernier commit de la PR 238 (ou de main après la fusion), signe avec SIGNER.bat, clique « Replace » dans le
     brouillon et dit « soumets ».
+  - **Fait le 5 décembre 2026 :** PR 238 fusionnée par Matt (06:37 UTC). Le premier déploiement a échoué (disque plein
+    sur vps1, l'hôte Coolify) ; après le nettoyage du disque, déploiement de main `1c7cdb1` réussi à 12:31 UTC. Vérifié
+    en direct : `/app-mode.js` 200, `/conditions?app=amazon` en mode Amazon sans lien vers les forfaits ni le portail,
+    `/conditions` normale inchangée. **Kit à prendre :** `besoinavocat-store-kit` du run
+    [47489891318](https://github.com/takatakca/BESOINAVOCAT.CA/actions/runs/47489891318) (après la fusion de la PR 238).
+    La fiche `AMAZON-IAP-SETUP.md` (PR 239) cite aussi un terme Premium semestriel : la décision de Matt du 1er décembre
+    reste Premium **mensuel seulement** sur Amazon, rien d'autre n'est créé sans son avis.
+  - **Reste à Matt :** télécharger ce kit, lancer SIGNER.bat, cliquer « Replace » dans le brouillon et dire « soumets ».
 
 ## 4. Numéro MIMT public du portail (2 décembre 2026)
 
@@ -93,3 +109,5 @@ hors du web (archive réversible). **Geste de Matt, au choix :** dire s'il faut 
 - **Reste à Matt** : l'appel de test réel au (855) 3-AVOCAT, et un coup d'œil connecté au panneau « Équipe · appel de
   groupe », qui doit montrer « Numéro public 855 328-6228 » (cette route est réservée aux comptes connectés, Claude ne
   peut pas la lire sans session).
+- **5 décembre 2026 :** variable revérifiée (une seule fois en production, `+18553286228`), active dans les deux
+  déploiements du jour (06:03 UTC sur `0c6df35`, 12:31 UTC sur `1c7cdb1`, santé « ok »). Reste l'appel de test de Matt.

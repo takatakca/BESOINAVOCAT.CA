@@ -64,3 +64,11 @@ La clé partagée se lit sous `BESOINAVOCAT_AMAZON_SHARED_SECRET` seulement.
 - L'état réel de la production : l'hôte `portail.besoinavocat.ca` est refusé par le proxy de la session. Les preuves en direct sont les lignes « Preuve » ci-dessus.
 - Les variables Coolify (lecture impossible depuis cette session).
 - Le test `platform/deploy/passenger.test.cjs` exige Node 24.19+ : non exécutable ici (Node 22), à lire dans la CI.
+
+## D. État au 6 décembre 2026 (lecture publique en direct)
+
+- `/api/health` : `telephonyConfigured: true`, `amazonBilling: true`, `amazonSandbox: false`, **`publicLine: false`**.
+  - Amazon : le portail vérifie les reçus et le bac à sable est fermé. Bon état pour la resoumission.
+  - Ligne publique : `publicLine` reste faux tant que le groupe n'a pas été accepté par MIMT sur le numéro avec un avocat actif. **Geste :** un avocat d'équipe (listé dans `BESOINAVOCAT_TEAM_MEMBERS`), relié à MIMT, ouvre Intégrations › Équipe · appel de groupe › « Synchroniser le groupe ». Puis relire `/api/health` : `publicLine: true`, et appel de test au (855) 328-6228. Un agent ne peut ni se connecter en équipe ni appeler.
+- Kit Amazon : run 47489891318 (`2739091`), artefact `besoinavocat-store-kit` valide jusqu'au 4 janvier 2027; aucun changement de `mobile/` depuis : pas de reconstruction nécessaire.
+- Suppression des fichiers WordPress : [SUPPRESSION-WORDPRESS-2026-12-06.md](SUPPRESSION-WORDPRESS-2026-12-06.md).

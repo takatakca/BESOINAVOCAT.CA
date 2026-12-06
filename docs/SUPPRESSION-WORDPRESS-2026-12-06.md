@@ -1,5 +1,7 @@
 # Suppression des fichiers WordPress archivés — préparation (6 décembre 2026)
 
+> **ANNULÉE le 6 décembre 2026 (correction de Matt, 15 h 08 HNE) : ne rien supprimer, ne rien changer — ni fichiers, ni DNS, ni hébergement, ni WordPress.** Cette fiche ne reste qu'à titre d'information; la décision finale (~15 h 16) est de garder le gabarit actuel qui renvoie le client vers le portail.
+
 Rien n'a été supprimé. Cette fiche dit quoi supprimer, quoi ne jamais toucher, et comment vérifier avant et après.
 Elle se fait **dans le cPanel MochaHost, avec une session ouverte par Matt** (mot de passe : jamais un agent). Aucun secret ici.
 

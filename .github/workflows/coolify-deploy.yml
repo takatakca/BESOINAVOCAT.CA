@@ -1,5 +1,7 @@
 # Deploys to the owner's Coolify after green CI on main, as in takatak-v1.
-# Each application has its own switch, described in docs/COOLIFY.md:
+# Portal auto-deploy defaults to on (owner finalisation order, 2026-12-06).
+# Set its switch to false to pause deployments. Storefront still requires explicit opt-in.
+# Switches are described in docs/COOLIFY.md:
 #   repository variables  COOLIFY_BESOINAVOCAT_WWW_AUTODEPLOY_ENABLED / COOLIFY_BESOINAVOCAT_PORTAL_AUTODEPLOY_ENABLED = true
 #   production secrets    COOLIFY_BESOINAVOCAT_API_TOKEN, COOLIFY_BESOINAVOCAT_WWW_DEPLOY_WEBHOOK, COOLIFY_BESOINAVOCAT_PORTAL_DEPLOY_WEBHOOK
 # While a switch is off, the "status" job says so on the run page instead of the run showing a silent "skipped".
@@ -49,7 +51,7 @@ jobs:
           set -euo pipefail
           case "$CI_NAME" in
             "Storefront checks") APP="storefront (www)"; VAR=COOLIFY_BESOINAVOCAT_WWW_AUTODEPLOY_ENABLED; SECRET=COOLIFY_BESOINAVOCAT_WWW_DEPLOY_WEBHOOK; VALUE="${WWW_SWITCH:-}" ;;
-            "Platform pilot checks") APP="portal"; VAR=COOLIFY_BESOINAVOCAT_PORTAL_AUTODEPLOY_ENABLED; SECRET=COOLIFY_BESOINAVOCAT_PORTAL_DEPLOY_WEBHOOK; VALUE="${PORTAL_SWITCH:-}" ;;
+            "Platform pilot checks") APP="portal"; VAR=COOLIFY_BESOINAVOCAT_PORTAL_AUTODEPLOY_ENABLED; SECRET=COOLIFY_BESOINAVOCAT_PORTAL_DEPLOY_WEBHOOK; VALUE="${PORTAL_SWITCH:-true}" ;;
             *) echo "::error::Unknown CI workflow: $CI_NAME"; exit 1 ;;
           esac
           if [ "$VALUE" = "true" ]; then

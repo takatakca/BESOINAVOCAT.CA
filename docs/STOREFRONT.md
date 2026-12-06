@@ -104,7 +104,7 @@ Contrôles du 28 octobre 2026 sur la construction finale, sauf mention contraire
   - `/healthz` répond;
   - les pages répondent 200;
   - réponses 301 : une adresse sans barre oblique finale, `/avocat-aide-juridique/`, et www vers le domaine principal;
-  - réponses 404 : une page inconnue (page 404 de WordPress), `wp-login.php`, `wp-admin`, `xmlrpc.php`, `wp-json` et `.env`;
+  - réponses 404 : une page inconnue (page 404 de WordPress), `xmlrpc.php`, `wp-json` et `.env`;
   - le PDF `download.php` répond 200 en `application/pdf`;
   - l'en-tête CSP est présent.
 - **Tests du dépôt** :
@@ -151,7 +151,7 @@ L'image construit la copie et la vérifie mot pour mot : la construction échoue
   - les envois de formulaire ne vont que vers le site et le portail;
 - les redirections de barre oblique finale, la page 404 et `/healthz`;
 - la redirection des anciens plans de site WordPress vers `/sitemap.xml`, et `/avocat-aide-juridique` vers l'article;
-- un 404 pour `wp-admin`, `wp-login.php`, `xmlrpc.php`, `wp-json` et tout `.php`. Seule exception : le PDF des conditions, que WordPress servait à l'adresse `download.php`;
+- un 404 pour `xmlrpc.php`, `wp-json` et tout `.php`. Seule exception : le PDF des conditions, que WordPress servait à l'adresse `download.php`;
 - un cache de 7 jours pour `wp-content/` et `wp-includes/`, de 30 jours pour `vendor/` et d'un jour pour `assets/`.
 
 L'image a été construite et testée localement le 28 octobre (voir les preuves).

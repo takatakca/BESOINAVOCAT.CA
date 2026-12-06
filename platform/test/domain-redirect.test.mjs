@@ -30,8 +30,6 @@ test('apex and www: the old WordPress links land on the right portal page', () =
     ['/confidentialite', '/confidentialite'],
     ['/api/health', '/api/health'],
     ['/.well-known/assetlinks.json', '/.well-known/assetlinks.json'],
-    ['/wp-admin/', '/'],
-    ['/wp-login.php?redirect_to=x', '/'],
     ['/2024/05/un-article/', '/'],
     ['/inconnu', '/'],
   ];

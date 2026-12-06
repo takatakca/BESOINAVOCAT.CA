@@ -146,6 +146,15 @@ function repairKnownReferences(html, { loginLinks = true } = {}) {
     .replace(/(\shref=["'])\/wp-login\.php\?action=(lostpassword|register)(["'])/g, (m, before, action, after) => (loginLinks ? before + (action === 'register' ? new URL('/demande', PORTAL).href : PORTAL) + after : m));
 }
 
+// D-034: there is no WordPress back end (no wp-login, no wp-admin). No page keeps a link, an address or a rule that names them.
+// The cookie banner's save address becomes this site's own root, which has no handler: saving fails as on the live site.
+function withoutAdminTraces(html) {
+  return html
+    .replace(/(?:https:\\?\/\\?\/besoinavocat\.ca)?\\?\/wp-admin\\?\/admin-ajax\.php/g, (m) => (m.includes('\\') ? '\\/' : '/'))
+    .replace(/"\/wp-admin\/\*",/g, '')
+    .replace(/(\saction=["'])(?:https:\/\/besoinavocat\.ca)?\/wp-login\.php(["'])/g, (m, before, after) => before + PORTAL + after);
+}
+
 // Colours of inline styles, style blocks and SVG attributes.
 function recolourHtml(html) {
   return html
@@ -187,8 +196,6 @@ function bridge(html) {
   return (EXACT ? html : prepareLegacyForms(html)).replace(/<\/body>/i, `${tag}\n</body>`);
 }
 
-// CookieAdmin Pro saved consent through admin-ajax.php; the copy keeps it in the visitor's cookie (overrides/assets/consent-local.js).
-const withLocalConsent = (html) => (html.includes('cookieadmin_js-js') ? html.replace(/<\/body>/i, '<script src="/assets/consent-local.js" defer></script>\n</body>') : html);
 
 // WordPress sent its styles and images with a one-year cache. Every file the copy changes gets a new address
 // (?ba=<hash of its content>), so a browser that visited the WordPress site does not reuse the orange version.
@@ -227,10 +234,11 @@ for (const { file, path } of files) {
   let html = readFileSync(file, 'utf8');
   html = localFonts(relativeLinks(html));
   // D-033: even in the exact copy, the two dead jurigo.ca images and the dead /contact/ link work (they are broken on WordPress too).
-  html = EXACT ? repairKnownReferences(html, { loginLinks: false }) : repairKnownReferences(withoutWordPressEndpoints(html));
+  html = EXACT ? repairKnownReferences(html) : repairKnownReferences(withoutWordPressEndpoints(html));
+  html = withoutAdminTraces(html);
   html = toPortal(html, domains.get(pagePath));
   html = withPaletteFixes(bridge(recolourHtml(repositionCta(EXACT ? html : wireButtons(html, domains.get(pagePath), pagePath)))));
-  html = withLocalConsent(consentLabels(html));
+  html = consentLabels(html);
   if (!EXACT && pagePath.endsWith('/') && html.includes('rel="canonical"')) html = withSearchMetadata(html, pagePath);
   writeFileSync(file, withFreshAddresses(html));
   report.pages++;

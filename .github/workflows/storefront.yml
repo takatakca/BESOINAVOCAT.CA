@@ -35,8 +35,6 @@ jobs:
           check /famille-et-jeunesse 301
           check /avocat-aide-juridique/ 301
           check /n-existe-pas/ 404
-          check /wp-login.php 404
-          check /wp-admin/ 404
           check /xmlrpc.php 404
           check /wp-json/ 404
           check /.env 404

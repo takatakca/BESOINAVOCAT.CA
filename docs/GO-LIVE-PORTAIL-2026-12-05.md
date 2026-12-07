@@ -72,3 +72,11 @@ La clé partagée se lit sous `BESOINAVOCAT_AMAZON_SHARED_SECRET` seulement.
   - Ligne publique : `publicLine` reste faux tant que le groupe n'a pas été accepté par MIMT sur le numéro avec un avocat actif. **Geste :** un avocat d'équipe (listé dans `BESOINAVOCAT_TEAM_MEMBERS`), relié à MIMT, ouvre Intégrations › Équipe · appel de groupe › « Synchroniser le groupe ». Puis relire `/api/health` : `publicLine: true`, et appel de test au (855) 328-6228. Un agent ne peut ni se connecter en équipe ni appeler.
 - Kit Amazon : run 47489891318 (`2739091`), artefact `besoinavocat-store-kit` valide jusqu'au 4 janvier 2027; aucun changement de `mobile/` depuis : pas de reconstruction nécessaire.
 - Suppression des fichiers WordPress : [SUPPRESSION-WORDPRESS-2026-12-06.md](SUPPRESSION-WORDPRESS-2026-12-06.md).
+
+### Relecture du 6 décembre 2026 (après la fusion de la PR 244, `main` `ac5f41a`)
+
+- Déploiement Coolify de `ac5f41a` : succès; « Production availability smoke test » et « Platform pilot checks » verts.
+- `/api/health` relu en direct (lecture publique, sans cache) : identique à plus haut, **`publicLine: false`**, `amazonBilling: true`, `amazonSandbox: false`, `telephonyConfigured: true`.
+- `https://besoinavocat.ca/faq` arrive toujours sur `portail…/aide` (200).
+- Kit Amazon : artefacts `besoinavocat-store-kit` (112 Mo) et `besoinavocat-android` valides jusqu'au 4 janvier 2027; aucun commit sur `mobile/` depuis `2739091`. Rien à reconstruire : les étapes B.2 à B.9 sont toutes à Matt (console Amazon, `.pem`, `SIGNER.bat`).
+- Ce qui reste, et que seul Matt peut faire : suppression WordPress (fiche ci-dessus, session cPanel ouverte par lui, décision sur le zip), gestes Amazon B.2–B.9, synchronisation du groupe MIMT (A.4).

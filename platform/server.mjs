@@ -29,6 +29,7 @@ import { createSecurityActivity } from './lib/security-activity.mjs';
 import { calendarFeedConfiguration, createCalendarFeed } from './lib/calendar-feed.mjs';
 import { createSignatures } from './lib/signatures.mjs';
 import { NOTICE_KINDS, caseAudience, createNotifications, notificationConfiguration } from './lib/notifications.mjs';
+import { welcomeOfferConfiguration } from './lib/welcome-offer.mjs';
 import { createWebPush } from './lib/web-push.mjs';
 import { createCanlii } from './lib/canlii.mjs';
 import { createClio } from './lib/clio.mjs';
@@ -106,6 +107,7 @@ const assets = new Map([
   ['/aide.css', ['aide.css', 'text/css; charset=utf-8']],
   // Version Amazon de l'app : pages d'aide et légales sans lien vers les forfaits payés par carte (?app=amazon).
   ['/app-mode.js', ['app-mode.js', 'text/javascript; charset=utf-8']],
+  ['/help-bubble.js', ['help-bubble.js', 'text/javascript; charset=utf-8']],
   // Grille publique des forfaits (lib/pricing.mjs, docs/MONETISATION.md).
   ['/forfaits', ['forfaits.html', 'text/html; charset=utf-8']],
   ['/forfaits/', ['forfaits.html', 'text/html; charset=utf-8']],
@@ -419,6 +421,10 @@ export function createApp({
       if (tables.includes('client_accounts')) { const row = store.db.prepare('SELECT name, email FROM client_accounts WHERE tenantId=? AND subject=?').get(tenantId, subject); if (row) return { name: row.name, email: row.email || null, kind: 'Client' }; }
       return null;
     } });
+  // Consigne du propriétaire (7 décembre 2026) : la fenêtre d'inscription montre le rabais nouveau client des notes,
+  // jamais un montant inventé. Aucun montant n'y figure à ce jour : rien n'est affiché tant que le propriétaire n'a pas
+  // créé le code promotionnel dans Stripe (le paiement accepte déjà les codes) et posé ces deux variables.
+  const welcomeOffer = welcomeOfferConfiguration(env);
   const notifications = createNotifications({ db: store.db, audit: store.audit, config: notificationConfiguration(env), fetch: notificationFetch, clock, log: message => console.warn(message) });
   // Email notices never delay or fail the action that caused them.
   const push = createWebPush({ db: store.db, audit: store.audit, origin: notificationConfiguration(env).origin, fetch: pushFetch, clock, env, log: message => console.warn(message) });
@@ -487,7 +493,7 @@ export function createApp({
     }
     // Lot 97 : pendant le relais, /api/health répond toujours 200 (le proxy de Coolify ne s'en sert pas pour retirer
     // l'ancien conteneur; un 503 ne faisait qu'ajouter des erreurs visibles). `draining: true` le signale.
-    if (path === '/api/health' && method === 'GET') return json(res, 200, { status: 'ok', ...(draining ? { draining: true } : {}), mode: 'production', identityConfigured, loginConfigured, emailCodeConfigured, intakeConfigured: intake.configured, apiKeysConfigured: apiKeys.configured, assistantConfigured: assistant.configured(), lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays }, clientSignup: emailCodeConfigured || googleConfigured, googleSignIn: googleConfigured, connectorsReady: integrations.engineReady(), connectors: integrations.configuredProviders(), telephonyConfigured: telephony.configured(), publicLine: telephony.publicLine(), amazonBilling: amazonBilling.configured(), amazonSandbox: amazonBilling.sandbox() });
+    if (path === '/api/health' && method === 'GET') return json(res, 200, { status: 'ok', ...(draining ? { draining: true } : {}), mode: 'production', identityConfigured, loginConfigured, emailCodeConfigured, intakeConfigured: intake.configured, apiKeysConfigured: apiKeys.configured, assistantConfigured: assistant.configured(), lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays }, clientSignup: emailCodeConfigured || googleConfigured, googleSignIn: googleConfigured, connectorsReady: integrations.engineReady(), connectors: integrations.configuredProviders(), telephonyConfigured: telephony.configured(), publicLine: telephony.publicLine(), amazonBilling: amazonBilling.configured(), amazonSandbox: amazonBilling.sandbox(), emailTransport: notifications.transport(), welcomeOffer });
     // Annuaire public : nom du cabinet, ville et palier seulement — jamais une coordonnée (lib/firms-directory.mjs).
     if (path === '/api/firms' && method === 'GET') return json(res, 200, firmsDirectory.publicDirectory());
     // Public price grid (lib/pricing.mjs): no account state, readable before sign-in.

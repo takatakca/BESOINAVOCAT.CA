@@ -52,6 +52,7 @@ for source, target, title in PAGES:
   <title>{html.escape(title)} | BesoinAvocat</title>
   <link rel="stylesheet" href="/aide.css">
   <script src="/app-mode.js" defer></script>
+  <script src="/help-bubble.js" defer></script>
 </head>
 <body>
   <!-- Généré par scripts/legal-pages.py à partir de docs/legal/{source}. Ne pas modifier à la main. -->

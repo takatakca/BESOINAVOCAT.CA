@@ -11,10 +11,10 @@ test('video and voice messages are case documents; HTML is still refused; the po
   const dir = mkdtempSync(join(tmpdir(), 'ba-workspace-media-'));
   const app = createApp({ dbPath: join(dir, 'db.sqlite'), blobDir: join(dir, 'blobs'), env: {},
     authenticate: async token => (token === 'client' ? { subject: 'client', tenantId: 't', product: 'besoinavocat', active: true } : null) });
-  app.listen(0, '127.0.0.1');
-  await new Promise(resolve => app.once('listening', resolve));
-  t.after(async () => { await new Promise(resolve => app.close(resolve)); assert.ok(basename(dir).startsWith('ba-workspace-media-')); rmSync(dir, { recursive: true, force: true }); });
-  const base = `http://127.0.0.1:${app.address().port}`;
+  await app.listen(0, '127.0.0.1');
+  await new Promise(async resolve => await app.once('listening', resolve));
+  t.after(async () => { await new Promise(async resolve => await app.close(resolve)); assert.ok(basename(dir).startsWith('ba-workspace-media-')); rmSync(dir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   const post = (path, body) => fetch(base + path, { method: 'POST', headers: { Authorization: 'Bearer client', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const created = await (await post('/api/cases', { title: 'Synthetic', reference: 'SYNTHETIC' })).json();
   const upload = (name, mimeType) => post(`/api/cases/${created.case.id}/documents`, { name, mimeType, contentBase64: Buffer.from('\x1a\x45\xdf\xa3 synthetic media bytes', 'latin1').toString('base64'), sourceType: 'declaration', reviewStatus: 'a_verifier', sourceReference: 'Message vidéo enregistré dans le portail' });

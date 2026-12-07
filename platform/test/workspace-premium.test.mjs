@@ -267,10 +267,10 @@ test('the portal page loads the workspace tools before app.js, with the mobile s
   assert.ok(!/localStorage|sessionStorage|fetch\(/u.test(workspaceSource), 'the tools keep nothing in browser storage and never call the network themselves');
   const dir = mkdtempSync(join(tmpdir(), 'ba-workspace-static-'));
   const app = createApp({ dbPath: join(dir, 'db.sqlite'), blobDir: join(dir, 'blobs'), env: {}, authenticate: async () => null });
-  app.listen(0, '127.0.0.1');
-  await new Promise(resolve => app.once('listening', resolve));
-  t.after(async () => { await new Promise(resolve => app.close(resolve)); assert.ok(basename(dir).startsWith('ba-workspace-static-')); rmSync(dir, { recursive: true, force: true }); });
-  const served = await fetch(`http://127.0.0.1:${app.address().port}/workspace.js`);
+  await app.listen(0, '127.0.0.1');
+  await new Promise(async resolve => await app.once('listening', resolve));
+  t.after(async () => { await new Promise(async resolve => await app.close(resolve)); assert.ok(basename(dir).startsWith('ba-workspace-static-')); rmSync(dir, { recursive: true, force: true }); });
+  const served = await fetch(`http://127.0.0.1:${(await app.address()).port}/workspace.js`);
   assert.equal(served.status, 200);
   assert.equal(served.headers.get('content-type'), 'text/javascript; charset=utf-8');
   assert.match(served.headers.get('content-security-policy'), /script-src 'self';/u);

@@ -41,11 +41,11 @@ async function fixture(t) {
   const directory = await mkdtemp(path.join(tmpdir(), 'besoinavocat-package-test-'));
   const app = createApp({ dbPath: path.join(directory, 'database.sqlite'), blobDir: path.join(directory, 'blobs'),
     authenticate: async token => users[token] ?? null });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   t.after(async () => {
-    await new Promise((resolve, reject) => app.close(error => error ? reject(error) : resolve()));
+    await new Promise(async (resolve, reject) => await app.close(error => error ? reject(error) : resolve()));
     await rm(directory, { recursive: true, force: true });
   });
   const request = async (route, { token = 'alice', method = 'GET', headers = {}, body } = {}) => {

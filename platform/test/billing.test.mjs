@@ -65,10 +65,10 @@ async function fixture(t, { env: extraEnv = {}, pushFetch } = {}) {
   const env = { TAKATAK_SUPABASE_URL: 'https://auth.example.test', TAKATAK_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_SYNTHETIC_NOT_A_REAL_KEY', BESOINAVOCAT_GRANTS_FILE: grantsFile,
     APP_ORIGIN: ORIGIN, BESOINAVOCAT_EMAIL_OTP_ENABLED: 'true', BESOINAVOCAT_LAWYER_TENANT: TENANT, ...extraEnv };
   const app = createApp({ dbPath, blobDir: path.join(directory, 'blobs'), env, identityFetch, paymentsFetch, ...(pushFetch ? { pushFetch } : {}), authenticate: async () => null, clock: () => time });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(directory, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(directory, { recursive: true, force: true }); });
   async function request(route, { method = 'GET', body, cookie, headers = {}, raw } = {}) {
     const h = { ...headers };
     if (body !== undefined) h['Content-Type'] = 'application/json';
@@ -167,7 +167,7 @@ test('without Stripe nothing is blocked: the client sees the 14-day Premium tria
   assert.deepEqual(overview.json.plan, { id: 'premium', label: 'Premium', source: 'trial' });
   assert.equal(overview.json.trial.daysLeft, 14);
   assert.equal(overview.json.usage.quotaBytes, 100 * GB);
-  f.advance(20 * 86_400_000);
+  await f.advance(20 * 86_400_000);
   const later = await f.login('cliente@example.test');
   assert.equal((await f.request('/api/billing', { cookie: later })).json.plan.id, 'free');
   // Free plan, but payments are not open: two cases and a video still go through.
@@ -211,7 +211,7 @@ test('with Stripe: the Découverte plan limits videos, cases and space; Premium 
   assert.equal((await f.request('/api/billing/portal', { method: 'POST', cookie: client, body: {} })).status, 409, 'no customer yet');
 
   // The trial ends without payment: Découverte. Videos and a new case are refused with a clear message.
-  f.advance(15 * 86_400_000);
+  await f.advance(15 * 86_400_000);
   const later = await f.login('cliente@example.test');
   const free = (await f.request('/api/billing', { cookie: later })).json;
   assert.deepEqual(free.plan, { id: 'free', label: 'Découverte', source: 'free' });
@@ -225,8 +225,8 @@ test('with Stripe: the Découverte plan limits videos, cases and space; Premium 
   assert.equal(third.status, 402);
   // Space is counted on the account: a full 1 Go refuses a new piece (synthetic usage row, no real gigabyte).
   const db = new DatabaseSync(f.dbPath);
-  db.prepare('INSERT INTO documents VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run('aaaaaaaa-0000-4000-8000-000000000001', TENANT, first.id, 'aaaaaaaa-0000-4000-8000-000000000001', null, 1, 'grand.pdf', 'application/pdf', 'f'.repeat(64), GB, 'original', '', '', 'a_verifier', new Date().toISOString(), CLIENT);
-  db.close();
+  await db.prepare('INSERT INTO documents VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run('aaaaaaaa-0000-4000-8000-000000000001', TENANT, first.id, 'aaaaaaaa-0000-4000-8000-000000000001', null, 1, 'grand.pdf', 'application/pdf', 'f'.repeat(64), GB, 'original', '', '', 'a_verifier', new Date().toISOString(), CLIENT);
+  await db.close();
   const full = await f.request(`/api/cases/${first.id}/documents`, { method: 'POST', cookie: later, body: { ...PDF, contentBase64: Buffer.from('%PDF-1.4 other').toString('base64') } });
   assert.equal(full.status, 402);
   assert.equal(full.json.error.code, 'STORAGE_LIMIT');
@@ -303,7 +303,7 @@ test('Membre (grid A): 5 cases, 25 Go, videos; storage packs only on a paid plan
   // Cancelled Membre: the remaining trial days still apply, then Découverte; packs still paid for keep counting.
   await f.stripeEvent({ id: 'evt_m3', type: 'customer.subscription.deleted', data: { object: { ...subscription, status: 'canceled' } } });
   assert.equal((await f.request('/api/billing', { cookie: client })).json.plan.source, 'trial');
-  f.advance(15 * 86_400_000);
+  await f.advance(15 * 86_400_000);
   const after = (await f.request('/api/billing', { cookie: await f.login('cliente@example.test') })).json;
   assert.equal(after.plan.id, 'free');
   assert.equal(after.usage.quotaBytes, (1 + 3 * 50) * GB);
@@ -416,7 +416,7 @@ test('D-047 : les dossiers des forfaits payés passent en tête chez les avocats
     const id = created.json.case.id;
     assert.equal((await f.request(`/api/cases/${id}/profile`, { method: 'POST', cookie, body: { domain: 'family', summary: title } })).status, 200);
     assert.equal((await f.request(`/api/cases/${id}/ready`, { method: 'POST', cookie, body: {} })).status, 200);
-    f.advance(60_000);
+    await f.advance(60_000);
     return id;
   };
   const freeCase = await ready(free, 'Dossier gratuit');

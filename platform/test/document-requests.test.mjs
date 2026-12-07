@@ -16,10 +16,10 @@ const users = {
 async function fixture(t) {
   const directory = await mkdtemp(path.join(tmpdir(), 'besoinavocat-requests-test-'));
   const app = createApp({ dbPath: path.join(directory, 'db.sqlite'), blobDir: path.join(directory, 'blobs'), env: { APP_ORIGIN: 'https://portail.example.test' }, authenticate: async token => users[token] ?? null });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(directory, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(directory, { recursive: true, force: true }); });
   async function request(route, { token = 'lawyer', method = 'GET', body } = {}) {
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -31,11 +31,11 @@ async function fixture(t) {
   const created = await request('/api/cases', { token: 'client', method: 'POST', body: { title: 'Dossier synthétique', reference: 'SYN-2' } });
   assert.equal(created.status, 201);
   const caseId = created.json.case.id;
-  app.store.provisionMembership({ tenantId: 'tenant-a', caseId, subject: 'lawyer-1', role: 'lawyer' });
+  await app.store.provisionMembership({ tenantId: 'tenant-a', caseId, subject: 'lawyer-1', role: 'lawyer' });
   return { app, request, caseId, base: `/api/cases/${caseId}` };
 }
 
-const upload = (f, token, name) => f.request(`${f.base}/documents`, { token, method: 'POST', body: { name, mimeType: 'text/plain', contentBase64: Buffer.from(`contenu ${name}`).toString('base64'), sourceType: 'original', reviewStatus: 'a_verifier' } });
+const upload = async (f, token, name) => await f.request(`${f.base}/documents`, { token, method: 'POST', body: { name, mimeType: 'text/plain', contentBase64: Buffer.from(`contenu ${name}`).toString('base64'), sourceType: 'original', reviewStatus: 'a_verifier' } });
 
 test('the lawyer requests a piece, the client answers with a case document, the lawyer accepts; every step is journaled', async t => {
   const f = await fixture(t);
@@ -81,8 +81,8 @@ test('the lawyer requests a piece, the client answers with a case document, the 
   assert.ok(history.json.events.every(e => /^\d{4}-\d{2}-\d{2}T/u.test(e.at)));
 
   // The history is append-only at the database level.
-  assert.throws(() => f.app.store.db.prepare('UPDATE document_request_events SET detail = ?').run('modifié'), /append-only/u);
-  assert.throws(() => f.app.store.db.prepare('DELETE FROM document_request_events').run(), /append-only/u);
+  await assert.rejects(async () => f.app.store.db.prepare('UPDATE document_request_events SET detail = ?').run('modifié'), /append-only/u);
+  await assert.rejects(async () => f.app.store.db.prepare('DELETE FROM document_request_events').run(), /append-only/u);
 
   // The sealed journal of the case carries every step.
   const audit = await f.request(`${f.base}/audit`);

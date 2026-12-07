@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { toDatabase } from './db.mjs';
 import { createPdf } from './pdf.mjs';
 import { fields, identifier, invalid, text } from './validation.mjs';
 
@@ -26,13 +27,14 @@ const seconds = s => (Number.isFinite(s) ? `${Math.floor(s / 60)} min ${String(s
 const short = hash => (typeof hash === 'string' ? `${hash.slice(0, 16)}…${hash.slice(-8)}` : '—');
 
 export function createDocumentGenerator({ db, access, store, communications, telephony, video, auditSeal, timeline, clock = Date.now }) {
+  db = toDatabase(db);
   if (!db || typeof access !== 'function' || !store) throw new Error('Document generator requires db, access and store');
   const sql = query => db.prepare(query);
-  const membersOf = (user, caseId) => sql('SELECT subject, role FROM members WHERE tenantId=? AND caseId=? ORDER BY role, subject').all(user.tenantId, caseId);
+  const membersOf = async (user, caseId) => await sql('SELECT subject, role FROM members WHERE tenantId=? AND caseId=? ORDER BY role, subject').all(user.tenantId, caseId);
   const footerFor = (id) => `Généré par BesoinAvocat le ${long(new Date(clock()).toISOString())} · référence ${id} · document de travail à vérifier · BesoinAvocat n’est pas un cabinet d’avocats et ne donne pas de conseil juridique`;
 
-  function build(user, caseId, kind, body) {
-    const detail = store.details(user, caseId);
+  async function build(user, caseId, kind, body) {
+    const detail = await store.details(user, caseId);
     const c = detail.case;
     const id = randomUUID();
     const now = new Date(clock()).toISOString();
@@ -53,10 +55,10 @@ export function createDocumentGenerator({ db, access, store, communications, tel
       rows.forEach(r => lines.push(`${r[0]} ${r[1]} ${r[2]} ${r[3]} ${r[5]}`));
       name = `Liste des pieces - ${c.reference || c.title}`;
     } else if (kind === 'case_summary') {
-      const members = membersOf(user, caseId);
-      const sessions = communications ? communications.list(user, caseId).sessions : [];
-      const calls = telephony ? telephony.callsForDocument(user, caseId) : [];
-      const rooms = video ? video.history(user, caseId) : [];
+      const members = await membersOf(user, caseId);
+      const sessions = communications ? (await communications.list(user, caseId)).sessions : [];
+      const calls = telephony ? await telephony.callsForDocument(user, caseId) : [];
+      const rooms = video ? await video.history(user, caseId) : [];
       const time = detail.timeEntries;
       doc = pdf('Résumé du dossier', 'État du dossier à la date de génération, établi à partir des données du portail.');
       doc.heading('Personnes');
@@ -79,7 +81,7 @@ export function createDocumentGenerator({ db, access, store, communications, tel
       name = `Resume du dossier - ${c.reference || c.title}`;
     } else if (kind === 'call_record') {
       if (!telephony) throw invalid('La téléphonie n’est pas disponible.');
-      const { call, events } = telephony.callEvents(user, caseId, identifier(body.callId));
+      const { call, events } = await telephony.callEvents(user, caseId, identifier(body.callId));
       doc = pdf('Procès-verbal d’appel', 'Déroulement d’un appel passé par la plateforme. Les heures proviennent des notifications signées de MIMT (MIMT Connect), reçues et vérifiées par le serveur.', [['Appel', call.id]]);
       doc.heading('Appel');
       doc.table([{ label: 'Élément', width: 0.38 }, { label: 'Valeur', width: 0.62 }], [
@@ -95,7 +97,7 @@ export function createDocumentGenerator({ db, access, store, communications, tel
       name = `Proces-verbal d'appel - ${long(call.createdAt).replace(/[:/\\]/gu, '-')}`;
     } else if (kind === 'audit_journal') {
       if (!auditSeal) throw invalid('Le journal n’est pas disponible.');
-      const sealed = auditSeal.seal(user, caseId);
+      const sealed = await auditSeal.seal(user, caseId);
       doc = pdf('Journal horodaté scellé', 'Toutes les actions enregistrées sur le dossier, dans l’ordre d’insertion. Chaque ligne est chaînée à la précédente par SHA-256 : modifier, retirer ou déplacer une ligne change toutes les empreintes suivantes.',
         [['Événements', String(sealed.seal.eventCount)], ['Empreinte de tête', sealed.seal.headDigest], ['Scellé le', long(sealed.seal.sealedAt)]]);
       doc.table([{ label: '#', width: 0.06 }, { label: 'Horodatage (UTC)', width: 0.24 }, { label: 'Personne', width: 0.18 }, { label: 'Action', width: 0.24 }, { label: 'Chaîne', width: 0.28, mono: true }],
@@ -105,7 +107,7 @@ export function createDocumentGenerator({ db, access, store, communications, tel
       name = `Journal horodate - ${c.reference || c.title}`;
     } else if (kind === 'timeline') {
       if (!timeline) throw invalid('Chronologie indisponible.');
-      const chrono = timeline.list(user, caseId);
+      const chrono = await timeline.list(user, caseId);
       doc = pdf('Chronologie du dossier', 'Chaque ligne vient d’une action enregistrée par le portail, avec les droits de la personne qui génère le document. Rien n’est saisi à la main.', [['Événements', String(chrono.total)]]);
       doc.table([{ label: 'Date', width: 0.2 }, { label: 'Type', width: 0.12 }, { label: 'Événement', width: 0.36 }, { label: 'État', width: 0.14 }, { label: 'Par', width: 0.18 }],
         chrono.events.map(e => [long(e.at.length === 19 ? `${e.at}-05:00` : e.at), e.typeLabel, e.title, e.detail || '—', who(e.by)]));
@@ -135,21 +137,21 @@ export function createDocumentGenerator({ db, access, store, communications, tel
 
     const bytes = doc.toBuffer();
     const fileName = `${name.replace(/[\\/:<>"|?*]/gu, '-').replace(/\.+$/u, '').slice(0, 200)}.pdf`;
-    const saved = store.addDocument(user, caseId, { name: fileName, mimeType: 'application/pdf', bytes, sourceType: 'analyse',
+    const saved = await store.addDocument(user, caseId, { name: fileName, mimeType: 'application/pdf', bytes, sourceType: 'analyse',
       sourceReference: `Généré par BesoinAvocat (${DOCUMENT_KINDS[kind].label}), référence ${id}`, extractedText: lines.join('\n').slice(0, 200000), reviewStatus: 'a_verifier', versionOf: null });
     return { document: saved, kind, generationId: id };
   }
 
-  function generate(user, caseId, body) {
+  async function generate(user, caseId, body) {
     fields(body, ['kind', 'callId', 'title', 'body'], ['kind']);
     if (!Object.hasOwn(DOCUMENT_KINDS, body.kind)) throw invalid('Type de document inconnu.');
-    access(user, caseId, MANAGERS);
+    await access(user, caseId, MANAGERS);
     if (body.kind === 'call_record' && body.callId === undefined) throw invalid('Choisissez l’appel.');
     if (body.kind === 'template' && (body.title === undefined || body.body === undefined)) throw invalid('Le gabarit demande un titre et un texte.');
     return build(user, caseId, body.kind, body);
   }
-  function catalog(user, caseId) {
-    const row = access(user, caseId);
+  async function catalog(user, caseId) {
+    const row = await access(user, caseId);
     return { kinds: Object.entries(DOCUMENT_KINDS).map(([id, k]) => ({ id, ...k })), canGenerate: MANAGERS.includes(row.role) };
   }
   return Object.freeze({ generate, catalog });

@@ -11,8 +11,8 @@ test('lot 102: author queries of the export use the author indexes', async t => 
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-idx-'));
   const store = createStore({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs') });
   t.after(async () => { store.close?.(); await rm(dir, { recursive: true, force: true }); });
-  const plan = query => store.db.prepare(`EXPLAIN QUERY PLAN ${query}`).all('t', 's').map(r => r.detail).join(' | ');
-  assert.match(plan('SELECT caseId, body, createdAt FROM messages WHERE tenantId=? AND authorSubject=? ORDER BY createdAt LIMIT 1000'), /USING INDEX messages_author/u);
-  assert.match(plan('SELECT caseId, description, minutes, status, createdAt FROM time_entries WHERE tenantId=? AND authorSubject=? ORDER BY createdAt LIMIT 1000'), /USING INDEX time_author/u);
-  assert.doesNotMatch(plan('SELECT caseId, body, createdAt FROM messages WHERE tenantId=? AND authorSubject=? ORDER BY createdAt LIMIT 1000'), /TEMP B-TREE/u);
+  const plan = async query => (await store.db.prepare(`EXPLAIN QUERY PLAN ${query}`).all('t', 's')).map(r => r.detail).join(' | ');
+  assert.match(await plan('SELECT caseId, body, createdAt FROM messages WHERE tenantId=? AND authorSubject=? ORDER BY createdAt LIMIT 1000'), /USING INDEX messages_author/u);
+  assert.match(await plan('SELECT caseId, description, minutes, status, createdAt FROM time_entries WHERE tenantId=? AND authorSubject=? ORDER BY createdAt LIMIT 1000'), /USING INDEX time_author/u);
+  assert.doesNotMatch(await plan('SELECT caseId, body, createdAt FROM messages WHERE tenantId=? AND authorSubject=? ORDER BY createdAt LIMIT 1000'), /TEMP B-TREE/u);
 });

@@ -26,9 +26,9 @@ test('lot 89: the lawyer profile refuses an impersonating name or firm', async t
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-names89-'));
   const users = { avocate: { subject: 'avocate', tenantId: 'takatak', product: 'besoinavocat', active: true } };
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), authenticate: async tk => users[tk] ?? null, env: { BESOINAVOCAT_LAWYER_ACCESS_FREE: 'true' } });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(dir, { recursive: true, force: true }); });
-  const base = `http://127.0.0.1:${app.address().port}`;
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(dir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   const post = (route, body) => fetch(base + route, { method: 'POST', headers: { Authorization: 'Bearer avocate', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify(body) }).then(async r => ({ status: r.status, json: await r.json().catch(() => null) }));
   assert.equal((await post('/api/lawyer/activate', { name: 'Équipe BesoinAvocat', barNumber: '123456-7', firm: 'Cabinet fictif' })).status, 400);
   assert.equal((await post('/api/lawyer/activate', { name: 'Me Avocate Fictive', barNumber: '123456-7', firm: 'BesoinAvocat Légal' })).status, 400);

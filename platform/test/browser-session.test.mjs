@@ -28,10 +28,10 @@ async function fixture(t, customize = {}) {
   const fetchImpl = async (url, options) => { calls.push({ url, options }); return handler(url, options); };
   const config = { supabaseUrl: 'https://auth.example.test', appOrigin: ORIGIN, publishableKey: KEY, grantsFile };
   const sessions = createBrowserSessions({ config, fetchImpl, now: () => time, ...customize });
-  t.after(async () => { sessions.clear(); assert.equal(path.dirname(directory), path.resolve(tmpdir())); assert.match(path.basename(directory), /^ba-browser-session-/); await rm(directory, { recursive: true, force: true }); });
+  t.after(async () => { await sessions.clear(); assert.equal(path.dirname(directory), path.resolve(tmpdir())); assert.match(path.basename(directory), /^ba-browser-session-/); await rm(directory, { recursive: true, force: true }); });
   return { directory, grantsFile, config, sessions, calls, user, token, grants, save,
     advance: ms => { time += ms; }, setHandler: next => { handler = next; }, now: () => time,
-    login: (email = 'synthetic@example.test', clientKey = 'synthetic-client') => sessions.login(email, 'SYNTHETIC_PASSWORD', { clientKey }) };
+    login: async (email = 'synthetic@example.test', clientKey = 'synthetic-client') => (await sessions.login(email, 'SYNTHETIC_PASSWORD', { clientKey })) };
 }
 
 test('configuration fails closed for incomplete, non-HTTPS, path/query origins and privileged keys', async t => {
@@ -120,14 +120,14 @@ test('expiry uses the smaller provider expiry and one-hour cap; refresh is never
   const f = await fixture(t);
   f.token.expires_in = 8 * 3600;
   const long = await f.login();
-  assert.equal(long.expiresAt - f.now(), 3600_000);
+  assert.equal(long.expiresAt - await f.now(), 3600_000);
   f.token.expires_in = 600;
-  f.token.expires_at = Math.floor(f.now() / 1000) + 30;
+  f.token.expires_at = Math.floor((await f.now()) / 1000) + 30;
   const short = await f.login();
-  assert.equal(short.expiresAt - f.now(), 30_000);
-  f.advance(30_001);
+  assert.equal(short.expiresAt - await f.now(), 30_000);
+  await f.advance(30_001);
   await assert.rejects(f.sessions.resolve(cookie(short)), errorStatus(401));
-  f.advance(3600_000);
+  await f.advance(3600_000);
   await assert.rejects(f.sessions.resolve(cookie(long)), errorStatus(401));
   assert.equal(f.calls.length, 4);
   assert.ok(f.calls.every(call => !call.url.includes('refresh_token')));
@@ -149,7 +149,7 @@ test('logout while /user is pending cannot resurrect an identity', async t => {
   const f = await fixture(t);
   const logged = await f.login();
   let release;
-  f.setHandler(async () => new Promise(resolve => { release = () => resolve(json(f.user)); }));
+  await f.setHandler(async () => new Promise(resolve => { release = () => resolve(json(f.user)); }));
   const pending = f.sessions.resolve(cookie(logged));
   await new Promise(resolve => setImmediate(resolve));
   f.sessions.logout(cookie(logged));
@@ -173,14 +173,14 @@ test('mutations require exact HTTPS origin and explicit X-Requested-With, reject
 test('provider errors are generic, bounded, redirect-safe and do not disclose supplied credentials or response bodies', async t => {
   const f = await fixture(t);
   for (const status of [400, 401, 403, 422]) {
-    f.setHandler(async () => json({ error: 'SENSITIVE_PROVIDER_DETAILS' }, status));
+    await f.setHandler(async () => json({ error: 'SENSITIVE_PROVIDER_DETAILS' }, status));
     await assert.rejects(f.login(), error => { assert.equal(error.status, 401); assert.doesNotMatch(error.message, /SENSITIVE|SYNTHETIC/); return true; });
   }
   const cases = [async () => json({ error: 'private' }, 500), async () => new Response('<html>private</html>'),
     async () => new Response('{broken', { headers: { 'Content-Type': 'application/json' } }),
     async () => json({ value: 'x'.repeat(65537) }), async () => { throw new Error('secret-network-details'); }];
   for (const handler of cases) {
-    f.advance(16 * 60_000); f.setHandler(handler);
+    await f.advance(16 * 60_000); await f.setHandler(handler);
     await assert.rejects(f.login(), error => { assert.equal(error.status, 503); assert.doesNotMatch(error.message, /private|secret-network/); return true; });
   }
 });
@@ -188,9 +188,9 @@ test('provider errors are generic, bounded, redirect-safe and do not disclose su
 test('provider denial after login invalidates the local session instead of trusting cached identity', async t => {
   const f = await fixture(t);
   const logged = await f.login();
-  f.setHandler(async () => json({}, 401));
+  await f.setHandler(async () => json({}, 401));
   await assert.rejects(f.sessions.resolve(cookie(logged)), errorStatus(401));
-  f.setHandler(async () => json(f.user));
+  await f.setHandler(async () => json(f.user));
   const before = f.calls.length;
   await assert.rejects(f.sessions.resolve(cookie(logged)), errorStatus(401));
   assert.equal(f.calls.length, before);
@@ -198,7 +198,7 @@ test('provider denial after login invalidates the local session instead of trust
 
 test('per-account, client and global login limits block attempts before provider calls and expire predictably', async t => {
   const f = await fixture(t);
-  f.setHandler(async () => json({}, 400));
+  await f.setHandler(async () => json({}, 400));
   for (let i = 0; i < 5; i++) await assert.rejects(f.login('one@example.test', 'client-' + i), errorStatus(401));
   await assert.rejects(f.login('one@example.test', 'new-client'), errorStatus(429));
   assert.equal(f.calls.length, 5);
@@ -207,15 +207,15 @@ test('per-account, client and global login limits block attempts before provider
   for (let i = 0; i < 45; i++) await assert.rejects(f.login(`g${i}@example.test`, `g${i}`), errorStatus(401));
   await assert.rejects(f.login('global@example.test', 'global'), errorStatus(429));
   assert.equal(f.calls.length, 60);
-  f.advance(16 * 60_000);
+  await f.advance(16 * 60_000);
   await assert.rejects(f.login('one@example.test', 'same-client'), errorStatus(401));
 });
 
 test('concurrent login requests are bounded without storing a fifth set of credentials', async t => {
   const f = await fixture(t);
   const releases = [];
-  f.setHandler(async () => new Promise(resolve => releases.push(() => resolve(json({}, 400)))));
-  const pending = Array.from({ length: 4 }, (_, i) => assert.rejects(f.login(`parallel${i}@example.test`, `p${i}`), errorStatus(401)));
+  await f.setHandler(async () => new Promise(resolve => releases.push(() => resolve(json({}, 400)))));
+  const pending = Array.from({ length: 4 }, async (_, i) => assert.rejects(f.login(`parallel${i}@example.test`, `p${i}`), errorStatus(401)));
   await new Promise(resolve => setImmediate(resolve));
   await assert.rejects(f.login('fifth@example.test', 'p5'), errorStatus(429));
   assert.equal(f.calls.length, 4);

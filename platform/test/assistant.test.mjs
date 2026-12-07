@@ -19,7 +19,7 @@ test('lot 106: only the question is sent, with the no-legal-advice rules, and no
   const db = new DatabaseSync(':memory:');
   const calls = [];
   const assistant = createAssistant({ db, config: assistantConfiguration({ BESOINAVOCAT_AI_API_KEY: KEY }), fetch: async (url, options) => { calls.push({ url, options }); return reply({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Ouvrez le dossier, puis « Ajouter une pièce ».' }] }); } });
-  assert.equal(assistant.configured(), true);
+  assert.equal(await assistant.configured(), true);
   const result = await assistant.ask(user, { question: '  Comment ajouter une pièce ?  ' });
   assert.equal(result.answer, 'Ouvrez le dossier, puis « Ajouter une pièce ».');
   assert.equal(result.remaining, QUESTIONS_PER_DAY - 1);
@@ -31,7 +31,7 @@ test('lot 106: only the question is sent, with the no-legal-advice rules, and no
   assert.equal(sent.system, ASSISTANT_SYSTEM);
   assert.match(ASSISTANT_SYSTEM, /aucun conseil juridique/u);
   assert.match(ASSISTANT_SYSTEM, /Ne demande jamais de mot de passe/u);
-  const stored = JSON.stringify(db.prepare('SELECT * FROM assistant_usage').all());
+  const stored = JSON.stringify(await db.prepare('SELECT * FROM assistant_usage').all());
   assert.doesNotMatch(stored, /pièce|Ouvrez/u, 'neither the question nor the answer is stored');
 });
 
@@ -47,7 +47,7 @@ test('lot 106: refusals, provider errors, bad input and the daily limit answer p
   await assert.rejects(assistant.ask(user, { question: 'x'.repeat(801) }), error => error.status === 400);
   next = reply({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Oui.' }] });
   while ((await assistant.ask(user, { question: 'Encore' }).catch(error => error)).status !== 429) { /* until the limit */ }
-  const used = db.prepare('SELECT COUNT(*) AS n FROM assistant_usage WHERE subject=?').get('u-1').n;
+  const used = (await db.prepare('SELECT COUNT(*) AS n FROM assistant_usage WHERE subject=?').get('u-1')).n;
   assert.equal(used, QUESTIONS_PER_DAY);
   const off = createAssistant({ db: new DatabaseSync(':memory:'), config: assistantConfiguration({}) });
   await assert.rejects(off.ask(user, { question: 'Bonjour' }), error => error.status === 503 && error.code === 'ASSISTANT_OFF');

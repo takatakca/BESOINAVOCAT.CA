@@ -17,16 +17,16 @@ test('lot 93: notices carry a one-click stop; POST pauses, GET only asks; securi
   let time = Date.parse('2026-12-01T15:00:00Z');
   const notificationFetch = async (url, options) => { sent.push(JSON.parse(options.body)); return new Response(JSON.stringify({ id: `e${sent.length}` }), { status: 200, headers: { 'content-type': 'application/json' } }); };
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), clock: () => time, env: ENV, notificationFetch, authenticate: async tk => users[tk] ?? null });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(dir, { recursive: true, force: true }); });
-  const base = `http://127.0.0.1:${app.address().port}`;
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(dir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   const req = async (route, { token = 'lawyer', method = 'GET', body } = {}) => {
     const r = await fetch(base + route, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const text = await r.text(); return { status: r.status, json: text.startsWith('{') ? JSON.parse(text) : null };
   };
   const settle = async n => { for (let i = 0; i < 50 && sent.length < n; i++) await new Promise(r => setTimeout(r, 10)); };
   const caseId = (await req('/api/cases', { token: 'client', method: 'POST', body: { title: 'Dossier fictif' } })).json.case.id;
-  app.store.provisionMembership({ tenantId: 'tenant-a', caseId, subject: 'lawyer-1', role: 'lawyer' });
+  await app.store.provisionMembership({ tenantId: 'tenant-a', caseId, subject: 'lawyer-1', role: 'lawyer' });
   await req('/api/notifications/email', { token: 'client', method: 'POST', body: { email: 'marie@example.test', consent: true } });
   const code = /code de confirmation : ([0-9]{6})/u.exec(sent[0].text)[1];
   assert.equal(sent[0].headers, undefined, 'the confirmation code email has no unsubscribe header');

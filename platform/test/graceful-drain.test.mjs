@@ -11,12 +11,12 @@ import { createApp } from '../server.mjs';
 test('lot 94: drain keeps answering for the delay, health says draining, then the server closes', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-drain-'));
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), authenticate: async () => null });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
   t.after(async () => { await rm(dir, { recursive: true, force: true }); });
-  const base = `http://127.0.0.1:${app.address().port}`;
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   assert.equal((await fetch(base + '/api/health')).status, 200);
   const closed = app.drain(300);
-  assert.equal(app.isDraining(), true);
+  assert.equal(await app.isDraining(), true);
   const health = await fetch(base + '/api/health');
   assert.equal(health.status, 200, 'lot 97: no visible error while draining');
   const body = await health.json();

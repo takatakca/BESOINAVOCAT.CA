@@ -1,4 +1,5 @@
 import { HttpError, invalid } from './validation.mjs';
+import { toDatabase } from './db.mjs';
 
 // Assistant du guide (lot 106) : répond aux questions sur l'usage du portail, en français ou en anglais, par l'API
 // Messages de Claude (https://api.anthropic.com/v1/messages). Ce qui part chez le fournisseur : la question tapée,
@@ -28,6 +29,7 @@ export function assistantConfiguration(env = process.env) {
 }
 
 export function createAssistant({ db, config = assistantConfiguration({}), fetch = globalThis.fetch, clock = Date.now }) {
+  db = toDatabase(db);
   if (!db) throw new Error('Assistant requires db');
   db.exec(`
     CREATE TABLE IF NOT EXISTS assistant_usage (subject TEXT NOT NULL, at TEXT NOT NULL) STRICT;
@@ -35,7 +37,7 @@ export function createAssistant({ db, config = assistantConfiguration({}), fetch
   `);
   const configured = () => Boolean(config.apiKey);
   const since = () => new Date(clock() - 86400000).toISOString();
-  const used = user => db.prepare('SELECT COUNT(*) AS n FROM assistant_usage WHERE subject=? AND at>=?').get(user.subject, since()).n;
+  const used = async user => (await db.prepare('SELECT COUNT(*) AS n FROM assistant_usage WHERE subject=? AND at>=?').get(user.subject, since())).n;
 
   async function ask(user, body) {
     if (!configured()) throw new HttpError(503, 'ASSISTANT_OFF', 'L’assistant du guide n’est pas ouvert sur ce serveur.');
@@ -44,9 +46,9 @@ export function createAssistant({ db, config = assistantConfiguration({}), fetch
     const question = typeof body.question === 'string' ? body.question.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/gu, ' ').trim() : '';
     if (!question) throw invalid('Écrivez votre question.');
     if (question.length > MAX_QUESTION) throw invalid(`La question dépasse ${MAX_QUESTION} caractères.`);
-    if (used(user) >= QUESTIONS_PER_DAY) throw new HttpError(429, 'ASSISTANT_LIMIT', `Vous avez posé ${QUESTIONS_PER_DAY} questions en 24 heures. Réessayez demain, ou écrivez au soutien.`);
-    db.prepare('INSERT INTO assistant_usage (subject, at) VALUES (?, ?)').run(user.subject, new Date(clock()).toISOString());
-    db.prepare('DELETE FROM assistant_usage WHERE at < ?').run(new Date(clock() - 7 * 86400000).toISOString());
+    if ((await used(user)) >= QUESTIONS_PER_DAY) throw new HttpError(429, 'ASSISTANT_LIMIT', `Vous avez posé ${QUESTIONS_PER_DAY} questions en 24 heures. Réessayez demain, ou écrivez au soutien.`);
+    await db.prepare('INSERT INTO assistant_usage (subject, at) VALUES (?, ?)').run(user.subject, new Date(clock()).toISOString());
+    await db.prepare('DELETE FROM assistant_usage WHERE at < ?').run(new Date(clock() - 7 * 86400000).toISOString());
     let response;
     try {
       response = await fetch(API, {
@@ -61,10 +63,10 @@ export function createAssistant({ db, config = assistantConfiguration({}), fetch
     if (response.status === 429 || response.status >= 500) throw new HttpError(503, 'ASSISTANT_UNAVAILABLE', 'Le guide est très sollicité. Réessayez dans un moment.');
     if (!response.ok) { console.warn(`assistant: HTTP ${response.status}`); throw new HttpError(502, 'ASSISTANT_UNAVAILABLE', 'Le guide ne répond pas pour l’instant. Réessayez dans un moment.'); }
     let data; try { data = JSON.parse(raw); } catch { throw new HttpError(502, 'ASSISTANT_UNAVAILABLE', 'Le guide ne répond pas pour l’instant. Réessayez dans un moment.'); }
-    if (data?.stop_reason === 'refusal') return { answer: 'Je ne peux pas répondre à cette question. Pour une question de droit, écrivez à votre avocat dans le dossier; pour le portail, utilisez « Écrire au soutien ».', remaining: QUESTIONS_PER_DAY - used(user) };
+    if (data?.stop_reason === 'refusal') return { answer: 'Je ne peux pas répondre à cette question. Pour une question de droit, écrivez à votre avocat dans le dossier; pour le portail, utilisez « Écrire au soutien ».', remaining: QUESTIONS_PER_DAY - await used(user) };
     const answer = (Array.isArray(data?.content) ? data.content : []).filter(block => block?.type === 'text' && typeof block.text === 'string').map(block => block.text).join('\n').trim().slice(0, 4000);
     if (!answer) throw new HttpError(502, 'ASSISTANT_UNAVAILABLE', 'Le guide ne répond pas pour l’instant. Réessayez dans un moment.');
-    return { answer, remaining: Math.max(0, QUESTIONS_PER_DAY - used(user)) };
+    return { answer, remaining: Math.max(0, QUESTIONS_PER_DAY - await used(user)) };
   }
   return { configured, ask };
 }

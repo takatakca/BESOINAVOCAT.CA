@@ -217,7 +217,7 @@ export function createBrowserSessions({ config = browserSessionConfiguration(), 
     const identity = await readGrant(settings, subject, extraGrants);
     if (expiresAt <= now()) throw unauthenticated();
     const token = randomBytes(32).toString('base64url');
-    sessions.set(hash(token), { accessToken, subject, tenantId: identity.tenantId, expiresAt, issuedAt: now() }, now(), reservation);
+    await sessions.set(hash(token), { accessToken, subject, tenantId: identity.tenantId, expiresAt, issuedAt: now() }, now(), reservation);
     return Object.freeze({ identity, expiresAt,
       setCookie: `${BROWSER_SESSION_COOKIE}=${token}; ${COOKIE_ATTRIBUTES}; Max-Age=${Math.max(0, Math.floor((expiresAt - now()) / 1000))}` });
   }
@@ -225,13 +225,14 @@ export function createBrowserSessions({ config = browserSessionConfiguration(), 
   async function login(email, password, { clientKey = 'unknown' } = {}) {
     const normalizedEmail = loginEmail(email, clientKey);
     if (typeof password !== 'string' || password.length < 1 || password.length > 4096) throw unauthenticated();
-    const reservation = sessions.reserveLogin(normalizedEmail, clientKey, now());
+    let reservation;
     try {
+      reservation = await sessions.reserveLogin(normalizedEmail, clientKey, now());
       const startedAt = now();
       const result = await provider('/auth/v1/token?grant_type=password', { method: 'POST',
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: normalizedEmail, password }) });
       return await establishSession(result, startedAt, reservation);
-    } finally { sessions.release(reservation); }
+    } finally { if (reservation) await Promise.resolve(sessions.release(reservation)).catch(() => {}); }
   }
 
   // createUser: true = inscription (le fournisseur crée le compte au premier code); false = connexion seule.
@@ -239,8 +240,9 @@ export function createBrowserSessions({ config = browserSessionConfiguration(), 
     if (settings?.emailCodeEnabled !== true) throw unavailable();
     const normalizedEmail = loginEmail(email, clientKey);
     // Share the same durable account/client/global budgets with verification and password login.
-    const reservation = sessions.reserveLogin(normalizedEmail, clientKey, now());
+    let reservation;
     try {
+      reservation = await sessions.reserveLogin(normalizedEmail, clientKey, now());
       try {
         await provider('/auth/v1/otp', { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: normalizedEmail, create_user: createUser === true }) });
@@ -252,7 +254,7 @@ export function createBrowserSessions({ config = browserSessionConfiguration(), 
       return Object.freeze({ accepted: true,
         message: createUser === true ? 'Un code vous a été envoyé par courriel pour confirmer votre adresse. Consultez votre courriel et vos indésirables.'
           : 'Si cette adresse correspond à un compte existant, un code pourra être envoyé. Consultez votre courriel et vos indésirables.' });
-    } finally { sessions.release(reservation); }
+    } finally { if (reservation) await Promise.resolve(sessions.release(reservation)).catch(() => {}); }
   }
 
   async function verifyEmailCode(email, code, { clientKey = 'unknown', onVerified = null } = {}) {
@@ -260,13 +262,14 @@ export function createBrowserSessions({ config = browserSessionConfiguration(), 
     const normalizedEmail = loginEmail(email, clientKey);
     // Preserve leading zeroes and accept the provider-configured length (6–10 digits).
     if (typeof code !== 'string' || !/^[0-9]{6,10}$/u.test(code)) throw unauthenticated();
-    const reservation = sessions.reserveLogin(normalizedEmail, clientKey, now());
+    let reservation;
     try {
+      reservation = await sessions.reserveLogin(normalizedEmail, clientKey, now());
       const startedAt = now();
       const result = await provider('/auth/v1/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: normalizedEmail, token: code, type: 'email' }) });
       return await establishSession(result, startedAt, reservation, normalizedEmail, onVerified);
-    } finally { sessions.release(reservation); }
+    } finally { if (reservation) await Promise.resolve(sessions.release(reservation)).catch(() => {}); }
   }
 
   // Parcours Google : le vérificateur PKCE reste sur le serveur; le navigateur ne voit que l'adresse de Google et un
@@ -294,39 +297,48 @@ export function createBrowserSessions({ config = browserSessionConfiguration(), 
     if (key) oauthFlows.delete(key); // usage unique, réussite ou échec
     if (!flow || flow.expires <= now() || typeof code !== 'string' || !/^[A-Za-z0-9._~-]{8,512}$/u.test(code) ||
         typeof clientKey !== 'string' || clientKey.length > 256) throw unauthenticated();
-    const reservation = sessions.reserveLogin(`oauth-${key.slice(0, 32)}@oauth.invalid`, clientKey, now());
+    let reservation;
     try {
+      reservation = await sessions.reserveLogin(`oauth-${key.slice(0, 32)}@oauth.invalid`, clientKey, now());
       const startedAt = now();
       const result = await provider('/auth/v1/token?grant_type=pkce', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ auth_code: code, code_verifier: flow.verifier }) });
       const session = await establishSession(result, startedAt, reservation, undefined,
         typeof onVerified === 'function' ? (subject, email, profile) => onVerified(subject, email, { ...profile, intent: flow.intent }) : null);
       return Object.freeze({ ...session, clearFlowCookie });
-    } finally { sessions.release(reservation); }
+    } finally { if (reservation) await Promise.resolve(sessions.release(reservation)).catch(() => {}); }
   }
 
   async function resolve(cookieHeader) {
     if (!settings || !sessions) throw unavailable();
     const token = cookieToken(cookieHeader);
     const key = token ? hash(token) : null;
-    const session = key ? sessions.get(key, now()) : null;
+    const session = key ? await sessions.get(key, now()) : null;
     if (!session) throw unauthenticated();
     // Lot 65 : « Déconnecter mes autres appareils ». Une session ouverte avant la coupure est refusée, sauf celle qui l'a demandée.
-    const cut = typeof sessionCutoff === 'function' ? sessionCutoff(session.tenantId, session.subject) : null;
-    if (cut && (Number(session.issuedAt) || 0) <= cut.cutoff && key !== cut.keepKey) { sessions.delete(key); throw unauthenticated(); }
-    const reservation = sessions.reserveResolve(now());
+    const cut = typeof sessionCutoff === 'function' ? await sessionCutoff(session.tenantId, session.subject) : null;
+    if (cut && (Number(session.issuedAt) || 0) <= cut.cutoff && key !== cut.keepKey) { await Promise.resolve(sessions.delete(key)).catch(() => {}); throw unauthenticated(); }
+    let reservation;
     try {
+      reservation = await sessions.reserveResolve(now());
       const subject = await verifiedSubject(session.accessToken);
       if (subject !== session.subject) throw unauthenticated();
       const identity = await readGrant(settings, subject, extraGrants);
       if (identity.tenantId !== session.tenantId) throw unauthenticated();
       // Logout or expiry during a provider request must not revive a session.
-      if (!sessions.isCurrent(key, session, now())) throw unauthenticated();
+      if (!(await sessions.isCurrent(key, session, now()))) throw unauthenticated();
       return identity;
     } catch (error) {
-      if (error instanceof HttpError && [401, 403].includes(error.status)) sessions.delete(key);
+      if (error instanceof HttpError && [401, 403].includes(error.status)) await Promise.resolve(sessions.delete(key)).catch(() => {});
+      else if (error instanceof HttpError && error.status === 503) {
+        // The session was readable a moment ago: if it cannot be read again, it is gone (the
+        // store closed under us while resolving) rather than the service being broken.
+        let readable = false;
+        try { readable = Boolean(await sessions.get(key, now())); } catch { readable = false; }
+        if (!readable) throw unauthenticated();
+      }
       throw error;
-    } finally { sessions.release(reservation); }
+    } finally { if (reservation) await Promise.resolve(sessions.release(reservation)).catch(() => {}); }
   }
 
   // Empreinte du jeton de cette session (jamais le jeton) : sert à garder la session qui déconnecte les autres.
@@ -334,7 +346,7 @@ export function createBrowserSessions({ config = browserSessionConfiguration(), 
 
   function logout(cookieHeader) {
     const token = cookieToken(cookieHeader);
-    if (token && sessions) sessions.delete(hash(token));
+    if (token && sessions) Promise.resolve(sessions.delete(hash(token))).catch(() => {});
     return { setCookie: `${BROWSER_SESSION_COOKIE}=; ${COOKIE_ATTRIBUTES}; Max-Age=0` };
   }
 

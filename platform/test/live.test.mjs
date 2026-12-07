@@ -86,10 +86,10 @@ async function fixture(t, { env = ENV } = {}) {
   const mimt = fakeMimt();
   const app = createApp({ dbPath: path.join(directory, 'db.sqlite'), blobDir: path.join(directory, 'blobs'), env, telephonyFetch: mimt.fetch,
     authenticate: async token => users[token] ?? null });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(directory, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(directory, { recursive: true, force: true }); });
   async function request(route, { token = 'client', method = 'GET', body } = {}) {
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -108,7 +108,7 @@ async function fixture(t, { env = ENV } = {}) {
   async function caseWithLawyer() {
     const created = await request('/api/cases', { method: 'POST', body: { title: 'Dossier synthétique', reference: 'SYN-1' } });
     assert.equal(created.status, 201, created.text);
-    app.store.provisionMembership({ tenantId: 'tenant-a', caseId: created.json.case.id, subject: 'lawyer-1', role: 'lawyer' });
+    await app.store.provisionMembership({ tenantId: 'tenant-a', caseId: created.json.case.id, subject: 'lawyer-1', role: 'lawyer' });
     return created.json.case.id;
   }
   // The full lawyer onboarding: MIMT profile, account link approved in MIMT (webhook), line chosen among the lawyer's numbers.
@@ -173,7 +173,7 @@ test('a lawyer links their own MIMT account, chooses one of their numbers and se
   assert.equal(link.json.code, 'K7QM4XPA');
   assert.equal(link.json.url, 'https://app.mimt.ca/lier?code=K7QM4XPA&r=r-1');
   const audit = JSON.stringify((await f.request(`/api/cases/${caseId}/audit`, { token: 'lawyer' })).json);
-  assert.ok(!audit.includes('K7QM4XPA'), 'the one-time code is never logged');
+  assert.ok(!await audit.includes('K7QM4XPA'), 'the one-time code is never logged');
 
   const early = await f.request('/api/telephony/member/line', { token: 'lawyer', method: 'POST', body: { e164: OWNED } });
   assert.equal(early.json.error.code, 'MIMT_NOT_LINKED');
@@ -358,7 +358,7 @@ test('the video room relays signaling only between present members and timestamp
   const history = (await f.request(`/api/cases/${caseId}/video/history`)).json.rooms;
   assert.equal(history[0].attendance.length, 2);
   const audit = (await f.request(`/api/cases/${caseId}/audit`, { token: 'lawyer' })).json.events.map(e => e.action);
-  for (const action of ['video.room_opened', 'video.joined', 'video.left', 'video.room_ended']) assert.ok(audit.includes(action), action);
+  for (const action of ['video.room_opened', 'video.joined', 'video.left', 'video.room_ended']) assert.ok(await audit.includes(action), action);
 });
 
 test('lot 16: the video room chat is the case’s own messages, polled by server time and reserved to its members', async t => {
@@ -396,8 +396,8 @@ test('the sealed journal chains every event and detects a tampered database row'
   await f.request(`/api/cases/${caseId}/messages`, { method: 'POST', body: { body: 'Nouvelle question' } });
   assert.equal((await f.request(`/api/cases/${caseId}/journal/verify`, { token: 'lawyer' })).json.intact, true, 'new events do not break older seals');
   const db = f.app.store.db;
-  db.exec('DROP TRIGGER immutable_audit_update');
-  db.prepare("UPDATE audit_events SET subject='someone-else' WHERE action='case.created'").run();
+  await db.exec('DROP TRIGGER immutable_audit_update');
+  await db.prepare("UPDATE audit_events SET subject='someone-else' WHERE action='case.created'").run();
   const verdict = (await f.request(`/api/cases/${caseId}/journal/verify`, { token: 'lawyer' })).json;
   assert.equal(verdict.intact, false);
   assert.equal(verdict.seals[0].intact, false);
@@ -488,7 +488,7 @@ test('lot 20: the chronology PDF lists the case timeline, newest first, with its
   const made = await f.request(`/api/cases/${caseId}/generate`, { token: 'lawyer', method: 'POST', body: { kind: 'timeline' } });
   assert.equal(made.status, 201, made.text);
   assert.match(made.json.document.name, /^Chronologie - /u);
-  const text = f.app.store.db.prepare('SELECT extractedText FROM documents WHERE id=?').get(made.json.document.id).extractedText;
+  const text = (await f.app.store.db.prepare('SELECT extractedText FROM documents WHERE id=?').get(made.json.document.id)).extractedText;
   assert.match(text, /^2027-03-04T10:00:00 Échéance Audience : Audience à venir lawyer/mu);
   assert.ok(text.indexOf('Échéance Audience') < text.indexOf('Échange Première question'), 'newest first');
   assert.match(text, /Dossier Dossier ouvert/u);
@@ -505,7 +505,7 @@ test('lot 27: generated PDFs name the people (account name when it exists, else 
   const textOf = async kind => {
     const made = await f.request(`/api/cases/${caseId}/generate`, { token: 'lawyer', method: 'POST', body: { kind } });
     assert.equal(made.status, 201, made.text);
-    return f.app.store.db.prepare('SELECT extractedText FROM documents WHERE id=?').get(made.json.document.id).extractedText;
+    return (await f.app.store.db.prepare('SELECT extractedText FROM documents WHERE id=?').get(made.json.document.id)).extractedText;
   };
   const chrono = await textOf('timeline');
   assert.match(chrono, /Échange Question de la cliente\. {2}Jeanne Fictive/u, 'the client is named');
@@ -613,7 +613,7 @@ test('lot 45: server variable names are shown only to the lawyer or the person i
   assert.match(live, /Échéances dans votre agenda<\/strong>\$\{staff\(\) \? `Abonnement agenda à activer : variables à renseigner dans Coolify/u);
   assert.doesNotMatch(live, /bientôt/u, 'lot 106: nothing says « bientôt »');
   const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
-  assert.ok(app.includes('staff: () => isStaff(),'));
+  assert.ok(await app.includes('staff: () => isStaff(),'));
 });
 
 test('lot 50: before a lawyer accepts, the client’s next step follows the preparation (what is missing, then « prêt »), never « votre avocat vous écrira »', async () => {
@@ -651,12 +651,12 @@ test('lot 51: « Vérifier qui vous appelle » shows the shared code, a QR on de
   assert.match(live, /'call-verify': paintCallVerify/u);
   assert.match(live, /if \(kind === 'verify-check'\) \{ verifyResult = await post\(`\$\{caseBase\(\)\}\/verification\/check`/u);
   const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
-  assert.equal(app.split('data-live="call-verify"').length - 1, 3, 'client stage, client cockpit and lawyer stage');
+  assert.equal((await app.split('data-live="call-verify"')).length - 1, 3, 'client stage, client cockpit and lawyer stage');
   const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
   assert.doesNotMatch(app + html, /Version pilote|Pilote interne/u);
-  const boot = app.slice(app.indexOf('const scanned = /^#verifier='), app.indexOf('// Deep links: /#case/'));
+  const boot = await app.slice(app.indexOf('const scanned = /^#verifier='), app.indexOf('// Deep links: /#case/'));
   assert.ok(boot.indexOf('replaceState') < boot.indexOf('checkScannedCode'), 'the code leaves the address bar before anything else');
-  const scan = app.slice(app.indexOf('async function checkScannedCode'), app.indexOf('function showDialog'));
+  const scan = await app.slice(app.indexOf('async function checkScannedCode'), app.indexOf('function showDialog'));
   assert.match(scan, /if \(!state\.cases\.some\(item => item\.id === caseId\)\)/u, 'a dossier that is not yours is never confirmed');
   assert.match(scan, /verification\/check`, \{ method: 'POST'/u);
   const css = await readFile(new URL('../public/styles.css', import.meta.url), 'utf8');
@@ -785,10 +785,10 @@ test('the public line is announced on proof only: valid number, a team, and the 
   assert.equal((await f.request('/api/health', { token: null })).json.publicLine, true);
   const app = createApp({ dbPath: path.join(f.directory, 'db.sqlite'), blobDir: path.join(f.directory, 'blobs'), env: { ...ENV, BESOINAVOCAT_MIMT_PUBLIC_NUMBER: '+18553286228' },
     telephonyFetch: f.mimt.fetch, authenticate: async token => users[token] ?? null });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  t.after(() => new Promise(r => app.close(r)));
-  const base = `http://127.0.0.1:${app.address().port}`;
+  t.after(() => new Promise(async r => await app.close(r)));
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   const line = async () => (await (await fetch(`${base}/api/health`)).json()).publicLine;
   assert.equal(await line(), false);
   assert.equal((await fetch(`${base}/api/telephony/team/sync`, { method: 'POST', headers: { Authorization: 'Bearer lawyer', 'Content-Type': 'application/json' }, body: '{}' })).status, 200);

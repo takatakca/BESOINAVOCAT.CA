@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { toDatabase } from './db.mjs';
 import { HttpError, fields, invalid } from './validation.mjs';
 import { CLIENT_PLANS, TRIAL_DAYS, storeAmount } from './pricing.mjs';
 
@@ -71,6 +72,7 @@ export function interpretReceipt(body, now) {
 }
 
 export function createAmazonBilling({ db, billing, config = amazonConfiguration(), fetch = globalThis.fetch, clock = Date.now }) {
+  db = toDatabase(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS billing_store_receipts (
       receiptHash TEXT PRIMARY KEY, store TEXT NOT NULL, accountKey TEXT NOT NULL, receiptId TEXT NOT NULL, storeUserId TEXT NOT NULL,
@@ -105,16 +107,16 @@ export function createAmazonBilling({ db, billing, config = amazonConfiguration(
     return first;
   }
 
-  function record(accountKey, hash, receipt) {
+  async function record(accountKey, hash, receipt) {
     const periodEnd = iso(receipt.periodEnd);
-    billing.recordStoreSubscription({
+    await billing.recordStoreSubscription({
       accountKey, subscriptionId: `amzn_${hash.slice(0, 40)}`, item: receipt.item, status: receipt.status, priceId: receipt.sku,
       currentPeriodEnd: periodEnd, cancelAtPeriodEnd: receipt.cancelAtPeriodEnd, eventId: `amazon:${hash.slice(0, 32)}:${receipt.status}:${periodEnd}`, type: 'amazon.receipt',
     });
   }
-  function cancelRow(accountKey, hash, at) {
-    const row = sql('SELECT * FROM billing_subscriptions WHERE subscriptionId=?').get(`amzn_${hash.slice(0, 40)}`);
-    if (row) billing.recordStoreSubscription({ accountKey, subscriptionId: row.subscriptionId, item: row.item, status: 'canceled', priceId: row.priceId, currentPeriodEnd: iso(at), cancelAtPeriodEnd: true, eventId: `amazon:${hash.slice(0, 32)}:gone`, type: 'amazon.receipt' });
+  async function cancelRow(accountKey, hash, at) {
+    const row = await sql('SELECT * FROM billing_subscriptions WHERE subscriptionId=?').get(`amzn_${hash.slice(0, 40)}`);
+    if (row) await billing.recordStoreSubscription({ accountKey, subscriptionId: row.subscriptionId, item: row.item, status: 'canceled', priceId: row.priceId, currentPeriodEnd: iso(at), cancelAtPeriodEnd: true, eventId: `amazon:${hash.slice(0, 32)}:gone`, type: 'amazon.receipt' });
   }
 
   return {
@@ -127,32 +129,32 @@ export function createAmazonBilling({ db, billing, config = amazonConfiguration(
       if (!config.configured) throw new HttpError(503, 'STORE_NOT_CONFIGURED', 'L’achat par Amazon n’est pas encore ouvert. Aucun achat n’a été vérifié.');
       const { userId, receiptId } = fields(body, ['userId', 'receiptId'], ['userId', 'receiptId']);
       if (typeof userId !== 'string' || typeof receiptId !== 'string' || !ID.test(userId) || !ID.test(receiptId)) throw invalid('Reçu Amazon invalide.');
-      const e = billing.entitlements(user);
+      const e = await billing.entitlements(user);
       if (!e || e.kind !== 'client') throw new HttpError(403, 'NOT_A_CLIENT', 'Les forfaits Membre et Premium sont offerts aux comptes clients.');
       const accountKey = e.account.accountKey;
       const hash = hashOf(receiptId);
-      const bound = sql('SELECT accountKey FROM billing_store_receipts WHERE receiptHash=?').get(hash);
+      const bound = await sql('SELECT accountKey FROM billing_store_receipts WHERE receiptHash=?').get(hash);
       if (bound && bound.accountKey !== accountKey) throw new HttpError(409, 'RECEIPT_IN_USE', 'Cet achat Amazon est déjà rattaché à un autre compte BesoinAvocat.');
       const result = await check(userId, receiptId);
-      if (result.gone) { cancelRow(accountKey, hash, clock()); throw new HttpError(410, 'RECEIPT_ENDED', 'Cet abonnement Amazon est terminé ou remboursé.'); }
+      if (result.gone) { await cancelRow(accountKey, hash, clock()); throw new HttpError(410, 'RECEIPT_ENDED', 'Cet abonnement Amazon est terminé ou remboursé.'); }
       if (result.invalid) throw new HttpError(400, 'RECEIPT_INVALID', 'Amazon ne reconnaît pas cet achat.');
       const receipt = interpretReceipt(result.body, clock());
       if (!receipt || (typeof result.body.receiptId === 'string' && result.body.receiptId !== receiptId)) throw new HttpError(400, 'RECEIPT_INVALID', 'Cet achat Amazon ne correspond à aucun forfait BesoinAvocat.');
       const at = iso(clock());
-      sql(`INSERT INTO billing_store_receipts (receiptHash,store,accountKey,receiptId,storeUserId,sku,test,createdAt,checkedAt) VALUES (?,?,?,?,?,?,?,?,?)
+      await sql(`INSERT INTO billing_store_receipts (receiptHash,store,accountKey,receiptId,storeUserId,sku,test,createdAt,checkedAt) VALUES (?,?,?,?,?,?,?,?,?)
         ON CONFLICT(receiptHash) DO UPDATE SET storeUserId=excluded.storeUserId, sku=excluded.sku, test=excluded.test, checkedAt=excluded.checkedAt`)
         .run(hash, 'amazon', accountKey, receiptId, userId, receipt.sku, receipt.test || result.sandbox ? 1 : 0, at, at);
-      record(accountKey, hash, receipt);
+      await record(accountKey, hash, receipt);
       return { verified: true, item: receipt.item, interval: receipt.interval, status: receipt.status, currentPeriodEnd: iso(receipt.periodEnd), cancelAtPeriodEnd: receipt.cancelAtPeriodEnd };
     },
     // Revérifie les reçus Amazon d'un compte dont la période arrive à terme ou qui n'ont pas été vus depuis 12 heures
     // (appelé à la lecture de « Mon forfait »). Une panne d'Amazon ne change rien : on réessaiera.
     async refresh(user) {
       if (!config.configured) return 0;
-      const e = billing.entitlements(user);
+      const e = await billing.entitlements(user);
       if (!e || e.kind !== 'client') return 0;
       const now = clock();
-      const rows = sql(`SELECT r.*, s.currentPeriodEnd AS periodEnd, s.status AS status FROM billing_store_receipts r
+      const rows = await sql(`SELECT r.*, s.currentPeriodEnd AS periodEnd, s.status AS status FROM billing_store_receipts r
         LEFT JOIN billing_subscriptions s ON s.subscriptionId = 'amzn_' || substr(r.receiptHash, 1, 40) WHERE r.accountKey=? AND r.store='amazon' LIMIT 10`).all(e.account.accountKey);
       let checked = 0;
       for (const row of rows) {
@@ -162,9 +164,9 @@ export function createAmazonBilling({ db, billing, config = amazonConfiguration(
         if (!due) continue;
         try {
           const result = await check(row.storeUserId, row.receiptId);
-          if (result.gone) cancelRow(row.accountKey, row.receiptHash, now);
-          else if (result.body) { const receipt = interpretReceipt(result.body, now); if (receipt) record(row.accountKey, row.receiptHash, receipt); }
-          sql('UPDATE billing_store_receipts SET checkedAt=? WHERE receiptHash=?').run(iso(now), row.receiptHash);
+          if (result.gone) await cancelRow(row.accountKey, row.receiptHash, now);
+          else if (result.body) { const receipt = interpretReceipt(result.body, now); if (receipt) await record(row.accountKey, row.receiptHash, receipt); }
+          await sql('UPDATE billing_store_receipts SET checkedAt=? WHERE receiptHash=?').run(iso(now), row.receiptHash);
           checked++;
         } catch { /* Amazon indisponible : on garde l'état connu et on réessaiera */ }
       }

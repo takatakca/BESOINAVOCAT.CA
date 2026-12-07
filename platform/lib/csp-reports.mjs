@@ -1,3 +1,4 @@
+import { toDatabase } from './db.mjs';
 // Lot 91 : rapports de blocage du navigateur (Content-Security-Policy). Quand un navigateur refuse un script, un style
 // ou une connexion qui n'est pas permis, il l'envoie ici. Cela révèle une extension qui injecte du code, une tentative
 // d'attaque ou une page du portail cassée par un changement. Rien de personnel n'est gardé : pas d'adresse IP, pas de
@@ -58,6 +59,8 @@ export function parseReports(payload) {
 }
 
 export function createCspReports({ db, clock = Date.now }) {
+  db = toDatabase(db);
+  // DDL mis en file : l'adaptateur l'exécute avant la première requête (db.ready).
   db.exec(`
     CREATE TABLE IF NOT EXISTS csp_reports (
       directive TEXT NOT NULL, blocked TEXT NOT NULL, page TEXT NOT NULL,
@@ -68,7 +71,7 @@ export function createCspReports({ db, clock = Date.now }) {
   `);
   const sql = query => db.prepare(query);
   let windowStart = 0, used = 0;
-  function record(payload) {
+  async function record(payload) {
     const at = clock();
     if (at - windowStart >= 60_000) { windowStart = at; used = 0; }
     const reports = parseReports(payload);
@@ -77,16 +80,16 @@ export function createCspReports({ db, clock = Date.now }) {
       if (used >= PER_MINUTE) break;
       used++; kept++;
       const iso = new Date(at).toISOString();
-      sql(`INSERT INTO csp_reports (directive,blocked,page,count,firstSeen,lastSeen) VALUES (?,?,?,1,?,?)
+      await sql(`INSERT INTO csp_reports (directive,blocked,page,count,firstSeen,lastSeen) VALUES (?,?,?,1,?,?)
         ON CONFLICT(directive,blocked,page) DO UPDATE SET count=count+1, lastSeen=excluded.lastSeen`).run(r.directive, r.blocked, r.page, iso, iso);
     }
-    if (kept) sql(`DELETE FROM csp_reports WHERE rowid IN (SELECT rowid FROM csp_reports ORDER BY lastSeen DESC LIMIT -1 OFFSET ${MAX_ROWS})`).run();
+    if (kept) await sql(`DELETE FROM csp_reports WHERE rowid IN (SELECT rowid FROM csp_reports ORDER BY lastSeen DESC LIMIT -1 OFFSET ${MAX_ROWS})`).run();
     return kept;
   }
-  function summary(days = 7) {
+  async function summary(days = 7) {
     const since = new Date(clock() - days * 86_400_000).toISOString();
-    const rows = sql('SELECT directive, blocked, page, count, firstSeen, lastSeen FROM csp_reports WHERE lastSeen>? ORDER BY count DESC, lastSeen DESC LIMIT 10').all(since);
-    const total = sql('SELECT COALESCE(SUM(count),0) AS n FROM csp_reports WHERE lastSeen>?').get(since).n;
+    const rows = await sql('SELECT directive, blocked, page, count, firstSeen, lastSeen FROM csp_reports WHERE lastSeen>? ORDER BY count DESC, lastSeen DESC LIMIT 10').all(since);
+    const total = (await sql('SELECT COALESCE(SUM(count),0) AS n FROM csp_reports WHERE lastSeen>?').get(since)).n;
     return { days, total, top: rows.map(r => ({ ...r })) };
   }
   return { record, summary };

@@ -28,9 +28,9 @@ test('the OpenAPI document describes the public, platform and session routes wit
 test('GET /api/openapi.json serves the document publicly, cacheable, with no query and no other method', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'ba-openapi-test-'));
   const app = createApp({ dbPath: path.join(root, 'cases.sqlite'), blobDir: path.join(root, 'blobs'), env: { APP_ORIGIN: 'https://portal.example.test' } });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
-  t.after(async () => { await new Promise(resolve => app.close(resolve)); await rm(root, { recursive: true, force: true }); });
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
+  t.after(async () => { await new Promise(async resolve => await app.close(resolve)); await rm(root, { recursive: true, force: true }); });
   const response = await fetch(`${base}/api/openapi.json`);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');

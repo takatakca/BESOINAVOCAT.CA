@@ -45,10 +45,10 @@ async function fixture(t, { enabled = true } = {}) {
     APP_ORIGIN: ORIGIN, BESOINAVOCAT_LAWYER_TENANT: TENANT, ...(enabled ? { BESOINAVOCAT_GOOGLE_SIGNIN_ENABLED: 'true' } : {}) };
   const app = createApp({ dbPath: path.join(directory, 'db.sqlite'), blobDir: path.join(directory, 'blobs'), env, identityFetch,
     paymentsFetch: async () => { throw new Error('Stripe must not be called'); }, authenticate: async () => null, clock: () => Date.parse('2026-11-18T06:00:00Z') });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(directory, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(directory, { recursive: true, force: true }); });
   async function request(route, { method = 'GET', body, cookie, headers = {} } = {}) {
     const h = { ...headers };
     if (body !== undefined) h['Content-Type'] = 'application/json';
@@ -110,7 +110,7 @@ test('start keeps the PKCE verifier on the server and requires consent and the o
 test('a person creates their dashboard with Google, then signs in again with Google; each flow is single use', async t => {
   const f = await fixture(t);
   const { location, flowCookie } = await f.start({ mode: 'signup', name: 'Personne Google', consent: true });
-  const code = f.authorize(location, CLIENT);
+  const code = await f.authorize(location, CLIENT);
   const back = await f.request(`/auth/callback?code=${code}`, { cookie: flowCookie });
   assert.equal(back.status, 303, back.text);
   assert.equal(back.headers.get('location'), '/?google=connecte');
@@ -146,7 +146,7 @@ test('a Google login without a dashboard is sent to the signup screen; the owner
 test('callback without the flow cookie, with a provider error or a wrong verifier opens no session', async t => {
   const f = await fixture(t);
   const flow = await f.start({ mode: 'login' });
-  const code = f.authorize(flow.location, OWNER);
+  const code = await f.authorize(flow.location, OWNER);
   assert.equal((await f.request(`/auth/callback?code=${code}`)).headers.get('location'), '/?google=erreur', 'no flow cookie');
   assert.equal((await f.request('/auth/callback?error=access_denied&error_description=private', { cookie: flow.flowCookie })).headers.get('location'), '/?google=annule');
   const other = await f.start({ mode: 'login' });

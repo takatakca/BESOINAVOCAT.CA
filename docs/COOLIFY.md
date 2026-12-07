@@ -1,3 +1,7 @@
+## Déploiement automatique du portail — 6 décembre 2026
+
+Sur ordre de finalisation de Matt, le portail se déploie automatiquement après la réussite de « Platform pilot checks » sur un push main. La variable `COOLIFY_BESOINAVOCAT_PORTAL_AUTODEPLOY_ENABLED` absente vaut désormais `true`; `false` suspend toujours le déploiement. La vérification du SHA courant et les secrets existants restent requis. Un workflow vert dont le job `deploy` est `skipped` ne constitue pas un déploiement. Le résultat de Coolify puis la santé HTTPS doivent confirmer la publication.
+
 # Déployer le portail Node sur Coolify
 
 ## Point de reprise — 30 octobre 2026, 09:52 UTC

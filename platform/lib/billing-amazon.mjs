@@ -119,6 +119,8 @@ export function createAmazonBilling({ db, billing, config = amazonConfiguration(
 
   return {
     configured: () => config.configured,
+    // Vrai seulement pendant les essais App Tester (BESOINAVOCAT_AMAZON_RVS_SANDBOX=true) : à retirer avant la resoumission.
+    sandbox: () => config.configured && config.sandbox,
     catalog: amazonCatalog,
     // POST /api/billing/amazon : { userId, receiptId } donnés par l'achat Amazon de l'app.
     async receipt(user, body) {

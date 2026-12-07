@@ -187,3 +187,4 @@ Les lignes historiques décrivent le site d'orientation. Les décisions de prix 
 ## Clôture du lot contact et WordPress 0.2.1
 
 WordPress 0.2.1 installé; funnel désactivé. Reprendre le contrôle visuel final du bloc prix puis la priorité backend : v1 `identityConfigured: false`, v2 bloquée par antivirus, sans contournement. Les trois suites PHP de la CI sont réussies; aucun accès réel au corpus n'est validé. Voir [INTAKE_QA.md](INTAKE_QA.md).
+- ☐ Mise en service MIMT (855) et Amazon IAP : gestes du propriétaire dans [GO-LIVE-PORTAIL-2026-12-05.md](GO-LIVE-PORTAIL-2026-12-05.md) (preuves : `/api/health` `publicLine`, `amazonBilling`, `amazonSandbox: false`).

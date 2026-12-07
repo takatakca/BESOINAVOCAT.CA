@@ -120,7 +120,7 @@ async function fixture(t, { env = ENV } = {}) {
     assert.equal((await request('/api/telephony/member/line', { token, method: 'POST', body: { e164: OWNED } })).status, 200);
     return ext;
   }
-  return { app, request, webhook, mimt, caseWithLawyer, readyLawyer };
+  return { app, request, webhook, mimt, caseWithLawyer, readyLawyer, directory };
 }
 
 test('phone numbers, team members, member identifiers, signatures and MIMT links are validated strictly', () => {
@@ -278,10 +278,14 @@ test('a case call goes through MIMT click-to-call and MIMT’s signed webhooks t
 test('the Équipe hunt group is synced to MIMT; webhooks show who answered; missed calls are called back', async t => {
   const f = await fixture(t);
   assert.equal((await f.request('/api/telephony/team', { token: 'client' })).status, 404, 'only team members see the console');
+  const before = (await f.request('/api/health', { token: null })).json;
+  assert.equal(before.telephonyConfigured, true);
+  assert.equal(before.publicLine, false, 'the public line is not announced before MIMT accepts the group on the number');
   const ext1 = await f.readyLawyer('lawyer', 'lawyer-1');
   const ext2 = await f.readyLawyer('lawyer2', 'lawyer-2');
   const synced = await f.request('/api/telephony/team/sync', { token: 'lawyer', method: 'POST', body: {} });
   assert.equal(synced.status, 200, synced.text);
+  assert.equal((await f.request('/api/health', { token: null })).json.publicLine, true);
   assert.deepEqual(f.mimt.groups.at(-1), { key: 'trouver-un-avocat', name: 'Équipe BesoinAvocat', members: [ext1, ext2], strategy: 'simultaneous', ringTimeoutS: 25, fallback: 'voicemail', did: '+14509993999' });
   assert.equal(synced.json.group.members, 2);
   assert.equal(synced.json.publicNumber, '450 999-3999');
@@ -753,4 +757,41 @@ test('lot 66: « Signaler ce message » copies a received message into a priorit
   assert.match(live, /\.slice\(0, 1500\)/u, 'the excerpt fits in a request');
   assert.match(live, /<textarea id="sp-body"[^>]*>\$\{esc\(support\.draft\)\}<\/textarea>/u, 'the draft is escaped and editable before sending');
   assert.doesNotMatch(live, /report-message[^\n]*post\('\/api\/support'/u, 'nothing is sent without the person’s click');
+});
+
+test('the public line is announced on proof only: valid number, a team, and the group accepted by MIMT on that number', async t => {
+  // The ported toll-free number, in the forms an owner may paste in Coolify.
+  for (const value of ['+18553286228', '(855) 328-6228', '1-855-328-6228', '855.328.6228']) assert.equal(normalizePhone(value), '+18553286228');
+  const { telephonyConfiguration } = await import('../lib/telephony.mjs');
+  assert.equal(telephonyConfiguration({ ...ENV, BESOINAVOCAT_MIMT_PUBLIC_NUMBER: '+18553286228' }).publicNumber, '+18553286228');
+  assert.equal(telephonyConfiguration({ ...ENV, BESOINAVOCAT_MIMT_PUBLIC_NUMBER: '+18553286228' }).publicNumberInvalid, false);
+  const vanity = telephonyConfiguration({ ...ENV, BESOINAVOCAT_MIMT_PUBLIC_NUMBER: '(855) 3-AVOCAT' });
+  assert.equal(vanity.publicNumber, null);
+  assert.equal(vanity.publicNumberInvalid, true, 'a value the server ignores is said, not silently dropped');
+  assert.equal(telephonyConfiguration({ ...ENV, BESOINAVOCAT_MIMT_PUBLIC_NUMBER: '' }).publicNumberInvalid, false);
+
+  // No team: syncing does not open the line. No number: neither.
+  for (const env of [{ ...ENV, BESOINAVOCAT_TEAM_MEMBERS: '[]' }, { ...ENV, BESOINAVOCAT_MIMT_PUBLIC_NUMBER: '' }, { ...ENV, BESOINAVOCAT_MIMT_PUBLIC_NUMBER: '(855) 3-AVOCAT' }]) {
+    const f = await fixture(t, { env });
+    await f.request('/api/telephony/team/sync', { token: 'lawyer', method: 'POST', body: {} });
+    assert.equal((await f.request('/api/health', { token: null })).json.publicLine, false);
+  }
+  // The number changed after the last sync (the toll-free number replacing the old one): closed until the next sync.
+  const f = await fixture(t);
+  await f.request('/api/telephony/team/sync', { token: 'lawyer', method: 'POST', body: {} });
+  assert.equal((await f.request('/api/health', { token: null })).json.publicLine, false, 'a group without an active lawyer rings nobody');
+  await f.readyLawyer('lawyer', 'lawyer-1');
+  await f.request('/api/telephony/team/sync', { token: 'lawyer', method: 'POST', body: {} });
+  assert.equal((await f.request('/api/health', { token: null })).json.publicLine, true);
+  const app = createApp({ dbPath: path.join(f.directory, 'db.sqlite'), blobDir: path.join(f.directory, 'blobs'), env: { ...ENV, BESOINAVOCAT_MIMT_PUBLIC_NUMBER: '+18553286228' },
+    telephonyFetch: f.mimt.fetch, authenticate: async token => users[token] ?? null });
+  app.listen(0, '127.0.0.1');
+  await once(app, 'listening');
+  t.after(() => new Promise(r => app.close(r)));
+  const base = `http://127.0.0.1:${app.address().port}`;
+  const line = async () => (await (await fetch(`${base}/api/health`)).json()).publicLine;
+  assert.equal(await line(), false);
+  assert.equal((await fetch(`${base}/api/telephony/team/sync`, { method: 'POST', headers: { Authorization: 'Bearer lawyer', 'Content-Type': 'application/json' }, body: '{}' })).status, 200);
+  assert.equal(await line(), true);
+  assert.equal(f.mimt.groups.at(-1).did, '+18553286228');
 });

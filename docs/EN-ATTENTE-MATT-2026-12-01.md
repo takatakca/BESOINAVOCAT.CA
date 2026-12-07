@@ -114,7 +114,7 @@ pas de mot de passe.
 
 ## 5. Finalisation du 7 décembre 2026 (consignes pour tous les sites)
 
-Fait dans le code (PR du fil « Connecter et activer toutes les intégrations ») : Loi 25 avec **Pierre Lévesque** nommé
+Fait, fusionné (PR 247, `ead4e1c`) et vérifié en ligne le 7 décembre à 08:27 UTC : Loi 25 avec **Pierre Lévesque** nommé
 dans la politique de confidentialité et au pied de l'accueil; boutons FR, EN et **ES** toujours visibles en haut de
 l'accueil; fenêtre d'inscription (une fois par visite, 15 secondes après l'arrivée) qui montre l'offre réelle de
 `/forfaits` (14 jours gratuits, puis le forfait choisi facturé pour l'année); bulle d'aide discrète en bas à droite des
@@ -135,3 +135,5 @@ tests l'exigent); envoi des avis par SMTP. Gestes qui restent :
   PostgreSQL sur Coolify est un chantier à part (schéma, migration des données, sauvegardes) qui demande l'accord de Matt.
 - **Espagnol.** L'accueil est en espagnol; le tableau de bord et les textes légaux restent en français. Une traduction
   espagnole des conditions et de la politique doit être relue par un avocat avant d'être publiée.
+- **À relire.** La carte « Découverte 0 $ pour commencer » de l'accueil diffère de `/forfaits`, où Découverte est
+  l'accès qui reste après un forfait annulé. La fenêtre d'inscription suit `/forfaits`.

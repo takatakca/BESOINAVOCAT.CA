@@ -1,6 +1,6 @@
 // 7 décembre 2026 : bulle d'aide discrète en bas à droite sur les pages publiques (consigne du propriétaire pour tous
 // les sites). L'accueil du portail a déjà la sienne (« Besoin d'aide ? », app.js) : celle-ci ne s'ajoute qu'aux pages
-// d'aide, légales, des forfaits, de l'annuaire et de la demande guidée. Aucun appel réseau, aucun stockage navigateur.
+// d'aide, légales, de l'annuaire et de la demande guidée (/securite et /forfaits restent sans script). Aucun appel réseau, aucun stockage navigateur.
 // Styles posés par le DOM (la politique de sécurité interdit les styles en ligne dans le HTML).
 (() => {
   if (document.getElementById('ba-help-bubble')) return;

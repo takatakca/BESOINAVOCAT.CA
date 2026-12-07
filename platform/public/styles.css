@@ -1973,3 +1973,16 @@ tr.is-revealed { outline-offset: -2px; }
 .announcement-banner strong { display: block; font-weight: 650; }
 .announcement-banner .text-button { color: inherit; font-weight: 600; white-space: nowrap; }
 @media (max-width: 720px) { .announcement-banner { padding: 10px 16px; } }
+/* 7 décembre 2026 — fenêtre d'inscription de l'accueil (offre réelle des notes; rabais seulement si le serveur l'annonce). */
+.welcome-dialog { width: min(440px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--surface, #fffdf8); color: var(--ink); box-shadow: var(--shadow-3); }
+.welcome-dialog::backdrop { background: rgb(16 24 40 / 45%); }
+.welcome-dialog > div { position: relative; padding: 28px 26px 22px; }
+.welcome-dialog h2 { margin: 8px 0 10px; font-size: 22px; line-height: 1.25; }
+.welcome-dialog p { margin: 0 0 12px; line-height: 1.5; }
+.welcome-dialog .welcome-close { position: absolute; top: 12px; right: 12px; }
+.welcome-deal { padding: 10px 12px; border-radius: var(--r); background: var(--green-pale, #e6f3ec); color: var(--green-dark, #17603b); }
+.welcome-deal code { font-weight: 700; letter-spacing: .04em; }
+.welcome-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 8px; }
+.front-privacy-officer a { color: inherit; }
+@media (max-width: 400px) { .front-nav .front-logo { padding: 0; } .front-nav .front-logo img { height: 20px; } .front-lang { padding: 3px 6px; } .front-nav .button.subtle.small { padding: 6px 9px; } }
+@media (max-width: 350px) { .front-nav { flex-wrap: wrap; row-gap: 6px; } }

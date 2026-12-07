@@ -1,6 +1,6 @@
 # Politique de confidentialité — BesoinAvocat
 
-*En vigueur le 18 novembre 2026.*
+*En vigueur le 18 novembre 2026. Mise à jour le 7 décembre 2026 : nom de la personne responsable (section 2).*
 
 ## 1. Qui nous sommes et à quoi s'applique cette politique
 
@@ -18,7 +18,7 @@ Cette politique explique quels renseignements personnels nous recueillons, pourq
 
 ## 2. Responsable de la protection des renseignements personnels
 
-La personne responsable de la protection des renseignements personnels chez BesoinAvocat est la direction de Groupe Takatak. Vous pouvez la joindre à support@takatak.ca, en indiquant « Confidentialité — BesoinAvocat » dans l'objet. Son titre et ses coordonnées sont publiés sur cette page.
+La personne responsable de la protection des renseignements personnels chez BesoinAvocat (Loi 25) est **Pierre Lévesque**, pour Groupe Takatak. Vous pouvez joindre cette personne à support@takatak.ca, en indiquant « Confidentialité — BesoinAvocat » dans l'objet. Son nom et ses coordonnées sont publiés sur cette page.
 
 ## 3. Les renseignements que nous recueillons
 

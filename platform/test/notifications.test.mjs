@@ -91,7 +91,8 @@ test('email notices are off without the provider settings, and the action still 
   const f = await fixture(t, { APP_ORIGIN: 'https://portail.example.test' });
   const status = await f.request('/api/notifications');
   assert.equal(status.json.configured, false);
-  assert.deepEqual(status.json.missing, ['BESOINAVOCAT_EMAIL_PROVIDER=resend', 'BESOINAVOCAT_EMAIL_API_KEY', 'BESOINAVOCAT_EMAIL_FROM']);
+  // 7 décembre 2026 : sans configuration, le portail indique les réglages SMTP (consigne « SMTP seulement »).
+  assert.deepEqual(status.json.missing, ['BESOINAVOCAT_SMTP_HOST', 'BESOINAVOCAT_SMTP_USER', 'BESOINAVOCAT_SMTP_PASSWORD', 'BESOINAVOCAT_EMAIL_FROM']);
   assert.equal((await f.request('/api/notifications/email', { method: 'POST', body: { email: 'a@example.test', consent: true } })).status, 503);
   assert.equal((await f.request(`${f.base}/requests`, { method: 'POST', body: { title: 'Pièce' } })).status, 201);
   assert.equal(f.sent.length, 0);

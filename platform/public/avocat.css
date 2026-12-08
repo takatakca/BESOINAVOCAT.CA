@@ -136,3 +136,7 @@
 .langs { display: inline-flex; gap: 4px; font-size: .8rem; font-weight: 700; }
 .langs a { display: inline-flex; align-items: center; min-height: 30px; padding: 2px 9px; border: 1px solid rgb(255 255 255 / 35%); border-radius: 999px; color: #fff; text-decoration: none; }
 .langs a[aria-current="page"] { background: #fff; border-color: #fff; color: var(--navy); }
+@media (max-width: 560px) {
+  /* 8 décembre 2026 : avec le sélecteur de langue, les actions de l'en-tête passent à la ligne au lieu de déborder. */
+  .lawyer-top-actions { flex-wrap: wrap; row-gap: 8px; }
+}

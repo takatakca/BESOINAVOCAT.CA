@@ -23,10 +23,10 @@ async function fixture(t, env = ENV) {
     return new Response(JSON.stringify({ id: `email-${sent.length}` }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
   const app = createApp({ dbPath: path.join(directory, 'db.sqlite'), blobDir: path.join(directory, 'blobs'), clock: () => time, env, notificationFetch, authenticate: async token => users[token] ?? null });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(directory, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(directory, { recursive: true, force: true }); });
   async function request(route, { token = 'lawyer', method = 'GET', body } = {}) {
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -36,7 +36,7 @@ async function fixture(t, env = ENV) {
   }
   const created = await request('/api/cases', { token: 'client', method: 'POST', body: { title: 'Divorce Tremblay', reference: 'SYN-5' } });
   const caseId = created.json.case.id;
-  app.store.provisionMembership({ tenantId: 'tenant-a', caseId, subject: 'lawyer-1', role: 'lawyer' });
+  await app.store.provisionMembership({ tenantId: 'tenant-a', caseId, subject: 'lawyer-1', role: 'lawyer' });
   const settle = async count => { for (let i = 0; i < 50 && sent.length < count; i++) await new Promise(r => setTimeout(r, 10)); };
   return { request, caseId, base: `/api/cases/${caseId}`, sent, settle, advance: ms => { time += ms; } };
 }
@@ -59,7 +59,7 @@ test('an address is confirmed by code, then notices say only that something wait
   assert.equal((await f.request('/api/notifications/verify', { token: 'client', method: 'POST', body: { code: wrong } })).status, 400);
   assert.equal((await f.request('/api/notifications/verify', { token: 'client', method: 'POST', body: { code } })).json.contact.status, 'verified');
 
-  f.advance(11 * 60 * 1000);
+  await f.advance(11 * 60 * 1000);
   await f.request(`${f.base}/requests`, { method: 'POST', body: { title: 'Bail signé' } });
   await f.settle(2);
   assert.equal(f.sent.length, 2);
@@ -79,7 +79,7 @@ test('an address is confirmed by code, then notices say only that something wait
 
   // Paused, then removed: nothing more is sent.
   await f.request('/api/notifications/pause', { token: 'client', method: 'POST', body: { paused: true } });
-  f.advance(11 * 60 * 1000);
+  await f.advance(11 * 60 * 1000);
   await f.request(`${f.base}/requests`, { method: 'POST', body: { title: 'Encore une' } });
   await new Promise(r => setTimeout(r, 50));
   assert.equal(f.sent.length, 3);
@@ -116,7 +116,7 @@ test('lot 69: the old confirmed address is warned when the notice address change
   // Removing a confirmed address warns it one last time; re-registering the same address warns nobody.
   await f.request('/api/notifications/verify', { token: 'client', method: 'POST', body: { code: codeOf(f.sent.filter(m => m.to[0] === 'pirate@evil.example.test').at(-1)) } });
   const before = f.sent.length;
-  f.advance(61 * 60 * 1000); // au plus 3 codes par heure
+  await f.advance(61 * 60 * 1000); // au plus 3 codes par heure
   await f.request('/api/notifications/email', { token: 'client', method: 'POST', body: { email: 'pirate@evil.example.test', consent: true } });
   assert.equal(f.sent.length, before + 1, 'same address: only the new code');
   await f.request('/api/notifications/verify', { token: 'client', method: 'POST', body: { code: codeOf(f.sent.at(-1)) } });

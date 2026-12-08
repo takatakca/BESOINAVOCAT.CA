@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { toDatabase } from './db.mjs';
 import { HttpError, fields, invalid } from './validation.mjs';
 import { KINDS, fold, ics } from './deadlines.mjs';
 
@@ -24,6 +25,7 @@ export function calendarFeedConfiguration(env = process.env) {
 }
 
 export function createCalendarFeed({ db, audit, config = calendarFeedConfiguration({}), clock = Date.now }) {
+  db = toDatabase(db);
   if (!db || typeof audit !== 'function') throw new Error('Calendar feed requires db and audit');
   db.exec(`
     CREATE TABLE IF NOT EXISTS calendar_feeds (
@@ -35,26 +37,23 @@ export function createCalendarFeed({ db, audit, config = calendarFeedConfigurati
   `);
   const sql = query => db.prepare(query);
   const now = () => new Date(clock()).toISOString();
-  const tx = fn => {
-    db.exec('BEGIN IMMEDIATE');
-    try { const value = fn(); db.exec('COMMIT'); return value; } catch (error) { db.exec('ROLLBACK'); throw error; }
-  };
+  const tx = fn => db.transaction(fn);
   const unavailable = () => new HttpError(503, 'CALENDAR_FEED_DISABLED', 'L’abonnement agenda n’est pas activé sur ce serveur.');
-  const active = user => sql('SELECT * FROM calendar_feeds WHERE tenantId=? AND subject=? AND revokedAt IS NULL').get(user.tenantId, user.subject);
+  const active = async user => await sql('SELECT * FROM calendar_feeds WHERE tenantId=? AND subject=? AND revokedAt IS NULL').get(user.tenantId, user.subject);
   const publicFeed = row => row ? { createdAt: row.createdAt, detail: row.detail, lastFetchedAt: row.lastFetchedAt, fetchCount: row.fetchCount } : null;
 
-  function render(row) {
+  async function render(row) {
     const user = { tenantId: row.tenantId, subject: row.subject };
     const full = row.detail === 'full';
     const time = clock();
     const today = new Date(time).toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
     const day = offset => new Date(Date.parse(`${today}T00:00:00Z`) + offset * 86400000).toISOString().slice(0, 10);
-    const deadlines = sql(`SELECT d.*, c.title AS caseTitle, c.reference AS caseReference FROM case_deadlines d
+    const deadlines = await sql(`SELECT d.*, c.title AS caseTitle, c.reference AS caseReference FROM case_deadlines d
       JOIN members m ON m.tenantId=d.tenantId AND m.caseId=d.caseId AND m.subject=?
       JOIN cases c ON c.tenantId=d.tenantId AND c.id=d.caseId
       WHERE d.tenantId=? AND d.status='open' AND d.dueDate BETWEEN ? AND ? AND (m.role IN ('owner','lawyer') OR d.visibleToClient=1)
       ORDER BY d.dueDate LIMIT ${MAX_ITEMS}`).all(user.subject, user.tenantId, day(-PAST_DAYS), day(FUTURE_DAYS));
-    const sessions = sql(`SELECT s.id, s.kind, s.title, s.scheduledAt, c.title AS caseTitle, c.reference AS caseReference FROM communication_sessions s
+    const sessions = await sql(`SELECT s.id, s.kind, s.title, s.scheduledAt, c.title AS caseTitle, c.reference AS caseReference FROM communication_sessions s
       JOIN members m ON m.tenantId=s.tenantId AND m.caseId=s.caseId AND m.subject=?
       JOIN cases c ON c.tenantId=s.tenantId AND c.id=s.caseId
       WHERE s.tenantId=? AND s.status='scheduled' AND s.scheduledAt BETWEEN ? AND ?
@@ -87,39 +86,39 @@ export function createCalendarFeed({ db, audit, config = calendarFeedConfigurati
 
   return {
     configured: () => config.enabled,
-    status(user) {
-      return { enabled: config.enabled, missing: config.missing, feed: config.enabled ? publicFeed(active(user)) : null, details: DETAILS };
+    async status(user) {
+      return { enabled: config.enabled, missing: config.missing, feed: config.enabled ? publicFeed(await active(user)) : null, details: DETAILS };
     },
     // Creates the link, or replaces the current one (the old link stops at once). The token is returned only here.
-    create(user, body) {
+    async create(user, body) {
       if (!config.enabled) throw unavailable();
       const value = fields(body, ['detail'], []);
       const detail = value.detail ?? 'discreet';
       if (!DETAILS.includes(detail)) throw invalid('Niveau de détail inconnu.');
       const token = randomBytes(32).toString('base64url');
       const at = now();
-      const replaced = tx(() => {
-        const previous = sql('UPDATE calendar_feeds SET revokedAt=? WHERE tenantId=? AND subject=? AND revokedAt IS NULL').run(at, user.tenantId, user.subject).changes;
-        sql('INSERT INTO calendar_feeds (id,tenantId,subject,tokenHash,detail,createdAt) VALUES (?,?,?,?,?,?)').run(randomUUID(), user.tenantId, user.subject, hash(token), detail, at);
+      const replaced = await tx(async () => {
+        const previous = (await sql('UPDATE calendar_feeds SET revokedAt=? WHERE tenantId=? AND subject=? AND revokedAt IS NULL').run(at, user.tenantId, user.subject)).changes;
+        await sql('INSERT INTO calendar_feeds (id,tenantId,subject,tokenHash,detail,createdAt) VALUES (?,?,?,?,?,?)').run(randomUUID(), user.tenantId, user.subject, hash(token), detail, at);
         return previous > 0;
       });
-      audit(user, null, replaced ? 'calendar_feed.rotated' : 'calendar_feed.created', null, { detail });
+      await audit(user, null, replaced ? 'calendar_feed.rotated' : 'calendar_feed.created', null, { detail });
       const url = `${config.origin}/api/calendar/${token}.ics`;
-      return { url, webcalUrl: url.replace(/^https?:/u, 'webcal:'), feed: publicFeed(active(user)) };
+      return { url, webcalUrl: url.replace(/^https?:/u, 'webcal:'), feed: publicFeed(await active(user)) };
     },
-    revoke(user) {
+    async revoke(user) {
       if (!config.enabled) throw unavailable();
-      const changes = sql('UPDATE calendar_feeds SET revokedAt=? WHERE tenantId=? AND subject=? AND revokedAt IS NULL').run(now(), user.tenantId, user.subject).changes;
-      if (changes) audit(user, null, 'calendar_feed.revoked', null, {});
+      const changes = (await sql('UPDATE calendar_feeds SET revokedAt=? WHERE tenantId=? AND subject=? AND revokedAt IS NULL').run(now(), user.tenantId, user.subject)).changes;
+      if (changes) await audit(user, null, 'calendar_feed.revoked', null, {});
       return { revoked: changes > 0, feed: null };
     },
     // Public read by the calendar provider. Unknown, revoked or malformed tokens all answer the same 404.
-    read(token) {
+    async read(token) {
       if (!config.enabled || typeof token !== 'string' || !TOKEN.test(token)) return null;
-      const row = sql('SELECT * FROM calendar_feeds WHERE tokenHash=? AND revokedAt IS NULL').get(hash(token));
+      const row = await sql('SELECT * FROM calendar_feeds WHERE tokenHash=? AND revokedAt IS NULL').get(hash(token));
       if (!row) return null;
-      const result = render(row);
-      sql('UPDATE calendar_feeds SET lastFetchedAt=?, fetchCount=fetchCount+1 WHERE id=?').run(now(), row.id);
+      const result = await render(row);
+      await sql('UPDATE calendar_feeds SET lastFetchedAt=?, fetchCount=fetchCount+1 WHERE id=?').run(now(), row.id);
       return result.body;
     },
   };

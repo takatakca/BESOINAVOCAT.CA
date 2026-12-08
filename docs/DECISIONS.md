@@ -1,5 +1,10 @@
 # DECISIONS — BESOINAVOCAT.CA
 
+## D-057 — PostgreSQL devient le moteur de production du portail, SQLite reste le repli et le moteur local (8 décembre 2026)
+- Choix du propriétaire (PR 250, issue 249; consigne du 7 décembre : « PostgreSQL sur Coolify seulement, MongoDB interdit »). L'adaptateur `platform/lib/db.mjs` sert les deux moteurs : PostgreSQL quand `DATABASE_URL` est posée, SQLite sinon. Aucune MongoDB nulle part.
+- La fusion de la PR 250 ne change rien en production tant que `DATABASE_URL` n'est pas posée dans Coolify. La bascule suit la fiche [MIGRATION-POSTGRES-RUNBOOK-2026-12-07](MIGRATION-POSTGRES-RUNBOOK-2026-12-07.md) : essai à blanc, copie vérifiée sha256 table par table (ordre rowid préservé pour le journal scellé), bascule, SQLite gardé 7 jours.
+- CI et image Docker installent les dépendances npm (`pg`) : `npm ci` dans `platform-checks` et `portal-qa-sweep`, `npm ci --omit=dev` dans `platform/Dockerfile`.
+
 ## D-056 — Les boutons de la vitrine ouvrent le questionnaire et l'inscription du portail (30 novembre 2026)
 - Demande du propriétaire : besoinavocat.ca vit maintenant dans ce dépôt (`www/`); ses boutons et formulaires doivent mener au questionnaire puis à l'inscription.
 - Dans les deux styles (copie exacte D-032 et style D-026), tout lien `/demande` ou `/demande/` (popup « Préparer mon dossier », en-tête, pied de page, accueil, « Décrire mon besoin ») ouvre `https://portail.besoinavocat.ca/demande`, et tout lien `/tableau-de-bord/` ouvre `https://portail.besoinavocat.ca/?signup=1` (`toPortal` dans `www/build.mjs`). Le questionnaire mène à l'inscription et ses réponses deviennent le premier dossier (D-052).

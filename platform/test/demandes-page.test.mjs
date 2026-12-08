@@ -187,9 +187,9 @@ test('filters and pagination drive the list query', async () => {
 test('the page and its script and style are served with the strict CSP, no caching and no index', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'ba-demandes-page-'));
   const app = createApp({ dbPath: path.join(root, 'cases.sqlite'), blobDir: path.join(root, 'blobs'), env: {} });
-  t.after(async () => { if (app.listening) await new Promise(resolve => app.close(resolve)); await rm(root, { recursive: true, force: true }); });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
+  t.after(async () => { if (app.listening) await new Promise(async resolve => await app.close(resolve)); await rm(root, { recursive: true, force: true }); });
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   for (const [route, type] of [['/demandes', 'text/html'], ['/demandes.js', 'text/javascript'], ['/demandes.css', 'text/css']]) {
     const response = await fetch(base + route);
     assert.equal(response.status, 200, route);

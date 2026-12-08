@@ -63,10 +63,10 @@ async function fakeServer(t, { starttls = true } = {}) {
     });
     socket.on('error', () => {});
   });
-  server.listen(0, '127.0.0.1');
+  await server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  t.after(() => new Promise(r => server.close(r)));
-  return { seen, port: server.address().port };
+  t.after(() => new Promise(async r => await server.close(r)));
+  return { seen, port: (await server.address()).port };
 }
 
 test('SMTP send: STARTTLS first, then AUTH, envelope and message', async t => {
@@ -104,8 +104,8 @@ test('notices go through SMTP, never through Resend, once SMTP is configured', a
   const notifications = createNotifications({ db, audit: () => {}, clock: () => Date.UTC(2026, 11, 7, 8), config,
     fetch: async () => { throw new Error('Resend must not be called'); },
     smtpSend: async message => { smtpCalls.push(message); return { ok: true, detail: 'queued' }; } });
-  assert.equal(notifications.transport(), 'smtp');
-  db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('t1','moi','moi@example.test','verified',0,'x','x')").run();
+  assert.equal(await notifications.transport(), 'smtp');
+  await db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('t1','moi','moi@example.test','verified',0,'x','x')").run();
   const me = { tenantId: 't1', subject: 'moi' };
   assert.deepEqual(await notifications.direct(me, [me.subject], 'new_device', { includeActor: true }), { sent: 1 });
   assert.equal(smtpCalls.length, 1);

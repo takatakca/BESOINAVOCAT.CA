@@ -1144,30 +1144,30 @@ test('lot 41: « Ouvrir » from the timeline carries the event reference and rev
   assert.match(app, /if \(state\.revealRef\) revealPending\(\);/u, 'render triggers the reveal');
   assert.match(app, /document\.querySelector\(`\[data-ref="\$\{ref\.kind\}:\$\{ref\.id\}"\]`\) \|\| document\.getElementById\(`\$\{ref\.kind\}-\$\{ref\.id\}`\)/u);
   assert.match(app, /if \(attempt < 12\) setTimeout\(\(\) => revealPending\(attempt \+ 1\), 250\)/u, 'waits for live panels');
-  for (const ref of ['data-ref="document:${id}"', 'data-ref="document:${esc(doc.id)}"', 'data-ref="message:${esc(message.id)}"', 'data-ref="time:${esc(entry.id)}"', 'data-ref="session:${esc(item.id)}"']) assert.ok(app.includes(ref), ref);
+  for (const ref of ['data-ref="document:${id}"', 'data-ref="document:${esc(doc.id)}"', 'data-ref="message:${esc(message.id)}"', 'data-ref="time:${esc(entry.id)}"', 'data-ref="session:${esc(item.id)}"']) assert.ok(await app.includes(ref), ref);
   assert.ok(live.includes('id="request-${esc(r.id)}"') && live.includes('class="live-card live-deadline" id="deadline-${esc(d.id)}"'), 'live panels expose request and deadline ids');
   assert.match(app, /if \(target\.classList\.contains\('is-revealed'\)\) return;/u, 'a re-render during the three seconds re-applies the mark without scrolling again');
   assert.match(styles, /\.is-revealed \{ outline: 2px solid var\(--wine\)/u);
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\) \{ \.is-revealed \{ animation: none; \} \}/u);
 });
 
-test('lot 42: the work queue and the client next step carry the reference of the row they point to', () => {
+test('lot 42: the work queue and the client next step carry the reference of the row they point to', async () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   const live = readFileSync(new URL('../public/live.js', import.meta.url), 'utf8');
-  for (const ref of ['data-view="communications" data-ref-kind="session" data-ref-id="${esc(item.id)}">Voir<', 'data-view="communications" data-ref-kind="session" data-ref-id="${esc(item.id)}">Ouvrir<', 'data-view="time" data-ref-kind="time" data-ref-id="${esc(entry.id)}">Valider<', 'data-view="usage" data-ref-kind="usage" data-ref-id="${esc(entry.id)}">Valider<', 'data-view="documents" data-ref-kind="request" data-ref-id="${esc(r.id)}">Vérifier<', 'data-section="communications" data-ref-kind="deadline" data-ref-id="${esc(d.id)}">Voir<', '<tr data-ref="usage:${esc(entry.id)}">']) assert.ok(app.includes(ref), ref);
+  for (const ref of ['data-view="communications" data-ref-kind="session" data-ref-id="${esc(item.id)}">Voir<', 'data-view="communications" data-ref-kind="session" data-ref-id="${esc(item.id)}">Ouvrir<', 'data-view="time" data-ref-kind="time" data-ref-id="${esc(entry.id)}">Valider<', 'data-view="usage" data-ref-kind="usage" data-ref-id="${esc(entry.id)}">Valider<', 'data-view="documents" data-ref-kind="request" data-ref-id="${esc(r.id)}">Vérifier<', 'data-section="communications" data-ref-kind="deadline" data-ref-id="${esc(d.id)}">Voir<', '<tr data-ref="usage:${esc(entry.id)}">']) assert.ok(await app.includes(ref), ref);
   assert.match(app, /if \(action === 'open-case-view'[^\n]*state\.revealRef = button\.dataset\.refKind && button\.dataset\.refId \? \{ kind: button\.dataset\.refKind, id: button\.dataset\.refId \} : null; void loadCase\(/u, 'a deadline of another dossier is revealed after that dossier loads');
   for (const ref of ['data-view="communications" data-ref-kind="deadline" data-ref-id="${esc(soon.id)}">Voir les échéances<', 'data-view="communications" data-ref-kind="session" data-ref-id="${esc(next.id)}">Voir le rendez-vous<']) assert.ok(live.includes(ref), ref);
 });
 
-test('lot 44: calls, video rooms, signatures and the overview next meeting can be revealed too', () => {
+test('lot 44: calls, video rooms, signatures and the overview next meeting can be revealed too', async () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   const live = readFileSync(new URL('../public/live.js', import.meta.url), 'utf8');
   for (const ref of ['<tr data-ref="call:${esc(c.id)}">', '<li data-ref="video:${esc(r.id)}">', '<div class="live-card" id="signature-${esc(e.id)}">']) assert.ok(live.includes(ref), ref);
-  for (const ref of ['data-section="communications" data-ref-kind="session" data-ref-id="${esc(summary.next.id)}">', "go('communications', 'Voir', { kind: 'session', id: summary.next.id })"]) assert.ok(app.includes(ref), ref);
+  for (const ref of ['data-section="communications" data-ref-kind="session" data-ref-id="${esc(summary.next.id)}">', "go('communications', 'Voir', { kind: 'session', id: summary.next.id })"]) assert.ok(await app.includes(ref), ref);
   assert.match(app, /const go = \(view, label, ref\) =>/u);
 });
 
-test('lot 45: a client with no dossier sees three first steps, not the lawyer cockpit; empty pieces say so plainly', () => {
+test('lot 45: a client with no dossier sees three first steps, not the lawyer cockpit; empty pieces say so plainly', async () => {
   const h = harness();
   signedIn(h, { role: 'client' });
   Object.assign(h.ui.state, { cases: [], detail: null, selectedId: null, capabilities: { lawyerSpace: { account: false } } });
@@ -1186,8 +1186,8 @@ test('lot 45: a client with no dossier sees three first steps, not the lawyer co
   const d = harness(true); d.ui.state.demo = true; signedIn(d); d.ui.state.demo = true; d.ui.state.cases = []; d.ui.render();
   assert.doesNotMatch(d.main(), /first-steps/u, 'the preview is unchanged');
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-  assert.ok(app.includes('Aucune pièce pour l’instant. Déposez un premier fichier ci-dessous'));
-  assert.ok(app.includes("desktop() && !firstSteps());"), 'the desktop three-pane layout is off for the first steps');
+  assert.ok(await app.includes('Aucune pièce pour l’instant. Déposez un premier fichier ci-dessous'));
+  assert.ok(await app.includes("desktop() && !firstSteps());"), 'the desktop three-pane layout is off for the first steps');
   assert.match(styles, /\.first-step-n \{/u);
 });
 
@@ -1214,10 +1214,10 @@ test('lot 46: a lawyer sees the dossiers ready to accept on the dashboard, from 
   assert.match(trial.main(), /Votre période d’essai est terminée/u);
 });
 
-test('lot 46: with no dossier at all, section pages offer to create one, and the workspace hides the empty progress ring', () => {
+test('lot 46: with no dossier at all, section pages offer to create one, and the workspace hides the empty progress ring', async () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-  assert.ok(app.includes('Vous n’avez pas encore de dossier. Créez-le en une minute'));
-  assert.ok(app.includes("if (!state.demo && !state.cases.length) return ''; // Lot 46"));
+  assert.ok(await app.includes('Vous n’avez pas encore de dossier. Créez-le en une minute'));
+  assert.ok(await app.includes("if (!state.demo && !state.cases.length) return ''; // Lot 46"));
 });
 
 test('lot 47: a lawyer accepts a ready dossier from the dashboard after a recap, then lands in it', async () => {
@@ -1242,9 +1242,9 @@ test('lot 47: a lawyer accepts a ready dossier from the dashboard after a recap,
   assert.match(recap, /<form id="ready-accept-form"><input type="hidden" name="caseId" value="r1">/u);
   assert.equal(accepted.length, 0, 'nothing is accepted before the confirmation');
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-  assert.ok(app.includes("else if (form.id === 'ready-accept-form') void submitAcceptReady(form);"));
-  assert.ok(app.includes("await api('/api/lawyer/accept', { method: 'POST', body: JSON.stringify({ caseId }) });"));
-  assert.ok(app.includes("if (state.cases.some(item => item.id === caseId)) await loadCase(caseId, 'home', true);"));
+  assert.ok(await app.includes("else if (form.id === 'ready-accept-form') void submitAcceptReady(form);"));
+  assert.ok(await app.includes("await api('/api/lawyer/accept', { method: 'POST', body: JSON.stringify({ caseId }) });"));
+  assert.ok(await app.includes("if (state.cases.some(item => item.id === caseId)) await loadCase(caseId, 'home', true);"));
   assert.match(styles, /\.accept-recap \{/u);
 });
 

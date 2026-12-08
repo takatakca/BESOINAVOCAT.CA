@@ -14,7 +14,7 @@ test('lot 67: a phone change or removal sends a direct security notice to the pe
   const notifications = createNotifications({ db, audit: () => {}, clock: () => Date.UTC(2026, 11, 1, 2),
     config: { configured: true, provider: 'resend', apiKey: 'k', from: 'BesoinAvocat <avis@example.test>', origin: 'https://portail.example.test', missing: [] },
     fetch: async (url, init) => { sent.push(JSON.parse(init.body)); return new Response(JSON.stringify({ id: 'x' }), { status: 200 }); } });
-  db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('t1','moi','moi@example.test','verified',0,'x','x')").run();
+  await db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('t1','moi','moi@example.test','verified',0,'x','x')").run();
   const me = { tenantId: 't1', subject: 'moi' };
   assert.deepEqual(await notifications.direct(me, [me.subject], 'phone_changed', { includeActor: true }), { sent: 1 });
   assert.deepEqual(sent.map(m => m.to[0]), ['moi@example.test']);

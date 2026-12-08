@@ -1,5 +1,9 @@
 # DEPLOYMENT — BESOINAVOCAT.CA
 
+## Migration PostgreSQL prête à fusionner — 8 décembre 2026 (PR 250, branche `migration-postgres`)
+
+La PR 250 (SQLite → PostgreSQL, code de Taktak/Muse corrigé contre un vrai PostgreSQL 16 : 639/639 tests) est rendue fusionnable ce 8 décembre : `npm ci` ajouté aux workflows `platform-checks` et `portal-qa-sweep` (corrige `ERR_MODULE_NOT_FOUND: pg`), `platform/Dockerfile` installe maintenant les dépendances (`package-lock.json` copié, `npm ci --omit=dev`, outil de migration dans l'image), allowlist MochaHost complétée de `lib/db.mjs` et du lockfile. **Sans `DATABASE_URL`, rien ne change : le portail reste sur SQLite** — la fusion est sans risque pour la production. La bascule réelle suit [MIGRATION-POSTGRES-RUNBOOK-2026-12-07](MIGRATION-POSTGRES-RUNBOOK-2026-12-07.md) : poser `DATABASE_URL` dans Coolify (base `besoinavocat-postgres` déjà provisionnée), essai à blanc de `tools/migrate-sqlite-to-postgres.mjs`, copie vérifiée sha256, bascule, SQLite gardé 7 jours en repli. Paquet MochaHost : inventaire complet périmé (21 fichiers lib absents), à refaire dans un lot séparé si ce canal sert encore.
+
 ## Monétisation complète (D-041) — 18 novembre 2026 (branche `claude/project-thread-ygkgpu`)
 
 Forfaits client Essentiel (gratuit) / Premium (15 $/mois, 150 $/an), essai Premium 14 jours sans carte, espace compté par compte (1 Go / 50 Go + tranches de 100 Go à 5 $/mois), vidéos réservées à Premium, modules d'intégration 30 $ chacun + abonnement Intégrations 9 $/mois, accès avocat gratuit. Routes `/api/pricing` (publique), `/api/billing`, `/api/billing/checkout`, `/api/billing/portal`; page `/forfaits`; panneau « Mon forfait » dans Réglages; notifications Stripe signées. Rien n'est limité tant que Stripe n'est pas raccordé. À faire : créer les cinq prix, les taux TPS/TVQ et le webhook dans Stripe ALKAO.CA, poser les variables dans Coolify et redéployer (liste dans [MONETISATION](MONETISATION.md) §4).

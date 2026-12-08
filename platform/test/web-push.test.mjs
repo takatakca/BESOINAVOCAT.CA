@@ -58,9 +58,9 @@ test('inscription, envoi signé VAPID, limites et appareil expiré retiré', asy
   const user = { tenantId: 't1', subject: 'personne-1' };
   const ua = browser();
   const endpoint = 'https://fcm.googleapis.com/fcm/send/device-1';
-  assert.throws(() => push.subscribe(user, { endpoint: 'https://evil.example/x', keys: ua.keys }), /non reconnu/u);
-  assert.throws(() => push.subscribe(user, { endpoint, keys: { p256dh: 'AAAA', auth: ua.keys.auth } }), /invalides/u);
-  const status = push.subscribe(user, { endpoint, keys: ua.keys, label: 'Android' });
+  await assert.rejects(async () => await push.subscribe(user, { endpoint: 'https://evil.example/x', keys: ua.keys }), /non reconnu/u);
+  await assert.rejects(async () => await push.subscribe(user, { endpoint, keys: { p256dh: 'AAAA', auth: ua.keys.auth } }), /invalides/u);
+  const status = await push.subscribe(user, { endpoint, keys: ua.keys, label: 'Android' });
   assert.equal(status.devices.length, 1);
   assert.equal(status.devices[0].label, 'Android');
   assert.equal(Object.hasOwn(status.devices[0], 'endpoint'), false, 'the endpoint is never sent back');
@@ -96,29 +96,29 @@ test('inscription, envoi signé VAPID, limites et appareil expiré retiré', asy
 
   // The key stays the same across restarts (same database).
   const again = createWebPush({ db, audit: () => {}, origin: 'https://portail.example.test' });
-  assert.equal(again.status(user).publicKey, status.publicKey);
+  assert.equal((await again.status(user)).publicKey, status.publicKey);
 
   // An expired subscription (410) is removed.
   reply = 410;
   time += 11 * 60 * 1000;
   assert.equal((await push.notify('t1', ['personne-1'], { kind: 'case_accepted', caseId: 'c1', title: 'x', body: 'y' })).sent, 0);
-  assert.equal(push.status(user).devices.length, 0);
+  assert.equal((await push.status(user)).devices.length, 0);
 
   // At most 5 devices: the oldest is replaced. Another person cannot remove someone's device.
   reply = 201;
-  for (let i = 0; i < 6; i++) { time += 1000; push.subscribe(user, { endpoint: `https://fcm.googleapis.com/fcm/send/d${i}`, keys: browser().keys }); }
-  const list = push.status(user).devices;
+  for (let i = 0; i < 6; i++) { time += 1000; await push.subscribe(user, { endpoint: `https://fcm.googleapis.com/fcm/send/d${i}`, keys: browser().keys }); }
+  const list = (await push.status(user)).devices;
   assert.equal(list.length, 5);
-  push.unsubscribe({ tenantId: 't1', subject: 'autre' }, { id: list[0].id });
-  assert.equal(push.status(user).devices.length, 5);
-  push.unsubscribe(user, { id: list[0].id });
-  assert.equal(push.status(user).devices.length, 4);
+  await push.unsubscribe({ tenantId: 't1', subject: 'autre' }, { id: list[0].id });
+  assert.equal((await push.status(user)).devices.length, 5);
+  await push.unsubscribe(user, { id: list[0].id });
+  assert.equal((await push.status(user)).devices.length, 4);
 });
 
 test('sans adresse publique du portail, rien n’est envoyé', async () => {
   const db = new DatabaseSync(':memory:');
   const push = createWebPush({ db, audit: () => {}, origin: null, fetch: async () => { throw new Error('no call expected'); } });
-  assert.equal(push.status({ tenantId: 't', subject: 's' }).ready, false);
-  assert.throws(() => push.subscribe({ tenantId: 't', subject: 's' }, { endpoint: 'https://fcm.googleapis.com/x', keys: browser().keys }), /APP_ORIGIN/u);
+  assert.equal((await push.status({ tenantId: 't', subject: 's' })).ready, false);
+  await assert.rejects(async () => await push.subscribe({ tenantId: 't', subject: 's' }, { endpoint: 'https://fcm.googleapis.com/x', keys: browser().keys }), /APP_ORIGIN/u);
   assert.deepEqual(await push.notify('t', ['s'], { kind: 'x', title: 'a', body: 'b' }), { sent: 0 });
 });

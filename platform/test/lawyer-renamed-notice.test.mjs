@@ -21,9 +21,9 @@ test('lot 103: a real rename of the case lawyer notifies the other members, neve
   const sent = [];
   const notificationFetch = async (url, options) => { sent.push(JSON.parse(options.body)); return new Response(JSON.stringify({ id: `e${sent.length}` }), { status: 200, headers: { 'content-type': 'application/json' } }); };
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), authenticate: async tk => USERS[tk] ?? null, env: ENV, notificationFetch });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
-  t.after(async () => { app.close(); await rm(dir, { recursive: true, force: true }); });
-  const base = `http://127.0.0.1:${app.address().port}`;
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  t.after(async () => { await app.close(); await rm(dir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   const req = (route, token, body) => fetch(base + route, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } : {}) }, body: body ? JSON.stringify(body) : undefined }).then(r => r.json());
   const settle = async () => { await new Promise(r => setTimeout(r, 80)); };
   await req('/api/lawyer/activate', 'avocate', { name: 'Me Hélène Fictive', barNumber: '123456-7', firm: 'Cabinet fictif' });
@@ -31,7 +31,7 @@ test('lot 103: a real rename of the case lawyer notifies the other members, neve
   const invite = await req(`/api/cases/${caseId}/invitations`, 'client', {});
   await req('/api/lawyer/join', 'avocate', { code: invite.code });
   for (const [subject, email] of [['client-fictif', 'client@example.test'], ['avocate-fictive', 'avocate@example.test']])
-    app.store.db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('takatak',?,?,'verified',0,'x','x')").run(subject, email);
+    await app.store.db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('takatak',?,?,'verified',0,'x','x')").run(subject, email);
   await settle(); sent.length = 0;
   await req('/api/lawyer/profile', 'avocate', { name: 'me helene fictive', barNumber: '123456-7', firm: 'Cabinet fictif' });
   await settle();

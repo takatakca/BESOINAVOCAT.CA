@@ -117,10 +117,10 @@ async function fixtureApp(t, firmsFile) {
   const directory = await mkdtemp(path.join(tmpdir(), 'ba-firms-'));
   const env = firmsFile ? { BESOINAVOCAT_FIRMS_FILE: firmsFile } : {};
   const app = createApp({ dbPath: path.join(directory, 'db.sqlite'), blobDir: path.join(directory, 'blobs'), env, authenticate: async () => null });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  t.after(async () => { await new Promise((resolve) => app.close(resolve)); await rm(directory, { recursive: true, force: true }); });
-  return `http://127.0.0.1:${app.address().port}`;
+  t.after(async () => { await new Promise(async (resolve) => await app.close(resolve)); await rm(directory, { recursive: true, force: true }); });
+  return `http://127.0.0.1:${(await app.address()).port}`;
 }
 
 test('HTTP : /api/firms ne laisse fuir aucun champ privé; la page /avocats est servie', async (t) => {

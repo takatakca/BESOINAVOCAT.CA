@@ -13,9 +13,9 @@ const users = { agent: { subject: 'agent', tenantId: 't', product: 'besoinavocat
 test('lot 96: internal notes stay with the team', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-notes-'));
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), authenticate: async tk => users[tk] ?? null, env: { BESOINAVOCAT_SUPPORT_AGENTS: JSON.stringify(['agent']) } });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(dir, { recursive: true, force: true }); });
-  const base = `http://127.0.0.1:${app.address().port}`;
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(dir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   const call = (route, token, body) => fetch(base + route, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } : {}) }, body: body ? JSON.stringify(body) : undefined }).then(async r => ({ status: r.status, json: await r.json().catch(() => null) }));
   const created = await call('/api/support', 'client', { category: 'acces', title: 'Je ne reçois pas le code', body: 'Aucun code reçu.' });
   const id = created.json.ticket.id;
@@ -33,8 +33,8 @@ test('lot 96: internal notes stay with the team', async t => {
   assert.deepEqual((await call(`/api/support/${id}`, 'client')).json.messages.map(m => m.body), ['Aucun code reçu.', 'Regardez dans vos courriels indésirables.']);
   const exported = await fetch(base + '/api/me/export', { headers: { Authorization: 'Bearer client' } }).then(r => r.text());
   assert.ok(!exported.includes('Vérifier les indésirables'), 'internal note never in the person’s copy');
-  const activity = app.store.db.prepare("SELECT action FROM audit_events WHERE action LIKE 'support.ticket.%' ORDER BY createdAt, rowid").all().map(r => r.action);
-  assert.ok(activity.includes('support.ticket.noted'));
+  const activity = (await app.store.db.prepare("SELECT action FROM audit_events WHERE action LIKE 'support.ticket.%' ORDER BY createdAt, rowid").all()).map(r => r.action);
+  assert.ok(await activity.includes('support.ticket.noted'));
 });
 
 test('lot 96: the team reply form offers the internal note box; notes are styled apart', async () => {

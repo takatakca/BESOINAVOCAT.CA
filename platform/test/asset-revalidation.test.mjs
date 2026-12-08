@@ -11,9 +11,9 @@ import { createApp } from '../server.mjs';
 test('lot 88: portal scripts, styles, fonts and icons answer 304 on a matching ETag; demande files and pages stay no-store', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-assets-'));
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), authenticate: async () => null });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(dir, { recursive: true, force: true }); });
-  const base = `http://127.0.0.1:${app.address().port}`;
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(dir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   for (const route of ['/app.js', '/avocat.js', '/avocat.css', '/avocats.js', '/forfaits.css', '/aide.css', '/styles.css', '/fonts/inter-latin.woff2', '/brand/besoinavocat-logo.png', '/icons/icon-192.png']) {
     const first = await fetch(base + route);
     assert.equal(first.status, 200, route);

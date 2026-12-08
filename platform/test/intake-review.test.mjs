@@ -28,9 +28,9 @@ async function fixture(t, reviewers = [REVIEWER.subject, SECOND.subject]) {
     BESOINAVOCAT_INTAKE_REVIEWERS: JSON.stringify(reviewers) };
   const app = createApp({ dbPath: path.join(root, 'cases.sqlite'), blobDir: path.join(root, 'blobs'), env,
     authenticate: async token => people[token] ?? (() => { throw Object.assign(new Error('no'), { status: 401 }); })() });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
-  t.after(async () => { await new Promise(resolve => app.close(resolve)); await rm(root, { recursive: true, force: true }); });
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
+  t.after(async () => { await new Promise(async resolve => await app.close(resolve)); await rm(root, { recursive: true, force: true }); });
   const request = async (route, { as, method = 'GET', body, headers = {} } = {}) => {
     const response = await fetch(base + route, { method, headers: { ...(as ? { Authorization: `Bearer ${as}` } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
       body: body === undefined ? undefined : JSON.stringify(body) });
@@ -83,11 +83,11 @@ test('the list triages without contact details; the detail view is complete and 
   assert.equal(paged.json.requests.length, 1); assert.equal(paged.json.hasMore, true); assert.equal(paged.json.nextOffset, 1);
   const db = new DatabaseSync(f.file, { readOnly: true });
   try {
-    const log = db.prepare('SELECT reference,action,subject FROM ba_intake_access ORDER BY rowid').all().map(row => ({ ...row }));
+    const log = (await db.prepare('SELECT reference,action,subject FROM ba_intake_access ORDER BY rowid').all()).map(row => ({ ...row }));
     assert.deepEqual(log.filter(row => row.action === 'read'), [{ reference: second.json.reference, action: 'read', subject: REVIEWER.subject }]);
     assert.ok(log.filter(row => row.action === 'list').length >= 2);
     assert.throws(() => db.prepare('DELETE FROM ba_intake_access').run());
-  } finally { db.close(); }
+  } finally { await db.close(); }
   assert.ok(first.json.reference);
 });
 
@@ -125,21 +125,21 @@ test('a version 1 queue is upgraded in place and keeps every request', async t =
   t.after(() => rm(root, { recursive: true, force: true }));
   const file = path.join(root, 'intake.sqlite');
   const db = new DatabaseSync(file);
-  db.exec(`PRAGMA application_id=${0x4241494e}; PRAGMA journal_mode=WAL;
+  await db.exec(`PRAGMA application_id=${0x4241494e}; PRAGMA journal_mode=WAL;
     CREATE TABLE ba_intake_meta (name TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
     CREATE TABLE ba_intakes (reference TEXT PRIMARY KEY,idempotencyHash TEXT NOT NULL UNIQUE,payloadHash TEXT NOT NULL,payloadJson TEXT NOT NULL,origin TEXT NOT NULL,catalogVersion TEXT NOT NULL,consentText TEXT NOT NULL,priceJson TEXT NOT NULL,createdAt TEXT NOT NULL,status TEXT NOT NULL CHECK(status='received')) STRICT;
     CREATE TABLE ba_intake_limits (id TEXT PRIMARY KEY,count INTEGER NOT NULL,expiresAt INTEGER NOT NULL) STRICT;
     INSERT INTO ba_intake_meta VALUES('schema_version','1');`);
-  db.prepare('INSERT INTO ba_intakes VALUES(?,?,?,?,?,?,?,?,?,?)').run(`BA-${'b'.repeat(24)}`, 'k', 'p', JSON.stringify(contact()), WP, 'v', 'c', '{}', '2026-10-30T00:00:00.000Z', 'received');
-  db.close();
+  await db.prepare('INSERT INTO ba_intakes VALUES(?,?,?,?,?,?,?,?,?,?)').run(`BA-${'b'.repeat(24)}`, 'k', 'p', JSON.stringify(contact()), WP, 'v', 'c', '{}', '2026-10-30T00:00:00.000Z', 'received');
+  await db.close();
   const { chmod } = await import('node:fs/promises');
   await chmod(file, 0o600);
   const { createIntake } = await import('../lib/intake.mjs');
   const intake = createIntake({ config: { origins: [WP], dbPath: file, requestEnabled: false, reviewers: [REVIEWER.subject] } });
-  t.after(() => intake.clear());
+  t.after(async () => await intake.clear());
   assert.equal(intake.configured, true);
-  assert.equal(intake.reviewList(REVIEWER, {}).requests[0].reference, `BA-${'b'.repeat(24)}`);
-  assert.equal(intake.reviewStatus(REVIEWER, `BA-${'b'.repeat(24)}`, { status: 'contacted' }).status, 'contacted');
+  assert.equal((await intake.reviewList(REVIEWER, {})).requests[0].reference, `BA-${'b'.repeat(24)}`);
+  assert.equal((await intake.reviewStatus(REVIEWER, `BA-${'b'.repeat(24)}`, { status: 'contacted' })).status, 'contacted');
 });
 
 test('a guided request shows the conflict-check names, legal aid answers and availability with their labels', async t => {
@@ -215,10 +215,10 @@ test('a request is assigned to a named reviewer, filtered by assignment, and the
   assert.equal(detail.json.history.find(item => item.kind === 'assignment' && item.body)?.assignee.name, 'Collègue Synthétique');
   const db = new DatabaseSync(f.file, { readOnly: true });
   try {
-    assert.equal(db.prepare("SELECT value FROM ba_intake_meta WHERE name='schema_version'").get().value, '3');
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM ba_intake_assignments').get().n, 2);
-    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM ba_intake_access WHERE action='assign'").get().n, 2);
-  } finally { db.close(); }
+    assert.equal((await db.prepare("SELECT value FROM ba_intake_meta WHERE name='schema_version'").get()).value, '3');
+    assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM ba_intake_assignments').get()).n, 2);
+    assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM ba_intake_access WHERE action='assign'").get()).n, 2);
+  } finally { await db.close(); }
   const rw = new DatabaseSync(f.file);
   try { assert.throws(() => rw.prepare('DELETE FROM ba_intake_assignments').run()); assert.throws(() => rw.prepare("UPDATE ba_intake_assignments SET assignee='x'").run()); }
   finally { rw.close(); }

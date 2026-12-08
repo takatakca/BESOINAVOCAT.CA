@@ -13,9 +13,9 @@ const users = { a: { subject: 'client-a', tenantId: 'tenant-a', product: 'besoin
 test('lot 98: the sixth export in 24 h is refused with 429 and Retry-After; other people are not affected', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-export-limit-'));
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), authenticate: async tk => users[tk] ?? null });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(dir, { recursive: true, force: true }); });
-  const base = `http://127.0.0.1:${app.address().port}`;
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(dir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   const get = token => fetch(base + '/api/me/export', { headers: { Authorization: `Bearer ${token}` } });
   assert.equal(EXPORTS_PER_DAY, 5);
   for (let i = 0; i < EXPORTS_PER_DAY; i++) assert.equal((await get('a')).status, 200, `export ${i + 1}`);

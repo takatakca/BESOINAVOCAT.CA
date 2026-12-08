@@ -20,6 +20,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24.19.0'
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+      - name: Install platform dependencies (pg)
+        working-directory: platform
+        run: npm ci --no-audit --no-fund
       - name: Install Playwright and Chromium
         run: |
           mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.63.0

@@ -24,10 +24,10 @@ test('the welcome discount exists only when the owner sets both a percent and a 
 async function startApp(t, env) {
   const directory = await mkdtemp(path.join(tmpdir(), 'ba-finalisation-'));
   const app = createApp({ dbPath: ':memory:', blobDir: path.join(directory, 'blobs'), env: { APP_ORIGIN: 'https://portal.example.test', ...env } });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  t.after(async () => { await new Promise(resolve => app.close(resolve)); await rm(directory, { recursive: true, force: true }); });
-  return `http://127.0.0.1:${app.address().port}`;
+  t.after(async () => { await new Promise(async resolve => await app.close(resolve)); await rm(directory, { recursive: true, force: true }); });
+  return `http://127.0.0.1:${(await app.address()).port}`;
 }
 
 test('/api/health announces the email transport and the welcome offer, never the SMTP password', async t => {
@@ -104,7 +104,7 @@ test('the home page offers FR, EN and ES at all times and names the Law 25 priva
   assert.match(app, /\$\{langButton\('fr', 'FR'\)\}\$\{langButton\('en', 'EN'\)\}\$\{langButton\('es', 'ES'\)\}/u);
   assert.match(app, /\n    es: \{/u, 'a full Spanish text block exists');
   assert.match(app, /\['fr', 'en', 'es'\]\.includes\(button\.dataset\.lang\)/u);
-  for (const sentence of ['Loi 25 : la personne responsable de la protection des renseignements personnels est Pierre Lévesque.', 'Quebec Law 25: the person in charge of the protection of personal information is Pierre Lévesque.', 'Ley 25 de Quebec: la persona responsable de la protección de los datos personales es Pierre Lévesque.']) assert.ok(app.includes(sentence), sentence);
+  for (const sentence of ['Loi 25 : la personne responsable de la protection des renseignements personnels est Pierre Lévesque.', 'Quebec Law 25: the person in charge of the protection of personal information is Pierre Lévesque.', 'Ley 25 de Quebec: la persona responsable de la protección de los datos personales es Pierre Lévesque.']) assert.ok(await app.includes(sentence), sentence);
   const policy = await read('../public/confidentialite.html');
   assert.match(policy, /<strong>Pierre Lévesque<\/strong>/u);
   const markdown = await read('../../docs/legal/POLITIQUE-DE-CONFIDENTIALITE.md');
@@ -117,7 +117,7 @@ test('the welcome pop-up shows the real trial offer and a discount only from the
   const app = await read('../public/app.js');
   const index = await read('../public/index.html');
   assert.match(index, /<dialog id="welcome-dialog" class="welcome-dialog" aria-labelledby="welcome-title" aria-describedby="welcome-text"><div id="welcome-content"><\/div><\/dialog>/u);
-  const block = app.slice(app.indexOf('const welcomeMemory'), app.indexOf("document.getElementById('welcome-dialog')?.addEventListener?.('click'"));
+  const block = await app.slice(app.indexOf('const welcomeMemory'), app.indexOf("document.getElementById('welcome-dialog')?.addEventListener?.('click'"));
   assert.ok(block.length > 500);
   assert.match(block, /const T = ft\(\), offer = state\.health\?\.welcomeOffer;/u);
   assert.match(block, /14 jours gratuits/u);

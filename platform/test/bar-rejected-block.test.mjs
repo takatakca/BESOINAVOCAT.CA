@@ -16,9 +16,9 @@ const USERS = {
 test('lot 74: a rejected Barreau number blocks joining and ready cases until a new number is given; current cases stay open', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-bar-block-'));
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), authenticate: async t => USERS[t] ?? null, env: { BESOINAVOCAT_SUPPORT_AGENTS: JSON.stringify(['agent-fictif']), BESOINAVOCAT_LAWYER_ACCESS_FREE: 'true' } });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
   try {
-    const base = `http://127.0.0.1:${app.address().port}`;
+    const base = `http://127.0.0.1:${(await app.address()).port}`;
     const req = (route, token, method = 'GET', body) => fetch(base + route, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } : {}) }, body: body ? JSON.stringify(body) : undefined }).then(async r => ({ status: r.status, json: await r.json().catch(() => null) }));
     assert.equal((await req('/api/lawyer/activate', 'avocate', 'POST', { name: 'Me Avocate Fictive', barNumber: '123456-7', firm: '' })).status, 201);
     const first = (await req('/api/cases', 'client', 'POST', { title: 'Dossier actuel' })).json.case.id;
@@ -38,7 +38,7 @@ test('lot 74: a rejected Barreau number blocks joining and ready cases until a n
     const fixed = await req('/api/lawyer/profile', 'avocate', 'POST', { name: 'Me Avocate Fictive', barNumber: '7654321', firm: '' });
     assert.equal(fixed.json.account.barStatus, 'pending', 'a corrected number is verified again');
     assert.equal((await req('/api/lawyer/join', 'avocate', 'POST', { code: code2 })).status, 200);
-  } finally { app.close(); await rm(dir, { recursive: true, force: true }); }
+  } finally { await app.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
 test('lot 74: the lawyer space shows the Barreau status and uses no inline style attribute (strict CSP)', async () => {

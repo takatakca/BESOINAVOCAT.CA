@@ -1,4 +1,5 @@
 import { HttpError, invalid } from './validation.mjs';
+import { toDatabase } from './db.mjs';
 
 // Vérification d'une décision citée, par l'API de CanLII (métadonnées seulement, https://api.canlii.org/v1).
 // A lawyer pastes a neutral citation (« 2020 QCCS 1234 ») or a canlii.org address; the portal returns the official
@@ -39,7 +40,9 @@ export function parseCitation(input, lang = 'fr') {
 }
 
 export function createCanlii({ db, config = { apiKey: null }, fetch: fetchImpl = globalThis.fetch, clock = Date.now }) {
+  db = toDatabase(db);
   if (!db) throw new Error('CanLII requires db');
+  // DDL mis en file : l'adaptateur l'exécute avant la première requête (db.ready).
   db.exec(`
     CREATE TABLE IF NOT EXISTS canlii_cache (key TEXT PRIMARY KEY, body TEXT NOT NULL, fetchedAt INTEGER NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS canlii_usage (tenantId TEXT NOT NULL, subject TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
@@ -51,7 +54,7 @@ export function createCanlii({ db, config = { apiKey: null }, fetch: fetchImpl =
 
   async function get(path) {
     const key = path;
-    const cached = sql('SELECT body, fetchedAt FROM canlii_cache WHERE key=?').get(key);
+    const cached = await sql('SELECT body, fetchedAt FROM canlii_cache WHERE key=?').get(key);
     if (cached && cached.fetchedAt > clock() - CACHE_MS) return { status: 200, body: JSON.parse(cached.body), cached: true };
     let response;
     try {
@@ -66,7 +69,7 @@ export function createCanlii({ db, config = { apiKey: null }, fetch: fetchImpl =
     try { body = JSON.parse(raw.toString('utf8')); } catch { throw unavailable(); }
     // CanLII answers an unknown decision with 200 and an error list on some endpoints.
     if (Array.isArray(body) && body[0]?.error) return { status: 404, body: null };
-    sql('INSERT INTO canlii_cache(key,body,fetchedAt) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET body=excluded.body, fetchedAt=excluded.fetchedAt').run(key, JSON.stringify(body), clock());
+    await sql('INSERT INTO canlii_cache(key,body,fetchedAt) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET body=excluded.body, fetchedAt=excluded.fetchedAt').run(key, JSON.stringify(body), clock());
     return { status: 200, body, cached: false };
   }
   const str = (value, max = 500) => (typeof value === 'string' ? value.slice(0, max) : null);
@@ -76,14 +79,14 @@ export function createCanlii({ db, config = { apiKey: null }, fetch: fetchImpl =
     configured,
     async verify(user, { citation, lang = 'fr' }) {
       if (!configured()) throw new HttpError(503, 'CANLII_NOT_CONFIGURED', 'La clé CanLII n’est pas configurée sur ce serveur.');
-      const isLawyer = sql(`SELECT 1 FROM members WHERE tenantId=? AND subject=? AND role IN (${MANAGERS.map(() => '?').join(',')}) LIMIT 1`).get(user.tenantId, user.subject, ...MANAGERS);
+      const isLawyer = await sql(`SELECT 1 FROM members WHERE tenantId=? AND subject=? AND role IN (${MANAGERS.map(() => '?').join(',')}) LIMIT 1`).get(user.tenantId, user.subject, ...MANAGERS);
       if (!isLawyer) throw new HttpError(403, 'FORBIDDEN', 'La vérification CanLII est réservée aux avocats.');
       const ref = parseCitation(citation, lang);
       if (!ref) throw invalid('Citation non reconnue. Exemples : « 2020 QCCS 1234 » ou une adresse canlii.org.');
       const time = clock();
-      if (sql('SELECT COUNT(*) AS n FROM canlii_usage WHERE tenantId=? AND subject=? AND at>?').get(user.tenantId, user.subject, time - 3600000).n >= PER_HOUR) throw new HttpError(429, 'CANLII_RATE_LIMIT', 'Limite de 60 vérifications par heure atteinte.');
-      sql('INSERT INTO canlii_usage VALUES (?,?,?)').run(user.tenantId, user.subject, time);
-      sql('DELETE FROM canlii_usage WHERE at<?').run(time - 86400000);
+      if ((await sql('SELECT COUNT(*) AS n FROM canlii_usage WHERE tenantId=? AND subject=? AND at>?').get(user.tenantId, user.subject, time - 3600000)).n >= PER_HOUR) throw new HttpError(429, 'CANLII_RATE_LIMIT', 'Limite de 60 vérifications par heure atteinte.');
+      await sql('INSERT INTO canlii_usage VALUES (?,?,?)').run(user.tenantId, user.subject, time);
+      await sql('DELETE FROM canlii_usage WHERE at<?').run(time - 86400000);
       const base = `/${encodeURIComponent(ref.lang)}/${encodeURIComponent(ref.databaseId)}/${encodeURIComponent(ref.caseId)}/`;
       const browse = await get(`/caseBrowse${base}`);
       if (browse.status === 404 || !browse.body) return { found: false, reference: ref };

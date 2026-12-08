@@ -16,9 +16,9 @@ const USERS = {
 test('lot 58: support verifies a lawyer’s Barreau number; the dossier shows barVerified; a new number resets it; nobody else can do it', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-bar-'));
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), authenticate: async t => USERS[t] ?? null, env: { BESOINAVOCAT_SUPPORT_AGENTS: JSON.stringify(['agent-fictif']), BESOINAVOCAT_LAWYER_ACCESS_FREE: 'true' } });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
   try {
-    const base = `http://127.0.0.1:${app.address().port}`;
+    const base = `http://127.0.0.1:${(await app.address()).port}`;
     const req = (route, token, method = 'GET', body) => fetch(base + route, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } : {}) }, body: body ? JSON.stringify(body) : undefined }).then(async r => ({ status: r.status, json: await r.json().catch(() => null) }));
     const activated = await req('/api/lawyer/activate', 'avocate', 'POST', { name: 'Me Avocate Fictive', barNumber: '123456-7', firm: 'Cabinet fictif' });
     assert.equal(activated.status, 201);
@@ -49,5 +49,5 @@ test('lot 58: support verifies a lawyer’s Barreau number; the dossier shows ba
     assert.equal(changed.json.account.barStatus, 'pending', 'a new number must be verified again');
     const rejected = await req('/api/support/lawyers/avocate-fictive/bar', 'agent', 'POST', { result: 'rejected' });
     assert.equal(rejected.json.barStatus, 'rejected');
-  } finally { app.close(); await rm(dir, { recursive: true, force: true }); }
+  } finally { await app.close(); await rm(dir, { recursive: true, force: true }); }
 });

@@ -13,8 +13,8 @@ test('lot 99: a data copy download sends a direct security notice to the person 
   const notifications = createNotifications({ db, audit: () => {}, clock: () => Date.UTC(2026, 11, 1, 4),
     config: { configured: true, provider: 'resend', apiKey: 'k', from: 'BesoinAvocat <avis@example.test>', origin: 'https://portail.example.test', missing: [] },
     fetch: async (url, init) => { sent.push(JSON.parse(init.body)); return new Response(JSON.stringify({ id: 'x' }), { status: 200 }); } });
-  db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('t1','moi','moi@example.test','verified',0,'x','x')").run();
-  db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('t1','autre','autre@example.test','verified',0,'x','x')").run();
+  await db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('t1','moi','moi@example.test','verified',0,'x','x')").run();
+  await db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('t1','autre','autre@example.test','verified',0,'x','x')").run();
   const me = { tenantId: 't1', subject: 'moi' };
   assert.deepEqual(await notifications.direct(me, [me.subject], 'privacy_exported', { includeActor: true }), { sent: 1 });
   assert.deepEqual(sent.map(m => m.to[0]), ['moi@example.test']);
@@ -23,5 +23,5 @@ test('lot 99: a data copy download sends a direct security notice to the person 
 
 test('lot 99: the notice is sent only after the export is built and audited, never for a refused one', async () => {
   const server = await readFile(new URL('../server.mjs', import.meta.url), 'utf8');
-  assert.match(server, /EXPORT_LIMIT[\s\S]{0,400}personalExport\.build\(user\);\n\s+store\.audit\(user, null, 'privacy\.exported', null, \{\}\);\n\s+notifySelf\(user, 'privacy_exported'\);/u);
+  assert.match(server, /EXPORT_LIMIT[\s\S]{0,400}await personalExport\.build\(user\);\n\s+await store\.audit\(user, null, 'privacy\.exported', null, \{\}\);\n\s+notifySelf\(user, 'privacy_exported'\);/u);
 });

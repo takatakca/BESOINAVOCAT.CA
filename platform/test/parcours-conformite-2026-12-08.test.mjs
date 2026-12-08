@@ -1,6 +1,6 @@
 // Mission « Parcours, conformité, finalisation 100 % » (ordre de Matt, 8 décembre 2026) : politique de confidentialité
 // en français, anglais et espagnol avec Pierre Lévesque; sélecteur FR/EN/ES sur chaque page publique; bulle d'aide qui
-// ne couvre jamais un bouton; deux préférences du navigateur seulement (D-058); rabais nouveau client rappelé au paiement;
+// ne couvre jamais un bouton; deux préférences du navigateur seulement (D-059); rabais nouveau client rappelé au paiement;
 // formulaires d'inscription qui disent à quoi servent les renseignements et mènent à la politique.
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,6 +1,6 @@
 # Parcours client, parcours avocat et conformité — 8 décembre 2026
 
-*Fil « Parcours et conformité » (Claude Code, session 01YAyd8r9esx7QuHuxVykmbN), ordre de Matt du 8 décembre 2026. Décision : [D-058](DECISIONS.md). PR : [#251](https://github.com/takatakca/BESOINAVOCAT.CA/pull/251).*
+*Fil « Parcours et conformité » (Claude Code, session 01YAyd8r9esx7QuHuxVykmbN), ordre de Matt du 8 décembre 2026. Décision : [D-059](DECISIONS.md). PR : [#251](https://github.com/takatakca/BESOINAVOCAT.CA/pull/251).*
 
 ## Comment c'est testé
 
@@ -11,7 +11,7 @@
 
 | Étape | Constat | Suite |
 | --- | --- | --- |
-| Arrivée, fenêtre d'inscription | S'ouvre après 15 s, montre « Rabais nouveau client : 10 % … code FIRST10 » (en direct). Revenait pour un client déjà inscrit dont la session avait expiré. | Corrigé : plus jamais après une première connexion (préférence locale, D-058). |
+| Arrivée, fenêtre d'inscription | S'ouvre après 15 s, montre « Rabais nouveau client : 10 % … code FIRST10 » (en direct). Revenait pour un client déjà inscrit dont la session avait expiré. | Corrigé : plus jamais après une première connexion (préférence locale, D-059). |
 | Langue | L'accueil restait en français même pour un navigateur anglais ou espagnol; le formulaire de connexion et d'inscription restait en français en EN/ES (« The sign-in form is in French »). | Corrigé : langue du navigateur par défaut, choix gardé, formulaire traduit EN/ES. |
 | Inscription (nom, courriel, consentement, code) | Fonctionne (banc local). Le formulaire ne disait pas à quoi servent les renseignements et ne menait pas à la politique. | Corrigé : une ligne de finalité + liens Politique et Conditions. |
 | Connexion Google | En direct : le bouton mène à l'écran de connexion de Google (« Accéder à TAKATAK »). | Rien à corriger dans le code. À noter : Google affiche TAKATAK, pas BesoinAvocat (écran de consentement OAuth du projet Google, geste de Matt s'il veut changer le nom). |

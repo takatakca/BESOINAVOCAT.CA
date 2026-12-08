@@ -69,9 +69,9 @@
   };
   // 8 décembre 2026 (ordre de Matt, mission « Parcours et conformité ») : la langue de l'accueil suit ?lang=, puis le choix
   // gardé dans ce navigateur, puis la langue du navigateur (français par défaut). Deux préférences locales seulement, sans
-  // identifiant ni suivi : la langue choisie, et « déjà inscrit » pour ne plus montrer l'offre d'inscription (politique §9, D-058).
+  // identifiant ni suivi : la langue choisie, et « déjà inscrit » pour ne plus montrer l'offre d'inscription (politique §9, D-059).
   const PREF_LANG = 'besoinavocat-lang', PREF_MEMBER = 'besoinavocat-inscrit';
-  // Les deux préférences passent par prefs.js (D-058), seul script qui touche au stockage du navigateur, avec une liste fermée.
+  // Les deux préférences passent par prefs.js (D-059), seul script qui touche au stockage du navigateur, avec une liste fermée.
   function prefGet(key) { try { return window.BesoinAvocatPrefs?.get?.(key) ?? null; } catch { return null; } }
   function prefSet(key, value) { try { window.BesoinAvocatPrefs?.set?.(key, value); } catch { /* préférence non gardée */ } }
   function initialFrontLang() {

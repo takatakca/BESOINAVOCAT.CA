@@ -1,4 +1,4 @@
-// D-058 (8 décembre 2026, ordre de Matt : « choix de langue mémorisé » et « le pop-up ne réapparaît jamais pour un client
+// D-059 (8 décembre 2026, ordre de Matt : « choix de langue mémorisé » et « le pop-up ne réapparaît jamais pour un client
 // déjà inscrit ») : deux préférences gardées dans ce navigateur, et rien d'autre. Aucune donnée personnelle, aucun
 // identifiant, aucun jeton, rien n'est envoyé au serveur (politique de confidentialité, section 9).
 //   besoinavocat-lang    : « fr », « en » ou « es », la langue choisie sur l'accueil;

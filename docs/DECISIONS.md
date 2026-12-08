@@ -1,6 +1,7 @@
 # DECISIONS — BESOINAVOCAT.CA
 
-## D-058 — Parcours et conformité : langue du navigateur et choix gardé, politique FR/EN/ES, bulle d'aide qui ne couvre rien (8 décembre 2026)
+## D-059 — Parcours et conformité : langue du navigateur et choix gardé, politique FR/EN/ES, bulle d'aide qui ne couvre rien (8 décembre 2026)
+- Numéro D-059 : D-058 est pris par l'invitation directe en mode invité (PR 252, autre session).
 - Ordre de Matt du 8 décembre (mission « Parcours, conformité, finalisation 100 % ») et consignes du 6 décembre pour tous les sites (sélecteur FR/EN/ES toujours visible, langue du navigateur par défaut, choix mémorisé, essentiel traduit, offre d'inscription jamais remontrée à un client déjà inscrit, bulle d'aide discrète qui ne cache aucun bouton).
 - **Deux préférences du navigateur, et seulement deux** : `besoinavocat-lang` (`fr`, `en`, `es`) et `besoinavocat-inscrit` (`1`). Elles passent par `platform/public/prefs.js`, liste fermée qui refuse toute autre clé ou valeur; `app.js` ne touche toujours pas lui-même au stockage du navigateur (tests `auth-http` et `cockpit` inchangés). Aucun identifiant, aucun jeton, rien n'est envoyé au serveur; la politique (§9) les décrit. Cette décision précise D-029 (« aucun stockage navigateur ») pour ces deux préférences seulement.
 - Langue de l'accueil : `?lang=`, puis le choix gardé, puis la langue du navigateur, puis le français. Le formulaire de connexion et d'inscription est traduit (EN, ES); les messages d'erreur venant du serveur restent en français.

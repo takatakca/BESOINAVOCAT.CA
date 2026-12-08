@@ -768,10 +768,17 @@
   async function paintBilling(node) {
     if (bridge.isDemo()) { node.innerHTML = demo('Mon forfait'); return; }
     const o = await api('/api/billing');
-    if (!o.billed) { node.hidden = true; node.innerHTML = ''; return; }
+    const head = `<div class="panel-heading"><div><h2>Mon forfait</h2><p>Payé chez Stripe; BesoinAvocat ne voit jamais votre carte. Prix en dollars canadiens, taxes en sus. <a href="/forfaits" target="_blank" rel="noopener">Voir les forfaits</a></p></div></div>`;
+    if (!o.billed) {
+      // Compte non facturé (responsable, équipe) : aucun forfait client ne s'y applique, et les limites des
+      // forfaits clients — dont Découverte, 1 dossier — ne le concernent pas. La section reste visible pour que
+      // le renvoi de /forfaits (« Mon forfait » dans Réglages) aboutisse, au lieu de disparaître.
+      node.hidden = false;
+      node.innerHTML = `${head}<div class="panel-body"><p>Ce compte n’est pas un compte client facturé : aucun forfait client ne s’y applique. Les limites des forfaits clients — dont Découverte, 1 dossier — ne concernent que les comptes clients ; elles ne s’appliquent pas ici. Les forfaits se gèrent depuis un compte client, dans Réglages, « Mon forfait ».</p><div class="tile-actions"><a class="button secondary small" href="/forfaits" target="_blank" rel="noopener">Voir les forfaits</a></div></div>`;
+      return;
+    }
     node.hidden = false;
     const p = o.pricing, plans = p.client.plans, byId = id => plans.find(x => x.id === id), canPay = o.configured;
-    const head = `<div class="panel-heading"><div><h2>Mon forfait</h2><p>Payé chez Stripe; BesoinAvocat ne voit jamais votre carte. Prix en dollars canadiens, taxes en sus. <a href="/forfaits" target="_blank" rel="noopener">Voir les forfaits</a></p></div></div>`;
     const soon = canPay ? '' : `<div class="callout">${icon('info')}<p><strong>Aucun paiement demandé pour l’instant</strong>Rien n’est limité pour l’instant : profitez de toutes les fonctions.</p></div>`;
     const test = o.mode === 'test' ? '<p class="table-subtext">Mode test de Stripe : aucun vrai paiement.</p>' : '';
     let plan = '';

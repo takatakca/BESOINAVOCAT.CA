@@ -11,6 +11,15 @@
 - Bulle d'aide : sur téléphone un seul bouton rond de 46 px (le guide reste dans le menu d'aide); partout, elle s'efface (opacité seulement) quand elle recouvrirait un bouton, un lien ou un champ, et revient ensuite. Ajoutée à `/avocat`.
 - Rabais nouveau client (FIRST10) rappelé dans le choix du forfait, avant Stripe, en plus de la fenêtre d'accueil.
 
+## D-058 — Invitation directe d'un avocat précis + mode invité sans compte (8 décembre 2026)
+- Deux modes coexistent (« enlève rien ») : offre ouverte aux avocats du domaine, et invitation directe par courriel envoyée par la personne cliente elle-même (le portail n'envoie rien).
+- Le lien invité (`/invitation?code=AV-XXXX-XXXX`) ouvre un aperçu en lecture seule sans session ni compte : titre, domaine, résumé, nombre de pièces — jamais les pièces avant acceptation, jamais l'identité du client.
+- L'aperçu invité et l'acceptation invité ne brûlent jamais le code ; seul le join authentifié (espace avocat) marque `usedAt`. L'acceptation invité est une intention journalisée (`invitation.guest_accepted`).
+- Code à usage unique, 14 jours, révocation par le client, 10 essais / 15 min par code et par appelant, 404 générique identique pour inconnu / expiré / révoqué / utilisé.
+- Badges d'appel : « actif » seulement si MIMT raccordé ET ligne publique configurée ; sinon « ligne publique à venir » ou « à raccorder ». La tuile d'intégration garde son propre état.
+- « Mon forfait » reste visible en Réglages même pour un compte non facturé (responsable, équipe) : les limites des forfaits clients (dont Découverte, 1 dossier) ne s'appliquent qu'aux comptes clients.
+- Non décidé : aperçu anonyme des dossiers prêts avant inscription (option, décision du propriétaire requise) ; résumé Harmony à rédiger par le propriétaire (rien inventé).
+
 ## D-057 — PostgreSQL devient le moteur de production du portail, SQLite reste le repli et le moteur local (8 décembre 2026)
 - Choix du propriétaire (PR 250, issue 249; consigne du 7 décembre : « PostgreSQL sur Coolify seulement, MongoDB interdit »). L'adaptateur `platform/lib/db.mjs` sert les deux moteurs : PostgreSQL quand `DATABASE_URL` est posée, SQLite sinon. Aucune MongoDB nulle part.
 - La fusion de la PR 250 ne change rien en production tant que `DATABASE_URL` n'est pas posée dans Coolify. La bascule suit la fiche [MIGRATION-POSTGRES-RUNBOOK-2026-12-07](MIGRATION-POSTGRES-RUNBOOK-2026-12-07.md) : essai à blanc, copie vérifiée sha256 table par table (ordre rowid préservé pour le journal scellé), bascule, SQLite gardé 7 jours.

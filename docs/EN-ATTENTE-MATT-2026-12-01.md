@@ -111,3 +111,29 @@ pas de mot de passe.
   peut pas la lire sans session).
 - **5 décembre 2026 :** variable revérifiée (une seule fois en production, `+18553286228`), active dans les deux
   déploiements du jour (06:03 UTC sur `0c6df35`, 12:31 UTC sur `1c7cdb1`, santé « ok »). Reste l'appel de test de Matt.
+
+## 5. Finalisation du 7 décembre 2026 (consignes pour tous les sites)
+
+Fait, fusionné (PR 247, `ead4e1c`) et vérifié en ligne le 7 décembre à 08:27 UTC : Loi 25 avec **Pierre Lévesque** nommé
+dans la politique de confidentialité et au pied de l'accueil; boutons FR, EN et **ES** toujours visibles en haut de
+l'accueil; fenêtre d'inscription (une fois par visite, 15 secondes après l'arrivée) qui montre l'offre réelle de
+`/forfaits` (14 jours gratuits, puis le forfait choisi facturé pour l'année); bulle d'aide discrète en bas à droite des
+pages d'aide, légales, de l'annuaire et de la demande guidée (`/securite` et `/forfaits` restent sans script, comme leurs
+tests l'exigent); envoi des avis par SMTP. Gestes qui restent :
+
+- **Courriel SMTP (Matt ou Colombo, 10 minutes).** Créer la boîte `avis@besoinavocat.ca` dans le cPanel de MochaHost (ne
+  pas toucher aux MX), puis dans Coolify (portail, production) poser `BESOINAVOCAT_SMTP_HOST=mail.besoinavocat.ca`,
+  `BESOINAVOCAT_SMTP_USER=avis@besoinavocat.ca`, `BESOINAVOCAT_SMTP_PASSWORD` (collé d'écran à écran, jamais dans un
+  message) et, au besoin, `BESOINAVOCAT_SMTP_PORT` (465 par défaut). Redéployer. `/api/health` doit alors dire
+  `"emailTransport":"smtp"`. Tant que ce n'est pas fait, les avis continuent de partir par Resend, comme avant.
+- **Rabais nouveau client.** Les notes TAKATAK donnent `FIRST10` (10 %, première commande) pour takatak.ca, où il est
+  appliqué par la base de TAKATAK, pas par Stripe. Pour le montrer sur BesoinAvocat, il faut : l'accord de Matt; un code
+  promotionnel `FIRST10` (10 %, durée « une fois », nouveaux clients) créé dans le Stripe ALKAO.CA; puis dans Coolify
+  `BESOINAVOCAT_WELCOME_OFFER_PERCENT=10` et `BESOINAVOCAT_WELCOME_OFFER_CODE=FIRST10`, et un redéploiement. Le paiement
+  accepte déjà les codes promotionnels. Sans ces deux variables, aucun rabais n'est affiché (aucun montant inventé).
+- **Base de données.** Le portail garde sa base SQLite sur le volume Coolify (aucune MongoDB nulle part). Passer à
+  PostgreSQL sur Coolify est un chantier à part (schéma, migration des données, sauvegardes) qui demande l'accord de Matt.
+- **Espagnol.** L'accueil est en espagnol; le tableau de bord et les textes légaux restent en français. Une traduction
+  espagnole des conditions et de la politique doit être relue par un avocat avant d'être publiée.
+- **À relire.** La carte « Découverte 0 $ pour commencer » de l'accueil diffère de `/forfaits`, où Découverte est
+  l'accès qui reste après un forfait annulé. La fenêtre d'inscription suit `/forfaits`.

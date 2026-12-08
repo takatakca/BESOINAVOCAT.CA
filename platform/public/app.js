@@ -75,7 +75,7 @@
     handoff: null, pendingRequest: null, caseDomainFilter: '',
     mode: 'loading', view: 'home', cases: [], selectedId: null, detail: null,
     capabilities: null, health: null, user: null, integrations: null, clients: null, clientsLoading: false, timeline: null, timelineCase: null, timelineLoading: false, timelineFilter: '', cockpitQuery: '', cockpitPanel: null, signupName: '', revealRef: null,
-    loginStep: 'email', loginEmail: '', loginNotice: '', frontLang: 'fr',
+    loginStep: 'email', loginEmail: '', loginNotice: '', frontLang: ['en', 'es'].includes(new URLSearchParams(window.location.search).get('lang')) ? new URLSearchParams(window.location.search).get('lang') : 'fr',
     documentCategory: '', onlyUnresolved: false, pageRequest: 0, searchResults: null, searchQuery: '', requestVersion: 0, sessionVersion: 0, caseLoading: false, busy: false,
     searchScope: 'all', searchMode: 'terms', searchMeta: null, searchRequest: 0, searchPending: false,
     dictationLanguage: 'fr-CA', dictationAutoSearch: true, dictationStatus: 'idle', dictationMessage: '',
@@ -435,8 +435,88 @@
       states: { live: 'Live', key: 'Activating', soon: 'Coming' },
       formNote: 'The sign-in form is in French; help is available in both languages.', cardTitleIn: 'Sign in', cardTitleUp: 'Create my account',
     },
+    // 7 décembre 2026 : choix de langue FR/EN/ES toujours visible (consigne du propriétaire). Même contenu que l'anglais.
+    es: {
+      skip: 'Ir al contenido', langLabel: 'Idioma', nav: [['#fonctionnalites', 'Funciones'], ['#fonctionnement', 'Cómo funciona'], ['#avocats', 'Abogados y bufetes'], ['#forfaits-accueil', 'Planes']],
+      navLogin: 'Iniciar sesión', navDemo: 'Demostración',
+      heroLabel: 'Preparación de expedientes jurídicos · Quebec',
+      h1: 'Su expediente,<br>listo para su abogado.',
+      lead: 'Reúna sus documentos, sus intercambios y sus citas en un espacio seguro. Un abogado del área correspondiente recibe un expediente completo, lo acepta y luego acuerda el mandato directamente con usted.',
+      cta: 'Crear mi expediente', demo: 'Ver la demostración',
+      facts: ['Gratis para empezar', 'Acceso con código por correo o con Google', 'Documentos privados hasta la aceptación', 'Sin comisión sobre los honorarios'],
+      screensLabel: 'El portal, tal como es', screensTitle: 'Un panel. Un expediente. Todo en un mismo lugar.',
+      screensText: 'Documentos, mensajes, citas, plazos, tiempo e integraciones: cada expediente tiene su cabina, en computadora y en teléfono.',
+      screenWide: 'La cabina de un expediente en computadora (datos de demostración).', screenNarrow: 'La misma página en un teléfono.',
+      trust: ['Pagos con Stripe: BesoinAvocat nunca ve su tarjeta', 'Registro de actos sellado (huella SHA-256)', 'Avisos por correo y notificaciones sin el contenido del expediente', 'Atención en francés y en inglés'],
+      guideLabel: 'Su guía', guideTitle: 'Una guía que lo acompaña, no un asesor.',
+      guideText: 'El robot guía de BesoinAvocat lo acompaña desde el primer documento hasta el expediente listo: visita guiada, etapas, recordatorios. Explica el portal, nunca el derecho. El botón de ayuda, abajo a la derecha, está en cada página.',
+      guideOpen: 'Abrir la guía', guideTour: 'Visita guiada después de iniciar sesión',
+      featuresLabel: 'Funciones', featuresTitle: 'Todo lo que incluye la plataforma.',
+      featuresIntro: 'Pantallas reales del portal. La etiqueta indica el estado de cada función.',
+      groups: [
+        { title: 'Para la persona que prepara su expediente', items: [
+          ['folder', 'Un expediente por área del derecho', '16 áreas. En preparación, listo, aceptado.', 'live', 'dossiers'],
+          ['upload', 'Documentos con su procedencia', 'Contratos, fotos, facturas, videos: cada documento conserva su fuente.', 'live', 'pieces'],
+          ['pen', 'Herramientas de trabajo integradas', 'Word, PowerPoint, pizarra de anotaciones, mensaje en video.', 'live', 'outils'],
+          ['search', 'Búsqueda que cita sus fuentes', 'La página y la fuente, con dictado por micrófono.', 'live', 'recherche'],
+          ['message', 'Mensajes, citas y plazos', 'Todo queda en el expediente, con exportación a su calendario.', 'live', 'echanges'],
+          ['video', 'Sala de video del expediente', 'Una videollamada segura, sin nada que instalar.', 'live', ''],
+          ['send', 'Avisos por correo y notificaciones', 'En sus dispositivos, nunca el contenido del expediente.', 'live', ''],
+          ['download', 'Paquete para el tribunal', 'ZIP, lista de pruebas P-1, huellas SHA-256.', 'live', ''],
+        ] },
+        { title: 'Para el abogado y el bufete', items: [
+          ['check', 'Expedientes listos para aceptar', 'Por área. Nada visible antes de la aceptación.', 'live', 'avocat'],
+          ['spark', 'Expedientes prioritarios', 'Premium y Miembro al principio de la lista.', 'live', ''],
+          ['lock', 'Registro sellado y actas PDF', 'Con fecha y hora, sellado SHA-256, exportable.', 'live', ''],
+          ['clock', 'Control del tiempo y uso', 'Un cronómetro por expediente. Los honorarios quedan entre ustedes.', 'live', 'temps'],
+          ['users', 'Directorio público de bufetes', 'Nombre del bufete y ciudad, nada más.', 'live', 'annuaire'],
+          ['team', 'Grupo Equipo y llamadas', 'El primer abogado que acepta toma la llamada.', 'key', 'equipe'],
+        ] },
+      ],
+      integrationsLabel: 'Integraciones', integrationsTitle: 'Las herramientas que los bufetes ya usan.',
+      integrationsIntro: 'Cada abogado y cada bufete conecta sus propias cuentas desde el portal. Nada se comparte sin una pantalla que explique primero lo que circula.',
+      integrations: [
+        ['Stripe', 'Pago de los planes', 'live', 'S', 'violet'], ['Avisos por correo', 'avis@besoinavocat.ca', 'live', '@', 'wine'],
+        ['Google Calendar', 'Citas del expediente', 'key', 'G', 'blue'], ['Zoom', 'Reuniones por video', 'key', 'Z', 'sky'],
+        ['Outlook · Microsoft 365', 'Calendario y correo', 'key', 'O', 'indigo'], ['Clio Manage', 'Asuntos del bufete', 'key', 'C', 'teal'],
+        ['DocuSign', 'Firma electrónica', 'key', 'D', 'gold'], ['QuickBooks Online', 'Contabilidad', 'key', 'Q', 'green'],
+        ['CanLII', 'Decisiones citadas', 'key', 'L', 'navy'], ['Telefonía MIMT', 'Llamadas al (855) 3-AVOCAT', 'key', 'M', 'wine'],
+        ['Lexius', 'Presentación ante el tribunal', 'live', 'X', 'navy'], ['Notarius', 'Firma oficial', 'soon', 'N', 'slate'],
+      ],
+      integrationsNote: 'Un módulo de integración cuesta 30 $ una sola vez, más una suscripción Integraciones. Los precios completos están en la página de planes.',
+      appsLabel: 'Aplicaciones', appsTitle: 'En computadora y en teléfono.',
+      appsText: 'El portal se instala como una aplicación desde el navegador, con modo sin conexión.',
+      apps: [['Aplicación web', 'Computadora, Android, iPhone', 'live', 'web', 'wine'], ['Google Play', 'Android · en revisión', 'key', 'Play', 'green'], ['Amazon Appstore', 'Tabletas Fire · en revisión', 'key', 'Fire', 'gold'], ['Microsoft Store', 'Windows · verificación', 'key', 'Win', 'blue'], ['Apps nativas v2', 'Android y iPhone · por enviar', 'soon', 'v2', 'slate']],
+      stepsLabel: 'Cómo funciona', stepsTitle: 'Tres etapas. Sin jerga.',
+      steps: [['01', 'Abra su expediente', 'Su nombre, su correo, un código: su espacio de trabajo está listo en un minuto. O continúe con Google.', 'inscription'], ['02', 'Agregue sus documentos', 'Contratos, cartas, fotos, facturas, videos. La guía le indica lo que falta. Cuando está completo, usted declara el expediente listo.', 'pieces'], ['03', 'Un abogado lo acepta', 'Un abogado del área correspondiente examina el expediente y decide aceptarlo. Ustedes acuerdan el mandato juntos; BesoinAvocat no elige al abogado.', 'avocat']],
+      plansLabel: 'Planes', plansTitle: 'Precios claros, mostrados de antemano.',
+      plansIntro: 'Precios en dólares canadienses, impuestos aparte. Los planes de pago empiezan con 14 días gratis y luego se facturan por año; el pago mensual sigue siendo posible.',
+      plans: [
+        ['Descubrimiento', '0 $', 'para empezar', ['1 expediente, 1 GB', 'PDF, imágenes y notas de voz', 'Mensajes y citas', 'Videollamada con el abogado']],
+        ['Miembro', '150 $ / año', 'o 19 $ al mes', ['5 expedientes, 25 GB', 'Videos entre los documentos', 'Expediente propuesto con prioridad', 'Todo Descubrimiento']],
+        ['Premium', '390 $ / año', 'o 49 $ al mes', ['Expedientes ilimitados, 100 GB', 'Soporte prioritario', 'Todo Miembro']],
+      ],
+      lawyerPlan: ['Abogados y bufetes', '14 días gratis con tarjeta, luego 3 600 $ por año o 450 $ por mes.', 'Expedientes listos para aceptar, registro sellado, control del tiempo, integraciones. Sin comisión sobre sus honorarios.'],
+      plansLink: 'Ver todos los planes', lawyerLink: 'Espacio para abogados',
+      firmsLabel: 'Abogados y bufetes', firmsTitle: 'Expedientes que llegan preparados.',
+      firmsText: 'Sus clientes agregan sus documentos antes de la primera reunión. Usted recibe un expediente organizado, con sus fuentes, y decide si lo acepta. El resto, el mandato y los honorarios, se acuerda entre ustedes.',
+      faqLabel: 'Preguntas frecuentes',
+      faq: [
+        ['¿BesoinAvocat es un bufete de abogados?', 'No. BesoinAvocat es una herramienta de preparación. No da ningún consejo jurídico, no crea ninguna relación abogado-cliente y no reemplaza una opinión jurídica. En caso de peligro inmediato, llame al 911.'],
+        ['¿Quién ve mi expediente?', 'Solo usted, hasta que lo declare listo. Después, los abogados del área correspondiente ven un resumen sin su identidad. El abogado que lo acepta ve entonces el expediente completo.'],
+        ['¿Un abogado aceptará mi expediente?', 'No hay garantía de que un abogado acepte un expediente, ni en qué plazo. BesoinAvocat no elige al abogado y no recibe nada de los honorarios.'],
+        ['¿Dónde están mis datos?', 'En su cuenta, protegida por un código de un solo uso o por su cuenta de Google. Puede pedir la eliminación de su cuenta en cualquier momento.'],
+      ],
+      footerLinks: [['/aide', 'Centro de ayuda (en francés)'], ['/forfaits', 'Planes'], ['/avocats', 'Directorio de bufetes'], ['/avocat', 'Espacio para abogados'], ['/demande', 'Solicitud guiada'], ['/conditions', 'Condiciones'], ['/confidentialite', 'Privacidad'], ['/suppression-compte', 'Eliminar mi cuenta']],
+      footerSite: 'Sitio público: besoinavocat.ca',
+      legal: 'BesoinAvocat es una herramienta de preparación, no un bufete de abogados ni un servicio de asesoría jurídica. No hay garantía de que un abogado acepte un expediente, ni en qué plazo. La demostración solo contiene datos ficticios.',
+      states: { live: 'En línea', key: 'En activación', soon: 'Próximamente' },
+      formNote: 'El formulario de acceso está en francés; la ayuda está disponible en francés y en inglés. Las páginas legales están en francés.', cardTitleIn: 'Iniciar sesión', cardTitleUp: 'Crear mi cuenta',
+    },
   };
-  function frontLang() { return state.frontLang === 'en' ? 'en' : 'fr'; }
+  function frontLang() { return ['en', 'es'].includes(state.frontLang) ? state.frontLang : 'fr'; }
+  // 7 décembre 2026 : trois langues sur l'accueil (FR, EN, ES). L(fr, en, es) choisit le texte de la langue affichée.
+  function L(fr, en, es) { const lang = frontLang(); return lang === 'en' ? en : lang === 'es' ? es : fr; }
   function ft() { return FRONT_TEXT[frontLang()]; }
   // Lot 108 : l'accueil ne montre que ce qui marche (demande du propriétaire, 1er décembre : rien « à venir » ni « en examen »).
   // Une intégration en activation apparaît d'elle-même, « En ligne », dès que le serveur annonce son accès développeur.
@@ -485,20 +565,20 @@
     const cardTitle = signingUp ? T.cardTitleUp : T.cardTitleIn;
     const cardText = signingUp ? 'Votre nom, votre courriel, un code. Votre dossier s’ouvre tout de suite.' : unavailable ? 'Le service du portail n’est pas joignable pour le moment. La démonstration reste accessible.' : login ? 'Un code vous est envoyé par courriel. Aucun mot de passe à retenir.' : 'La connexion sera ouverte avec votre compte BesoinAvocat.';
     const cardNote = signingUp ? 'Vos pièces ne sont visibles que de vous, puis de l’avocat qui accepte votre dossier.' : login ? 'Compte existant seulement. Les droits d’accès sont accordés dossier par dossier.' : 'Aucun mot de passe à transmettre tant que la connexion n’est pas activée.';
-    const firmLink = lawyerUrl ? `<a class="button light" href="${esc(lawyerUrl)}">${lang === 'en' ? 'Lawyer space' : 'Espace avocat'}${trialDays ? ` · ${trialDays} ${lang === 'en' ? 'free days' : 'jours gratuits'}` : ''} ${icon('arrow')}</a>` : '';
+    const firmLink = lawyerUrl ? `<a class="button light" href="${esc(lawyerUrl)}">${L('Espace avocat', 'Lawyer space', 'Espacio para abogados')}${trialDays ? ` · ${trialDays} ${L('jours gratuits', 'free days', 'días gratis')}` : ''} ${icon('arrow')}</a>` : '';
     const langButton = (code, label) => `<button type="button" class="front-lang" data-action="front-lang" data-lang="${code}" aria-pressed="${lang === code ? 'true' : 'false'}" lang="${code}">${label}</button>`;
-    const nav = `<header class="front-nav" aria-label="${esc(T.langLabel === 'Language' ? 'Portal navigation' : 'Navigation du portail')}"><a class="front-logo" href="/" aria-label="BesoinAvocat"><img src="/brand/besoinavocat-logo.png" width="190" height="34" alt="BesoinAvocat"></a><nav class="front-links" aria-label="${esc(T.langLabel === 'Language' ? 'Sections' : 'Sections de la page')}">${T.nav.map(([href, label]) => `<a href="${href}">${esc(label)}</a>`).join('')}</nav><div class="front-nav-actions"><div class="front-langs" role="group" aria-label="${esc(T.langLabel)}">${langButton('fr', 'FR')}${langButton('en', 'EN')}</div><button type="button" class="button subtle small" data-action="front-login">${esc(T.navLogin)}</button></div></header>`;
+    const nav = `<header class="front-nav" aria-label="${esc(L('Navigation du portail', 'Portal navigation', 'Navegación del portal'))}"><a class="front-logo" href="/" aria-label="BesoinAvocat"><img src="/brand/besoinavocat-logo.png" width="190" height="34" alt="BesoinAvocat"></a><nav class="front-links" aria-label="${esc(L('Sections de la page', 'Sections', 'Secciones'))}">${T.nav.map(([href, label]) => `<a href="${href}">${esc(label)}</a>`).join('')}</nav><div class="front-nav-actions"><div class="front-langs" role="group" aria-label="${esc(T.langLabel)}">${langButton('fr', 'FR')}${langButton('en', 'EN')}${langButton('es', 'ES')}</div><button type="button" class="button subtle small" data-action="front-login">${esc(T.navLogin)}</button></div></header>`;
     const hero = `<section class="front-hero" id="accueil"><div class="front-copy"><span class="front-label">${esc(T.heroLabel)}</span><h1>${T.h1}</h1><p class="front-lead">${esc(T.lead)}</p><div class="front-actions">${primary}<a class="button ${signupOpen ? 'subtle' : 'light'}" href="?demo=1">${esc(T.demo)} ${icon('arrow')}</a></div><ul class="front-facts">${T.facts.filter((_, i) => i !== 0 || signupOpen).map(f => `<li>${esc(f)}</li>`).join('')}</ul></div><section class="panel login-card" aria-labelledby="login-title"><h2 id="login-title">${esc(cardTitle)}</h2><p>${cardText}</p>${T.formNote ? `<p class="front-form-note">${esc(T.formNote)}</p>` : ''}${login ? loginForm : `<button class="button" type="button" disabled>Connexion à configurer ${icon('lock')}</button>`}<small>${cardNote}</small><div class="login-foot">${lawyer}<p>Un outil de préparation : les analyses et les décisions juridiques restent à valider avec votre avocat.</p></div></section></section>`;
-    const screens = `<section class="front-screens" aria-labelledby="front-screens-title"><div class="front-section-head"><span class="front-label">${esc(T.screensLabel)}</span><h2 id="front-screens-title">${esc(T.screensTitle)}</h2><p>${esc(T.screensText)}</p></div><div class="front-devices"><figure class="front-laptop"><div class="front-browser"><span></span><span></span><span></span><i>portail.besoinavocat.ca</i></div><img src="/screenshots/wide-accueil.png" width="1440" height="900" alt="${esc(T.screenWide)}"><figcaption>${esc(T.screenWide)}</figcaption></figure><figure class="front-phone"><div class="front-phone-frame"><img src="/screenshots/narrow-accueil.png" width="1082" height="2402" alt="${esc(T.screenNarrow)}" loading="lazy"></div><figcaption>${esc(T.screenNarrow)}</figcaption></figure></div><ul class="front-trust" aria-label="${lang === 'en' ? 'Commitments' : 'Engagements'}">${T.trust.map(t => `<li>${icon('check')}<span>${esc(t)}</span></li>`).join('')}</ul></section>`;
+    const screens = `<section class="front-screens" aria-labelledby="front-screens-title"><div class="front-section-head"><span class="front-label">${esc(T.screensLabel)}</span><h2 id="front-screens-title">${esc(T.screensTitle)}</h2><p>${esc(T.screensText)}</p></div><div class="front-devices"><figure class="front-laptop"><div class="front-browser"><span></span><span></span><span></span><i>portail.besoinavocat.ca</i></div><img src="/screenshots/wide-accueil.png" width="1440" height="900" alt="${esc(T.screenWide)}"><figcaption>${esc(T.screenWide)}</figcaption></figure><figure class="front-phone"><div class="front-phone-frame"><img src="/screenshots/narrow-accueil.png" width="1082" height="2402" alt="${esc(T.screenNarrow)}" loading="lazy"></div><figcaption>${esc(T.screenNarrow)}</figcaption></figure></div><ul class="front-trust" aria-label="${L('Engagements', 'Commitments', 'Compromisos')}">${T.trust.map(t => `<li>${icon('check')}<span>${esc(t)}</span></li>`).join('')}</ul></section>`;
     const guide = `<section class="front-guide" id="guide-accueil" aria-labelledby="front-guide-title"><div class="front-guide-robot">${guideRobot('large')}</div><div><span class="front-label">${esc(T.guideLabel)}</span><h2 id="front-guide-title">${esc(T.guideTitle)}</h2><p class="front-guide-quote">${esc(GUIDE_TEXT)}</p><p>${esc(T.guideText)}</p><div class="front-actions"><button type="button" class="button" data-action="guide-open">${esc(T.guideOpen)} ${icon('spark')}</button><span class="front-guide-note">${icon('compass')}${esc(T.guideTour)}</span></div><p class="front-fine">${esc(GUIDE_DISCLAIMER)}</p></div></section>`;
     const features = `<section class="front-features" id="fonctionnalites" aria-labelledby="front-features-title"><div class="front-section-head"><span class="front-label">${esc(T.featuresLabel)}</span><h2 id="front-features-title">${esc(T.featuresTitle)}</h2><p>${esc(T.featuresIntro)}</p></div>${T.groups.map(group => ({ ...group, items: group.items.map(item => (item[4] === 'equipe' && item[3] === 'key' && frontPublicLine() ? [item[0], item[1], item[2], 'live', ...item.slice(4)] : item)).filter(item => item[3] === 'live') })).map(group => `<h3 class="front-group-title">${esc(group.title)}</h3><ul class="front-grid${group.items.length % 4 && group.items.length % 3 === 0 ? ' three' : ''}">${group.items.map(([glyph, label, text, tone, image]) => `<li class="front-card">${image ? `<img class="front-card-shot" src="/screenshots/front/${image}.png" width="1440" height="900" alt="" loading="lazy">` : `<span class="front-card-art ${esc(tone)}">${icon(glyph)}</span>`}<div class="front-card-body"><div class="front-card-head"><strong>${esc(label)}</strong>${frontState(tone)}</div><p>${esc(text)}</p></div></li>`).join('')}</ul>`).join('')}</section>`;
     const integrations = `<section class="front-integrations" id="integrations-accueil" aria-labelledby="front-integrations-title"><div class="front-section-head"><span class="front-label">${esc(T.integrationsLabel)}</span><h2 id="front-integrations-title">${esc(T.integrationsTitle)}</h2><p>${esc(T.integrationsIntro)}</p></div><ul class="front-logos">${frontLive(T.integrations).map(([label, text, tone, mark, hue]) => `<li class="front-logo"><span class="front-mono ${esc(hue)}" aria-hidden="true">${esc(mark)}</span><div><div class="front-logo-head"><strong>${esc(label)}</strong>${frontState(tone)}</div><small>${esc(text)}</small></div></li>`).join('')}</ul><p class="front-fine">${esc(T.integrationsNote)}</p></section>`;
-    const apps = `<section class="front-apps" id="applications" aria-labelledby="front-apps-title"><div><span class="front-label">${esc(T.appsLabel)}</span><h2 id="front-apps-title">${esc(T.appsTitle)}</h2><p>${esc(T.appsText)}</p><ul class="front-app-list">${frontLive(T.apps).map(([label, text, tone, mark, hue]) => `<li class="front-logo"><span class="front-mono ${esc(hue)}" aria-hidden="true">${esc(mark)}</span><div><div class="front-logo-head"><strong>${esc(label)}</strong>${frontState(tone)}</div><small>${esc(text)}</small></div></li>`).join('')}</ul></div><figure class="front-phone small"><div class="front-phone-frame"><img src="/screenshots/narrow-demande.png" width="1082" height="2402" alt="${lang === 'en' ? 'The guided request on a phone' : 'La demande guidée sur téléphone'}"></div></figure></section>`;
+    const apps = `<section class="front-apps" id="applications" aria-labelledby="front-apps-title"><div><span class="front-label">${esc(T.appsLabel)}</span><h2 id="front-apps-title">${esc(T.appsTitle)}</h2><p>${esc(T.appsText)}</p><ul class="front-app-list">${frontLive(T.apps).map(([label, text, tone, mark, hue]) => `<li class="front-logo"><span class="front-mono ${esc(hue)}" aria-hidden="true">${esc(mark)}</span><div><div class="front-logo-head"><strong>${esc(label)}</strong>${frontState(tone)}</div><small>${esc(text)}</small></div></li>`).join('')}</ul></div><figure class="front-phone small"><div class="front-phone-frame"><img src="/screenshots/narrow-demande.png" width="1082" height="2402" alt="${L('La demande guidée sur téléphone', 'The guided request on a phone', 'La solicitud guiada en un teléfono')}"></div></figure></section>`;
     const steps = `<section class="front-steps" id="fonctionnement" aria-label="${esc(T.stepsLabel)}"><div class="front-section-head"><span class="front-label">${esc(T.stepsLabel)}</span><h2>${esc(T.stepsTitle)}</h2></div><ol class="front-step-grid">${T.steps.map(([n, title, text, image]) => `<li class="front-step"><div class="front-step-shot"><img class="front-card-shot" src="/screenshots/front/${image}.png" width="1440" height="900" alt="" loading="lazy"><span class="front-step-number">${n}</span></div><div class="front-card-body"><h3>${esc(title)}</h3><p>${esc(text)}</p></div></li>`).join('')}</ol></section>`;
     const plans = `<section class="front-plans" id="forfaits-accueil" aria-labelledby="front-plans-title"><div class="front-section-head"><span class="front-label">${esc(T.plansLabel)}</span><h2 id="front-plans-title">${esc(T.plansTitle)}</h2><p>${esc(T.plansIntro)}</p></div><ul class="front-plan-grid">${T.plans.map(([name, price, sub, items], index) => `<li class="front-plan${index === 1 ? ' featured' : ''}"><strong>${esc(name)}</strong><span class="front-price">${esc(price)}</span><small>${esc(sub)}</small><ul>${items.map(i => `<li>${icon('check')}${esc(i)}</li>`).join('')}</ul></li>`).join('')}<li class="front-plan lawyer"><strong>${esc(T.lawyerPlan[0])}</strong><span class="front-price small">${esc(T.lawyerPlan[1])}</span><p>${esc(T.lawyerPlan[2])}</p>${lawyerUrl ? `<a class="button light small" href="${esc(lawyerUrl)}">${esc(T.lawyerLink)} ${icon('arrow')}</a>` : ''}</li></ul><p class="front-fine"><a href="/forfaits">${esc(T.plansLink)} ${icon('arrow')}</a></p></section>`;
     const firms = `<section class="front-firms" id="avocats"><div><span class="front-firms-label">${esc(T.firmsLabel)}</span><h2>${esc(T.firmsTitle)}</h2><p>${esc(T.firmsText)}</p></div>${firmLink}</section>`;
     const faq = `<section class="front-faq" id="faq" aria-labelledby="front-faq-title"><h2 id="front-faq-title">${esc(T.faqLabel)}</h2><dl>${T.faq.map(([q, a]) => `<div><dt>${esc(q)}</dt><dd>${esc(a)}</dd></div>`).join('')}</dl></section>`;
-    const footer = `<footer class="front-footer"><div class="front-footer-top"><img src="/brand/besoinavocat-logo.png" width="152" height="27" alt="BesoinAvocat" loading="lazy"><nav aria-label="${lang === 'en' ? 'Site links' : 'Liens du site'}">${T.footerLinks.map(([href, label]) => `<a href="${href}">${esc(label)}</a>`).join('')}</nav></div><p class="front-legal">${esc(T.legal)}</p><p class="front-footer-site">${esc(T.footerSite)}</p></footer>`;
+    const footer = `<footer class="front-footer"><div class="front-footer-top"><img src="/brand/besoinavocat-logo.png" width="152" height="27" alt="BesoinAvocat" loading="lazy"><nav aria-label="${L('Liens du site', 'Site links', 'Enlaces del sitio')}">${T.footerLinks.map(([href, label]) => `<a href="${href}">${esc(label)}</a>`).join('')}</nav></div><p class="front-legal">${esc(T.legal)}</p><p class="front-legal front-privacy-officer"><a href="/confidentialite">${esc(L('Loi 25 : la personne responsable de la protection des renseignements personnels est Pierre Lévesque.', 'Quebec Law 25: the person in charge of the protection of personal information is Pierre Lévesque.', 'Ley 25 de Quebec: la persona responsable de la protección de los datos personales es Pierre Lévesque.'))}</a></p><p class="front-footer-site">${esc(T.footerSite)}</p></footer>`;
     return `<div class="front" lang="${lang}">${nav}${hero}${screens}${guide}${features}${integrations}${apps}${steps}${plans}${firms}${faq}${footer}</div>`;
   }
   function noCase() {
@@ -1535,19 +1615,48 @@
   }
   // Lot 13 : avant connexion, le guide accueille la personne et mène aux bons endroits de la page. Aucun appel réseau.
   function frontGuideHtml() {
-    const T = ft(), en = frontLang() === 'en';
+    const T = ft();
     const signupOpen = state.health?.loginConfigured === true && (state.health?.emailCodeConfigured === true || state.health?.googleSignIn === true) && state.health?.clientSignup === true;
     const space = state.health?.lawyerSpace?.url, lawyerUrl = space && /^(\.\/|\/)[A-Za-z0-9/_-]*$/u.test(space) ? space : '';
     const link = (href, glyph, label, sub) => `<li><a class="guide-action" href="${esc(href)}"><span class="queue-icon">${icon(glyph)}</span><span><strong>${esc(label)}</strong><small>${esc(sub)}</small></span></a></li>`;
     const button = (attrs, glyph, label, sub) => `<li><button type="button" class="guide-action" ${attrs}><span class="queue-icon">${icon(glyph)}</span><span><strong>${esc(label)}</strong><small>${esc(sub)}</small></span></button></li>`;
-    return `<div class="guide-head"><span class="eyebrow">${en ? 'BESOINAVOCAT GUIDE' : 'GUIDE BESOINAVOCAT'}</span><button type="button" class="icon-button" data-action="guide-close" aria-label="${en ? 'Close the guide' : 'Réduire le guide'}">${icon('close')}</button></div><div class="guide-hero">${guideRobot()}<div><h2 id="guide-title" class="sr-only">${en ? 'BesoinAvocat guide' : 'Guide BesoinAvocat'}</h2><p class="guide-quote">${esc(GUIDE_TEXT)}</p></div></div><p class="guide-welcome">${en ? 'Welcome. I explain the portal, never the law. Where would you like to start?' : 'Bienvenue. J’explique le portail, jamais le droit. Par où voulez-vous commencer ?'}</p><ul class="guide-actions">${signupOpen ? button('data-action="login-mode" data-mode="signup"', 'folder', T.cta, en ? 'Name, email, a code: one minute' : 'Nom, courriel, un code : une minute') : ''}${link('?demo=1', 'eye', T.demo, en ? 'The cockpit with fictitious data' : 'Le cockpit avec des données fictives')}${link('#fonctionnement', 'compass', en ? 'How it works' : 'Comment ça marche', en ? 'Three steps, no jargon' : 'Trois étapes, aucun jargon')}${link('#fonctionnalites', 'grid', en ? 'Everything included' : 'Tout ce qui est compris', en ? 'Features, integrations, apps, plans' : 'Fonctions, intégrations, applications, forfaits')}${lawyerUrl ? link(lawyerUrl, 'team', en ? 'I am a lawyer' : 'Je suis avocat', en ? 'Files ready to accept, 14 free days' : 'Dossiers prêts à accepter, 14 jours gratuits') : ''}</ul><p class="guide-disclaimer">${icon('info')}<span>${esc(GUIDE_DISCLAIMER)}</span></p>`;
+    return `<div class="guide-head"><span class="eyebrow">${L('GUIDE BESOINAVOCAT', 'BESOINAVOCAT GUIDE', 'GUÍA BESOINAVOCAT')}</span><button type="button" class="icon-button" data-action="guide-close" aria-label="${L('Réduire le guide', 'Close the guide', 'Cerrar la guía')}">${icon('close')}</button></div><div class="guide-hero">${guideRobot()}<div><h2 id="guide-title" class="sr-only">${L('Guide BesoinAvocat', 'BesoinAvocat guide', 'Guía BesoinAvocat')}</h2><p class="guide-quote">${esc(GUIDE_TEXT)}</p></div></div><p class="guide-welcome">${L('Bienvenue. J’explique le portail, jamais le droit. Par où voulez-vous commencer ?', 'Welcome. I explain the portal, never the law. Where would you like to start?', 'Bienvenido. Explico el portal, nunca el derecho. ¿Por dónde quiere empezar?')}</p><ul class="guide-actions">${signupOpen ? button('data-action="login-mode" data-mode="signup"', 'folder', T.cta, L('Nom, courriel, un code : une minute', 'Name, email, a code: one minute', 'Nombre, correo, un código: un minuto')) : ''}${link('?demo=1', 'eye', T.demo, L('Le cockpit avec des données fictives', 'The cockpit with fictitious data', 'La cabina con datos ficticios'))}${link('#fonctionnement', 'compass', L('Comment ça marche', 'How it works', 'Cómo funciona'), L('Trois étapes, aucun jargon', 'Three steps, no jargon', 'Tres etapas, sin jerga'))}${link('#fonctionnalites', 'grid', L('Tout ce qui est compris', 'Everything included', 'Todo lo incluido'), L('Fonctions, intégrations, applications, forfaits', 'Features, integrations, apps, plans', 'Funciones, integraciones, aplicaciones, planes'))}${lawyerUrl ? link(lawyerUrl, 'team', L('Je suis avocat', 'I am a lawyer', 'Soy abogado'), L('Dossiers prêts à accepter, 14 jours gratuits', 'Files ready to accept, 14 free days', 'Expedientes listos para aceptar, 14 días gratis')) : ''}</ul><p class="guide-disclaimer">${icon('info')}<span>${esc(GUIDE_DISCLAIMER)}</span></p>`;
   }
   function frontHelpMenuHtml() {
-    const en = frontLang() === 'en';
     const item = (attrs, glyph, label) => `<button type="button" class="help-item" ${attrs}><span class="queue-icon">${icon(glyph)}</span><span>${esc(label)}</span></button>`;
     const link = (href, glyph, label) => `<a class="help-item" href="${esc(href)}"><span class="queue-icon">${icon(glyph)}</span><span>${esc(label)}</span></a>`;
-    return `<p class="help-title">${en ? 'Need help?' : 'Besoin d’aide ?'}</p>${item('data-action="guide-open"', 'spark', en ? 'BesoinAvocat guide' : 'Guide BesoinAvocat')}${link('?demo=1', 'eye', en ? 'See the demo' : 'Voir la démonstration')}${link('/aide', 'info', en ? 'Help centre' : 'Centre d’aide')}${item('data-action="front-login"', 'lock', en ? 'Sign in' : 'Se connecter')}<p class="help-note">${en ? 'Support in French and English. No legal advice.' : 'Soutien en français et en anglais. Aucun conseil juridique.'}</p>`;
+    return `<p class="help-title">${L('Besoin d’aide ?', 'Need help?', '¿Necesita ayuda?')}</p>${item('data-action="guide-open"', 'spark', L('Guide BesoinAvocat', 'BesoinAvocat guide', 'Guía BesoinAvocat'))}${link('?demo=1', 'eye', L('Voir la démonstration', 'See the demo', 'Ver la demostración'))}${link('/aide', 'info', L('Centre d’aide', 'Help centre', 'Centro de ayuda (en francés)'))}${item('data-action="front-login"', 'lock', L('Se connecter', 'Sign in', 'Iniciar sesión'))}<p class="help-note">${L('Soutien en français et en anglais. Aucun conseil juridique.', 'Support in French and English. No legal advice.', 'Atención en francés y en inglés. Ningún consejo jurídico.')}</p>`;
   }
+  // 7 décembre 2026 : fenêtre d'inscription de l'accueil (consigne du propriétaire : « pop-up d'inscription avec le rabais
+  // nouveau client des notes, jamais inventer un montant »). Les notes ne donnent aucun montant de rabais : la fenêtre
+  // montre l'offre réelle de /forfaits (14 jours gratuits, puis le forfait choisi facturé pour l'année) et n'affiche un rabais que si le
+  // serveur en annonce un (/api/health welcomeOffer, posé par le propriétaire avec son code promotionnel Stripe).
+  // Une seule fois par visite, 15 secondes après l'arrivée; jamais dans l'aperçu, dans l'app Amazon ni pendant l'inscription.
+  // Aucun stockage navigateur (D-029).
+  const welcomeMemory = { scheduled: false, shown: false, open: false };
+  function welcomeEligible() {
+    return state.mode === 'signedout' && !state.demo && !state.busy && state.health?.loginConfigured === true && state.health?.clientSignup === true
+      && !state.signupRequested && !state.handoff && !['signup', 'signup-code', 'code'].includes(state.loginStep)
+      && new URLSearchParams(window.location.search).get('app') !== 'amazon' && !document.querySelector('dialog[open]');
+  }
+  function welcomeHtml() {
+    const T = ft(), offer = state.health?.welcomeOffer;
+    const deal = offer && Number.isInteger(offer.percent) && offer.percent >= 1 && offer.percent <= 90 && /^[A-Z0-9][A-Z0-9-]{2,23}$/u.test(offer.code || '')
+      ? `<p class="welcome-deal"><strong>${esc(L(`Rabais nouveau client : ${offer.percent} %`, `New client discount: ${offer.percent}%`, `Descuento para nuevos clientes: ${offer.percent} %`))}</strong> ${esc(L('sur votre premier paiement, avec le code', 'on your first payment, with the code', 'en su primer pago, con el código'))} <code>${esc(offer.code)}</code></p>` : '';
+    return `<button type="button" class="icon-button welcome-close" data-action="welcome-close" aria-label="${esc(L('Fermer', 'Close', 'Cerrar'))}">${icon('close')}</button><span class="front-label">${esc(L('Nouveau client', 'New client', 'Nuevo cliente'))}</span><h2 id="welcome-title">${esc(L('Créez votre dossier : 14 jours gratuits', 'Create your file: 14 free days', 'Cree su expediente: 14 días gratis'))}</h2><p id="welcome-text">${esc(L('Essayez le portail gratuitement pendant 14 jours. Sans annulation pendant l’essai, le forfait choisi est ensuite facturé pour l’année.', 'Try the portal free for 14 days. If you do not cancel during the trial, the plan you chose is then billed for the year.', 'Pruebe el portal gratis durante 14 días. Si no cancela durante la prueba, el plan elegido se factura luego por un año.'))} <a href="/forfaits">${esc(L('Voir les forfaits', 'See the plans', 'Ver los planes'))}</a></p>${deal}<div class="welcome-actions"><button type="button" class="button" data-action="welcome-signup">${esc(T.cta)} ${icon('arrow')}</button><button type="button" class="button subtle" data-action="welcome-close">${esc(L('Plus tard', 'Later', 'Más tarde'))}</button></div><p class="front-fine">${esc(L('Votre nom, votre courriel, un code : votre dossier s’ouvre en une minute.', 'Your name, your email, a code: your file opens in a minute.', 'Su nombre, su correo, un código: su expediente se abre en un minuto.'))}</p>`;
+  }
+  function paintWelcome() { const node = document.getElementById('welcome-content'); if (node) node.innerHTML = welcomeHtml(); }
+  function openWelcome() {
+    const dialog = document.getElementById('welcome-dialog');
+    if (!dialog || welcomeMemory.shown || typeof dialog.showModal !== 'function' || !welcomeEligible()) return;
+    welcomeMemory.shown = true; welcomeMemory.open = true;
+    closeHelpMenu(false); hideGuide(false); paintWelcome(); dialog.showModal();
+    dialog.querySelector?.('[data-action="welcome-signup"]')?.focus?.();
+  }
+  function closeWelcome() { const dialog = document.getElementById('welcome-dialog'); welcomeMemory.open = false; if (dialog?.open) dialog.close(); }
+  function scheduleWelcome() { if (welcomeMemory.scheduled) return; welcomeMemory.scheduled = true; window.setTimeout(openWelcome, 15000); }
+  document.getElementById('welcome-dialog')?.addEventListener?.('close', () => { welcomeMemory.open = false; });
+  document.getElementById('welcome-dialog')?.addEventListener?.('click', event => { if (event.target?.id === 'welcome-dialog') closeWelcome(); });
   const guideNode = document.getElementById('cockpit-guide');
   function showGuide(focus = true) {
     if (!guideNode || !dockActive()) return;
@@ -1585,7 +1694,7 @@
   }
   function paintHelpDock() {
     const active = dockActive();
-    const label = document.getElementById('help-fab')?.querySelector?.('.fab-label'); if (label) label.textContent = state.mode === 'signedout' && frontLang() === 'en' ? 'Need help?' : 'Besoin d’aide ?';
+    const label = document.getElementById('help-fab')?.querySelector?.('.fab-label'); if (label) label.textContent = state.mode === 'signedout' ? L('Besoin d’aide ?', 'Need help?', '¿Ayuda?') : 'Besoin d’aide ?';
     const dock = document.getElementById('help-dock'); if (dock) dock.hidden = !active;
     const avatar = document.getElementById('guide-avatar');
     if (avatar && !avatar.dataset.ready) { avatar.innerHTML = guideRobot('small'); avatar.dataset.ready = '1'; }
@@ -1695,6 +1804,7 @@
       main.innerHTML = signedOut();
       // Lot 13 : sur ordinateur, le guide se présente une fois, deux secondes après l'arrivée; jamais sur téléphone (D-045).
       if (!guideMemory.autoShown && desktop()) { guideMemory.autoShown = true; window.setTimeout(() => { if (state.mode === 'signedout' && !guideMemory.open && !helpMemory.menuOpen) showGuide(false); }, 2000); }
+      scheduleWelcome();
     }
     else if (state.view === 'home' && firstSteps()) main.innerHTML = firstStepsView();
     else if (state.view === 'home' && desktop()) { const railScroll = document.getElementById('cockpit-dials')?.scrollLeft, listScroll = document.querySelector?.('.ws-list')?.scrollTop; main.innerHTML = workspaceView(); paintWorkspace(main); const rail = document.getElementById('cockpit-dials'); if (rail && Number.isFinite(railScroll)) rail.scrollLeft = railScroll; const list = document.querySelector?.('.ws-list'); if (list && Number.isFinite(listScroll)) list.scrollTop = listScroll; }
@@ -2611,7 +2721,9 @@
       // Lot 13 : sur la page d'accueil, le formulaire est amené à l'écran (sur téléphone il est sous le texte).
       if (state.mode === 'signedout') document.getElementById('login-title')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     }
-    if (action === 'front-lang' && ['fr', 'en'].includes(button.dataset.lang) && state.mode === 'signedout') { state.frontLang = button.dataset.lang; render(); if (guideMemory.open) showGuide(false); }
+    if (action === 'front-lang' && ['fr', 'en', 'es'].includes(button.dataset.lang) && state.mode === 'signedout') { state.frontLang = button.dataset.lang; try { const params = new URLSearchParams(window.location.search); if (button.dataset.lang === 'fr') params.delete('lang'); else params.set('lang', button.dataset.lang); const rest = params.toString(); window.history?.replaceState?.(null, '', window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash); } catch { /* adresse laissée telle quelle */ } render(); if (guideMemory.open) showGuide(false); if (welcomeMemory.open) paintWelcome(); }
+    if (action === 'welcome-close') closeWelcome();
+    if (action === 'welcome-signup') { closeWelcome(); if (!state.busy && !state.demo && state.health?.clientSignup === true) { state.loginStep = 'signup'; state.loginNotice = ''; render(); document.getElementById('login-title')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); document.getElementById('signup-name')?.focus?.({ preventScroll: true }); } }
     if (action === 'front-login') { closeHelpMenu(false); hideGuide(false); const title = document.getElementById('login-title'); title?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); document.getElementById('login-email')?.focus?.({ preventScroll: true }); }
     if (action === 'go-cases') navigate('cases');
     if (action === 'open-search') openSearch(button.dataset.scope);

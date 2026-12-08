@@ -1,5 +1,7 @@
 # BesoinAvocat portal for Coolify or any Docker host. Build context: platform/.
-# No npm dependency: the server uses Node built-ins only (node:sqlite needs 24.19+).
+# One npm dependency: `pg` (adaptateur PostgreSQL, issue #249); le reste est en
+# Node built-ins (node:sqlite needs 24.19+). SQLite reste le moteur par défaut
+# tant que DATABASE_URL n'est pas posée.
 FROM node:24-bookworm-slim
 
 RUN node -e "const [major, minor] = process.versions.node.split('.').map(Number); if (major !== 24 || minor < 19) { console.error('Node 24.19+ (24.x) requis, trouvé ' + process.versions.node); process.exit(1); }"
@@ -17,7 +19,9 @@ ENV NODE_ENV=production \
     BESOINAVOCAT_INTEGRATIONS_KEY_FILE=/data/integrations.key
 
 WORKDIR /app
-COPY package.json server.mjs ./
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
+COPY server.mjs ./
 COPY lib ./lib
 COPY public ./public
 COPY tools/import-corpus.mjs tools/execute-corpus-import.mjs tools/deploy-readiness.mjs tools/seal-documents.mjs tools/purge-intakes.mjs ./tools/

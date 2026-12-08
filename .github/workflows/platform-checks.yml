@@ -14,6 +14,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24.19.0'
+      - name: Install platform dependencies (pg)
+        run: npm ci --no-audit --no-fund
+        working-directory: platform
       - name: Verify server and browser syntax
         run: |
           node --check platform/server.mjs

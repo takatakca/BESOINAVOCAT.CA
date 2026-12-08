@@ -1,5 +1,12 @@
 # AGENT_HANDOFF — BESOINAVOCAT.CA
 
+## Corrections certification passe 1 — 8 décembre 2026 (PR 253, branche `certif-fixes-pass1`)
+
+Corrections des items de la certification 110 % passe 1, fusionnées (commit `35c901e`) et déployées en production (Coolify `w70ztvyexd46ppjc2tfhd9zo`, terminé 20:49 UTC, app running:healthy). Fiche : [CERTIFICATION-110-2026-12-08](CERTIFICATION-110-2026-12-08.md).
+- **Corrigé** : classement recherche (document exact en tête) + indicateur « Recherche en cours… » ; relance auto une fois sur 401 isolé / 503 transitoire (la session ne se perd plus en pagination) ; téléphonie dérivée de l'état MIMT réel ; Sécurité Réglages avec bouton « Réessayer » ; typo « localaux » ; « Langue et thème » reformulé ; chronologie 295 ms → 7 ms sur le banc 1 024 pièces.
+- **Vérifié en production** (sans rien muter) : /api/health 200 (sqlite — bascule PostgreSQL NON touchée), /invitation 200, app.js 388 834 octets avec « case-invite-retry » ×3, « Inviter un avocat précis » ×4, « Recherche en cours » ×1.
+- **Reste (personne)** : certification passe 2 en navigateur sur PC (jamais le nuage) — « Mon forfait » visible, classement recherche sur Harmony réel, dialogue Inviter, panneau Sécurité ; résumé Harmony (session dossiers et pièces) ; bascule PostgreSQL per runbook (aucun autre déploiement pendant sa copie).
+
 ## Parcours et conformité — 8 décembre 2026 (PR 251, branche `claude/parcours-conformite-2026-12-08`, D-059)
 
 Ordre de Matt du 8 décembre : parcours réel client et avocat, Loi 25, FR/EN/ES, bulle d'aide. Fiche complète : [PARCOURS-CONFORMITE-2026-12-08](PARCOURS-CONFORMITE-2026-12-08.md).

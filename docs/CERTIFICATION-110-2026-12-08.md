@@ -333,3 +333,9 @@ Après déploiement (Phase 2, puis visuel, puis ces corrections), sur le portail
     DANS les pièces (Harmony) avant tout envoi.
 
 **Aucun envoi à un avocat tant que la certification n'est pas 110 % verte en production.**
+
+## Déploiement des corrections — 8 décembre 2026 (PR 253)
+
+- PR 253 fusionnée dans main (commit `35c901e`, CI 6/6 verte), déploiement Coolify `w70ztvyexd46ppjc2tfhd9zo` terminé 20:49 UTC, app running:healthy.
+- Vérifié en production sans rien muter : /api/health 200 (sqlite — bascule PostgreSQL NON touchée, étape séparée), /invitation 200, app.js en production 388 834 octets avec « case-invite-retry » ×3 et « Recherche en cours » ×1.
+- Les vérifications qui exigent une session connectée restent à confirmer en passe 2 navigateur (PC, jamais le nuage) : « Mon forfait » visible, classement recherche sur Harmony réel, dialogue Inviter, panneau Sécurité.

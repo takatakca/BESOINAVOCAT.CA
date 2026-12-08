@@ -1,7 +1,5 @@
 # BesoinAvocat portal for Coolify or any Docker host. Build context: platform/.
-# One npm dependency: `pg` (adaptateur PostgreSQL, issue #249); le reste est en
-# Node built-ins (node:sqlite needs 24.19+). SQLite reste le moteur par défaut
-# tant que DATABASE_URL n'est pas posée.
+# Dependencies: `pg` (PostgreSQL when DATABASE_URL is set; node:sqlite otherwise, needs 24.19+).
 FROM node:24-bookworm-slim
 
 RUN node -e "const [major, minor] = process.versions.node.split('.').map(Number); if (major !== 24 || minor < 19) { console.error('Node 24.19+ (24.x) requis, trouvé ' + process.versions.node); process.exit(1); }"
@@ -19,12 +17,13 @@ ENV NODE_ENV=production \
     BESOINAVOCAT_INTEGRATIONS_KEY_FILE=/data/integrations.key
 
 WORKDIR /app
+# Dependencies first, so source edits do not invalidate the npm layer.
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --no-audit --no-fund
+RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY server.mjs ./
 COPY lib ./lib
 COPY public ./public
-COPY tools/import-corpus.mjs tools/execute-corpus-import.mjs tools/deploy-readiness.mjs tools/seal-documents.mjs tools/purge-intakes.mjs ./tools/
+COPY tools/import-corpus.mjs tools/execute-corpus-import.mjs tools/deploy-readiness.mjs tools/seal-documents.mjs tools/purge-intakes.mjs tools/migrate-sqlite-to-postgres.mjs ./tools/
 # A new named volume mounted on /data starts with this owner and mode.
 RUN install -d -o node -g node -m 0700 /data
 

@@ -92,6 +92,11 @@ const assets = new Map([
   ['/avocat/', ['avocat.html', 'text/html; charset=utf-8']],
   ['/avocat.js', ['avocat.js', 'text/javascript; charset=utf-8']],
   ['/avocat.css', ['avocat.css', 'text/css; charset=utf-8']],
+  // Invitation directe par courriel, mode invité sans compte (phase 2) : la page lit ?code= et n'appelle que
+  // les routes publiques /api/guest/invitations — aucune session, aucun compte créé.
+  ['/invitation', ['invitation.html', 'text/html; charset=utf-8']],
+  ['/invitation/', ['invitation.html', 'text/html; charset=utf-8']],
+  ['/invitation.js', ['invitation.js', 'text/javascript; charset=utf-8']],
   // Annuaire public des cabinets : la page ne reçoit que la projection de lib/firms-directory.mjs (nom + ville + palier).
   ['/avocats', ['avocats.html', 'text/html; charset=utf-8']],
   ['/avocats/', ['avocats.html', 'text/html; charset=utf-8']],
@@ -721,6 +726,22 @@ export function createApp({
       try {
         return json(res, 201, await intake.receive(await readJson(req, MAX_INTAKE_JSON_BYTES), key, requestOrigin));
       } finally { intakesInFlight--; }
+    }
+
+    // Invitation directe par courriel, mode invité (phase 2, lib/lawyer-accounts.mjs) : aucune session, aucun
+    // compte, aucun cookie. Le code est la seule clé, pour ce seul dossier, en lecture seule; il n'est jamais
+    // journalisé et ne brûle qu'au join authentifié. Réponse identique (404) que le code soit inconnu, expiré,
+    // révoqué ou déjà utilisé, pour ne rien révéler.
+    if (path === '/api/guest/invitations' && method === 'GET') {
+      if ([...url.searchParams.keys()].some(key => key !== 'code') || url.searchParams.getAll('code').length !== 1) throw invalid('Paramètre URL non autorisé.');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      return json(res, 200, await accounts.validateGuest(url.searchParams.get('code') ?? '', { caller: clientAddress(req, trustProxy) }));
+    }
+    if (path === '/api/guest/invitations/accept' && method === 'POST') {
+      if (url.search) throw invalid('Paramètre URL non autorisé.');
+      const body = fields(await readJson(req, 256), ['code'], ['code']);
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      return json(res, 200, await accounts.acceptGuest(body.code, { caller: clientAddress(req, trustProxy) }));
     }
 
     // Browser cookies and API bearer credentials are separate authentication paths.

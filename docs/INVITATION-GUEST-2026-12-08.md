@@ -1,0 +1,106 @@
+# Invitation directe par courriel + mode invité — phase 2 (2026-12-08)
+
+Ordre de Matt, 2026-12-08 12:48 EST. Deux modes coexistent (« enlève rien ») :
+1. **Offre ouverte** — un dossier déclaré prêt est proposé aux avocats de son domaine (déjà en place, inchangée).
+2. **Invitation directe (cette PR)** — la personne cliente envoie elle-même, par courriel, une invitation à
+   un avocat précis ; l'avocat ouvre le dossier en **mode invité**, sans compte, depuis le lien du courriel.
+   L'accès invité n'existe que par ce courriel envoyé par le client.
+
+## Ce qui est livré
+
+- **Vue client du dossier** (`platform/public/app.js`, `caseReadiness` + `openCaseInvite`) : bouton
+  « Inviter un avocat précis » en préparation et en dossier prêt. Le dialogue crée un code via
+  `POST /api/cases/:id/invitations`, l'affiche **une seule fois**, propose « Copier le code »,
+  « Copier le lien invité » et « Écrire le courriel » (lien `mailto:` pré-rempli, objet + corps avec le
+  lien invité), et liste/révoque les codes existants. **Le portail n'envoie aucun courriel** : le client
+  envoie lui-même depuis sa messagerie.
+- **Lien invité public** (`/invitation?code=AV-XXXX-XXXX`, `platform/public/invitation.html/js`) :
+  sans connexion ni création de compte, il valide le code et ouvre un aperçu en lecture seule —
+  titre, domaine, résumé, **nombre de pièces** — jamais les pièces avant acceptation, jamais l'identité
+  de la personne cliente. Bouton « Accepter ce dossier » : il journalise l'intention et renvoie vers
+  `/avocat?code=…` (le code est pré-rempli dans le formulaire), où l'avocat crée son espace puis rejoint
+  le dossier avec le join existant. L'acceptation invité seule ne donne **aucun accès aux pièces**.
+- **Saisie du code avant activation** (`platform/public/avocat.js`) : le formulaire « Rejoindre le dossier
+  d'un client » ne s'affichait que dans l'espace avocat activé — un avocat tenant un code ne savait pas
+  où le saisir. L'écran d'activation propose désormais « Vous avez un code d'invitation ? » : il ouvre
+  l'espace (nom du formulaire d'activation) puis rejoint le dossier en un seul geste. Le dialogue
+  « Inviter un avocat » gagne « Copier le lien public » (le lien invité) et « Écrire le courriel ».
+- **Routes publiques** (`platform/server.mjs`, avant la résolution d'authentification) :
+  `GET /api/guest/invitations?code=…` et `POST /api/guest/invitations/accept` — aucune session,
+  aucun cookie, aucun compte créé ; `X-Robots-Tag: noindex, nofollow` ; page `noindex` + `referrer no-referrer`.
+
+## Modèle de sécurité (décision documentée)
+
+- **L'aperçu invité ne brûle jamais le code, et l'acceptation invité non plus.** Seul le join authentifié
+  (espace avocat) marque `usedAt`, comme avant. Brûler à la première entrée invité abandonnerait l'avocat
+  avant l'acceptation ; brûler à l'acceptation invité casserait le join qui suit (il exige le code).
+- Code à usage unique, 14 jours, révocation par la personne cliente, limite de **10 essais par 15 minutes**
+  et par code **et** par appelant (429 `GUEST_RATE_LIMIT`), 404 générique `INVITATION_INVALID` identique
+  pour code inconnu / expiré / révoqué / utilisé (aucune oracle).
+- Aucune donnée client dans les journaux ni les URLs : l'audit note `invitation.viewed` et
+  `invitation.guest_accepted` avec sujet `guest` et détails vides ; le code n'est conservé que par son
+  empreinte SHA-256 et n'apparaît qu'une fois, à sa création.
+- Compromis du `?code=` dans l'URL : le code est la seule clé porteuse du lien. La page est `noindex`,
+  `Referrer-Policy: no-referrer`, sans lien externe portant le code ; le code reste révocable et expire
+  en 14 jours. Le client ne doit transmettre le lien que par un canal qu'il juge sûr.
+
+## Vérifications du tour en direct (12:51–12:55 EST) — corrections de lecture
+
+- **« Copier le lien public » n'existait pas** à `main` 48cc411 : le code ne contenait que « Copier le code »
+  et aucune route publique d'invitation. Le lien public est créé par cette PR (dialogues client et avocat).
+- **Le formulaire de code n'existait pas avant activation** : confirmé dans `avocat.js` (`joinPanel` rendu
+  seulement dans l'espace activé) — corrigé par la saisie de code dans l'écran d'activation.
+- **Le texte d'`/avocat` renvoyait au « bouton Inviter un avocat de votre dossier »**, absent de la vue
+  client : le bouton est ajouté par cette PR, le texte devient vrai (les deux, bouton + texte conservé).
+
+## Frictions du tour, corrigées dans la même PR
+
+- **(c) « Mon forfait » absent de Réglages** : `paintBilling` (`live.js`) masquait toute la section quand
+  le compte n'était pas facturé (`!o.billed`). La section reste désormais visible avec l'état réel :
+  compte non facturé (responsable, équipe), aucun forfait client applicable. **Écart 3 dossiers / Découverte
+  1 dossier, expliqué** : la limite de dossiers ne s'applique qu'aux comptes clients quand la facturation
+  est appliquée (`billing.mjs` `checkCaseCreate` : pas de limite si le compte n'est pas un compte client) ;
+  le compte responsable n'est pas plafonné — ce n'est pas un bug, c'est désormais affiché.
+- **(d) Identité** : le portail ne conservait ni n'affichait le courriel de la session (l'identité est un
+  sujet opaque vérifié par l'autorité TAKATAK). Le panneau « Session » de Réglages le dit désormais :
+  identité vérifiée par l'autorité TAKATAK (connexion Google ou code reçu par courriel), courriel non affiché ici.
+- **(e) Aide** : DocuSign retiré de la liste des intégrations promises (aucune tuile tant que ses identifiants
+  ne sont pas configurés côté serveur ; DocuSign n'est pas activé par cette PR).
+- **(f) Appels** : les boutons « Appeler · Téléphonie MIMT », « Équipe · appel de groupe » et le menu d'aide
+  disaient « actif » dès que MIMT Connect était raccordé, alors que la ligne publique n'est pas configurée.
+  Ils disent désormais « actif » seulement si MIMT est raccordé **et** la ligne publique configurée, sinon
+  « ligne publique à venir » (ou « à raccorder »). La tuile d'intégration « Téléphonie MIMT » garde son
+  propre état (l'intégration elle-même est bien raccordée).
+- **(g)** « Messages » → « Échanges » dans l'aide (nom de la barre latérale).
+- **(h)** Placeholder « Formation TAKATAK Academy · lien à confirmer » retiré de la visite guidée :
+  aucune adresse n'est documentée, aucune n'est inventée, rien n'est affiché.
+- **(i) `/demande`** : la vérification de la réception en ligne n'avait pas de délai — l'état
+  « Vérification de la réception en ligne… » pouvait rester indéfiniment si le catalogue ne répondait pas.
+  Délai de 15 s, puis repli sur l'état fermé (comme après une erreur réseau).
+- **(j) Voyants** : courriel « configuré · sans suivi de livraison », sauvegarde « non suivie ici ».
+  La règle reste : jamais de vert pour ce que le portail ne peut pas vérifier (tests mis à jour).
+
+## Non fait, à décider ou à faire par Matt
+
+- **(a) Aperçu anonyme des dossiers prêts avant inscription** (un avocat voit les dossiers sans ouvrir son
+  espace) : **option seulement, non implémentée** — décision de Matt requise (elle touche au modèle d'accès).
+- **(b) Harmony sans résumé** (« Aucun résumé pour l'instant ») : rien n'est inventé — **action de Matt** :
+  rédiger quelques phrases de résumé pour le dossier Harmony Movers (1 024 pièces).
+- **Recette restante après déploiement** : avec un vrai compte avocat, vérifier Harmony dans « prêts à
+  accepter » et les pièces masquées avant acceptation ; vérifier le lien invité de bout en bout
+  (code reçu par courriel → aperçu → acceptation → création de l'espace → join → pièces visibles).
+- **Bascule PostgreSQL exclue** de cette PR (en attente du « vas-y » spécifique de Matt) ; rien n'est
+  fusionné (PR vers `main` seulement).
+
+## Tests
+
+- Nouveau `platform/test/guest-invitation.test.mjs` (5 tests) : création côté client et code affiché une
+  seule fois ; aperçu invité (titre, domaine, résumé, nombre de pièces, aucune pièce, aucune identité
+  client, aucun cookie) et code toujours ouvert après aperçu ; 404 générique pour code inconnu / expiré
+  (horloge avancée de 15 jours) / révoqué / utilisé ; acceptation invité = intention journalisée, code
+  toujours ouvert, join ensuite puis lien fermé ; limite de 10 essais (429 `GUEST_RATE_LIMIT`) ;
+  pages `/invitation` et `/invitation.js` servies ; présence du bouton client, du `mailto:` et du
+  formulaire de code avant activation (vérifications statiques).
+- `platform/test/demande.test.mjs` : la vérification de la réception ne reste pas bloquée (délai).
+- `platform/test/cockpit.test.mjs` : nouveaux libellés des voyants, placeholder Academy retiré.
+- Suite complète du portail : voir le rapport de la PR (nombres exacts).

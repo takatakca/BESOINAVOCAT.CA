@@ -113,12 +113,17 @@ const assets = new Map([
   // Version Amazon de l'app : pages d'aide et légales sans lien vers les forfaits payés par carte (?app=amazon).
   ['/app-mode.js', ['app-mode.js', 'text/javascript; charset=utf-8']],
   ['/help-bubble.js', ['help-bubble.js', 'text/javascript; charset=utf-8']],
+  // D-058 : les deux préférences du navigateur (langue, déjà inscrit), liste fermée.
+  ['/prefs.js', ['prefs.js', 'text/javascript; charset=utf-8']],
   // Grille publique des forfaits (lib/pricing.mjs, docs/MONETISATION.md).
   ['/forfaits', ['forfaits.html', 'text/html; charset=utf-8']],
   ['/forfaits/', ['forfaits.html', 'text/html; charset=utf-8']],
   ['/forfaits.css', ['forfaits.css', 'text/css; charset=utf-8']],
   // Public legal pages, generated from docs/legal/*.md by scripts/legal-pages.py.
   ['/confidentialite', ['confidentialite.html', 'text/html; charset=utf-8']],
+  // 8 décembre 2026 : la politique en anglais et en espagnol (traductions; la version française fait foi).
+  ['/privacy', ['privacy.html', 'text/html; charset=utf-8']],
+  ['/privacidad', ['privacidad.html', 'text/html; charset=utf-8']],
   ['/conditions', ['conditions.html', 'text/html; charset=utf-8']],
   // Account and data deletion steps, linked from the Google Play data safety form.
   ['/suppression-compte', ['suppression-compte.html', 'text/html; charset=utf-8']],

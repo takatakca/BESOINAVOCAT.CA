@@ -22,8 +22,11 @@ export function createCaseTimeline({ store, deadlines, documentRequests, communi
   const safely = async fn => { try { return await fn(); } catch (error) { if (error?.status === 403) return null; throw error; } };
 
   async function list(user, caseId) {
-    const detail = await store.details(user, caseId);
-    const role = (await store.access(user, caseId)).role;
+    // Chemin léger (certification passe 1, lenteurs Chronologie) : la chronologie n'a
+    // besoin que des colonnes utiles — details() décorait chaque pièce (même empreinte,
+    // métadonnées d'import) et access() rouvrait le dossier une seconde fois pour le rôle.
+    const detail = await store.timelineData(user, caseId);
+    const role = detail.role;
     const manager = ['owner', 'lawyer'].includes(role);
     // Lot 34 : les titres nomment les personnes du dossier (comptes, lot 25); l'identifiant reste dans `by`.
     const people = detail.people || {};

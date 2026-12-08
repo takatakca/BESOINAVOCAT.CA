@@ -155,11 +155,25 @@
     const sessionVersion = state.sessionVersion;
     const method = options.method || 'GET';
     const headers = { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers, ...(!['GET', 'HEAD'].includes(method) ? { 'X-Requested-With': 'XMLHttpRequest' } : {}) };
-    const { rateRetried, ...fetchOptions } = options;
+    const { rateRetried, retried401, retried503, ...fetchOptions } = options;
     const response = await fetch(path, { cache: 'no-store', ...fetchOptions, credentials: 'same-origin', headers });
     if (sessionVersion !== state.sessionVersion) throw new Error('Cette réponse appartient à une session fermée.');
     if (response.status === 401) {
       const authAttempt = path.startsWith('/api/auth/');
+      if (!authAttempt && path !== '/api/me' && !retried401 && ['GET', 'HEAD'].includes(method)) {
+        // Certification passe 1 (session perdue sur pagination ~13:51 EST) : un 401
+        // isolé sur une lecture peut venir d'une réponse périmée ou d'un incident
+        // passager, pas d'une session morte. Une seule relance de la même lecture :
+        // si elle aboutit, la session est gardée ; si elle répond encore 401, la
+        // session est fermée comme avant. Les écritures ne sont jamais relancées
+        // toutes seules, ni les tentatives de connexion (le code courriel compte
+        // ses essais côté serveur). Le serveur, lui, invalide la session stockée
+        // quand le fournisseur la refuse (comportement de sécurité testé,
+        // test/browser-session.test.mjs) — ce cas reste une fermeture, pas une erreur.
+        // La relance réutilise le même appel réseau : le dépôt n'autorise que api()
+        // et /api/health comme appels fetch (test/cockpit.test.mjs).
+        return api(path, { ...options, retried401: true });
+      }
       if (!authAttempt) { clearSession(); render(); }
       const error = new Error(path === '/api/auth/email/verify' ? 'Code non valide ou expiré. Vérifiez le code reçu pour ce portail.' : authAttempt ? 'Connexion non valide. Vérifiez votre adresse courriel et votre code.' : 'La session a expiré. Reconnectez-vous.');
       error.status = 401;
@@ -172,6 +186,16 @@
       await new Promise(done => window.setTimeout(done, seconds * 1000));
       if (sessionVersion !== state.sessionVersion) throw new Error('Cette réponse appartient à une session fermée.');
       return api(path, { ...options, rateRetried: true });
+    }
+    // Certification passe 1 (dialogue « Inviter un avocat » et Réglages Sécurité,
+    // 2026-12-08 ~14:05 EST : « La connexion est momentanément indisponible » alors
+    // que l'utilisateur est connecté) : la vérification de session côté serveur peut
+    // échouer une fois (incident passager du fournisseur, 503 IDENTITY_UNAVAILABLE).
+    // Une lecture en 503 est relancée une seule fois, sans rien afficher ; si elle
+    // échoue encore, l'erreur est affichée avec son message — jamais de déconnexion
+    // pour une 503. Les écritures ne sont jamais relancées toutes seules.
+    if (response.status === 503 && ['GET', 'HEAD'].includes(method) && !options.retried503) {
+      return api(path, { ...options, retried503: true });
     }
     if (options.asBlob && response.ok) {
       const blob = await response.blob();
@@ -758,7 +782,9 @@
     finally { trigger.disabled = false; }
   }
   function searchResults() {
-    if (state.searchResults === null) return '<p class="table-subtext">Saisissez des mots ou une question : la recherche extrait des termes et retrouve les passages correspondants. Elle ne rédige pas de réponse juridique.</p>';
+    if (state.searchResults === null) return state.searchPending
+      ? '<p class="table-subtext" role="status">Recherche en cours…</p>'
+      : '<p class="table-subtext">Saisissez des mots ou une question : la recherche extrait des termes et retrouve les passages correspondants. Elle ne rédige pas de réponse juridique.</p>';
     const meta = state.searchMeta || {};
     const lead = `<p class="search-summary">${state.searchResults.length} résultat${state.searchResults.length > 1 ? 's' : ''} affiché${state.searchResults.length > 1 ? 's' : ''}${meta.hasMore ? ' · liste partielle, d’autres résultats sont disponibles' : ' · fin des résultats de cette recherche'}${state.demo ? ' · données fictives' : ''}.</p><p class="table-subtext">Recherche : « ${esc(meta.query || state.searchQuery)} »${meta.terms?.length ? ` · termes retenus : ${meta.terms.map(esc).join(', ')}` : ''}. Contrôlez les extraits sur leur source. Aucune réponse d’IA générative.</p>`;
     if (!state.searchResults.length) return lead + '<p class="table-empty">Aucun passage retrouvé. Essayez moins de mots ou une expression différente. Une pièce sans texte peut rester accessible par son nom dans le registre.</p>';
@@ -859,7 +885,7 @@
     const meeting = meetingLink(item);
     const joinUrl = safeZoomUrl(item.joinUrl) || safeZoomUrl(meeting?.url);
     const status = cancelled ? 'Annulé' : running ? 'Votre chronomètre est en cours' : ended ? 'Votre chronomètre est arrêté' : 'Planifié';
-    const provider = item.kind === 'video' ? (meeting && !safeZoomUrl(item.joinUrl) ? 'Réunion Zoom créée depuis le portail · salle d’attente active' : 'Lien Zoom externe · aucune réunion créée par le portail') : 'Service téléphonique non connecté · aucun appel lancé';
+    const provider = item.kind === 'video' ? (meeting && !safeZoomUrl(item.joinUrl) ? 'Réunion Zoom créée depuis le portail · salle d’attente active' : 'Lien Zoom externe · aucune réunion créée par le portail') : mimtConnected() ? 'Service téléphonique raccordé · appels par MIMT Connect' : 'Service téléphonique non connecté · aucun appel lancé';
     const link = item.kind === 'video' && joinUrl && !cancelled && !state.demo && !state.caseLoading
       ? `<a class="button secondary small" href="${esc(joinUrl)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">${icon('link')}Ouvrir Zoom <span class="sr-only">dans un nouvel onglet</span></a>`
       : item.kind === 'video' ? `<span class="table-subtext">${state.demo ? 'Aucun lien réel dans l’aperçu.' : item.joinUrl && !joinUrl ? 'Lien de participation non reconnu ; à faire corriger.' : cancelled ? 'Lien désactivé pour ce rendez-vous annulé.' : 'Lien de participation non renseigné.'}</span>` : '';
@@ -869,8 +895,8 @@
   function communicationsView() {
     const sessions = communicationSessions();
     const ready = communicationReady();
-    const actions = `<button class="button secondary" data-action="refresh-communications"${canMutate() && !state.busy ? '' : ' disabled'}>Actualiser</button><button class="button" data-action="new-communication"${canApprove() && ready && !state.busy ? '' : ' disabled'}>${icon('plus')}Planifier un rendez-vous</button>`;
-    return `${intro('PRÉPARER LE PROCHAIN ÉCHANGE', 'Vos rendez-vous, avec un suivi clair.', 'Les rendez-vous et les durées restent rattachés au dossier sélectionné.', actions)}${context()}<div class="metrics">${metric('Rendez-vous affichés', sessions.length, 'Dates dans votre fuseau horaire', 'calendar')}${metric('Votre chronomètre en cours', sessions.filter(item => item.ownTimer?.status === 'running').length, 'Démarrage et arrêt manuels', 'clock')}${metric('Service téléphonique', 'À connecter', 'Aucun appel lancé depuis le portail', 'phone')}</div><div class="layout-two"><section class="panel"><div class="panel-heading"><div><h2>Rendez-vous du dossier</h2><p>${state.demo ? 'Exemples fictifs, sans réunion ni appel réel.' : 'Un avocat ou responsable habilité planifie les rendez-vous.'}</p></div></div><div class="panel-body">${!ready ? '<p class="table-empty">La liste des rendez-vous n’est pas disponible dans cette version du serveur.</p>' : sessions.length ? `<div class="communication-list">${sessions.map(communicationCard).join('')}</div>` : '<p class="table-empty">Aucun rendez-vous enregistré dans ce dossier.</p>'}${state.detail?.communications?.hasMore ? `<div class="form-actions"><button class="button secondary" type="button" data-action="more-communications"${state.busy ? ' disabled' : ''}>Afficher les rendez-vous plus anciens</button></div>` : ''}${communicationLimits()}</div></section><aside class="section-stack"><div class="note-panel"><div class="note-icon">${icon('calendar')}</div><h2>Un rendez-vous.<br>Votre propre durée.</h2><p>Chaque membre suit son propre temps. Un rendez-vous déjà chronométré ne peut plus être annulé.</p><p>Les durées arrêtées se retrouvent dans Usages, pour une validation interne par une autre personne habilitée.</p><button class="text-button communication-jump" data-view="usage">Consulter les usages ${icon('arrow')}</button></div>${connections()}</aside></div>${readOnlyNote()}`;
+    const actions = `<button class="button secondary" data-action="refresh-communications"${canMutate() && !state.busy ? '' : ' disabled'}>Actualiser</button><button class="button" data-action="new-communication"${canApprove() && ready && !state.busy ? '' : ' disabled'}${canApprove() ? '' : ' title="La planification est réservée à l’avocat ou au responsable du dossier."'}>${icon('plus')}Planifier un rendez-vous</button>`;
+    return `${intro('PRÉPARER LE PROCHAIN ÉCHANGE', 'Vos rendez-vous, avec un suivi clair.', 'Les rendez-vous et les durées restent rattachés au dossier sélectionné.', actions)}${context()}<div class="metrics">${metric('Rendez-vous affichés', sessions.length, 'Dates dans votre fuseau horaire', 'calendar')}${metric('Votre chronomètre en cours', sessions.filter(item => item.ownTimer?.status === 'running').length, 'Démarrage et arrêt manuels', 'clock')}${metric('Service téléphonique', mimtBadge(), mimtConnected() ? 'Appels par MIMT Connect' : 'Aucun appel lancé depuis le portail', 'phone')}</div><div class="layout-two"><section class="panel"><div class="panel-heading"><div><h2>Rendez-vous du dossier</h2><p>${state.demo ? 'Exemples fictifs, sans réunion ni appel réel.' : 'Un avocat ou responsable habilité planifie les rendez-vous.'}</p></div></div><div class="panel-body">${!ready ? '<p class="table-empty">La liste des rendez-vous n’est pas disponible dans cette version du serveur.</p>' : sessions.length ? `<div class="communication-list">${sessions.map(communicationCard).join('')}</div>` : '<p class="table-empty">Aucun rendez-vous enregistré dans ce dossier.</p>'}${state.detail?.communications?.hasMore ? `<div class="form-actions"><button class="button secondary" type="button" data-action="more-communications"${state.busy ? ' disabled' : ''}>Afficher les rendez-vous plus anciens</button></div>` : ''}${communicationLimits()}</div></section><aside class="section-stack"><div class="note-panel"><div class="note-icon">${icon('calendar')}</div><h2>Un rendez-vous.<br>Votre propre durée.</h2><p>Chaque membre suit son propre temps. Un rendez-vous déjà chronométré ne peut plus être annulé.</p><p>Les durées arrêtées se retrouvent dans Usages, pour une validation interne par une autre personne habilitée.</p><button class="text-button communication-jump" data-view="usage">Consulter les usages ${icon('arrow')}</button></div>${connections()}</aside></div>${readOnlyNote()}`;
   }
   function usageView() {
     const entries = state.detail?.usage?.entries || [];
@@ -1402,7 +1428,7 @@
   }
   function settingsView() {
     const tour = { unseen: 'pas encore vue', skipped: 'passée', done: 'terminée' }[tutorialMemory.status];
-    return `${intro('VOTRE ESPACE', 'Réglages', 'Ce qui est réglable aujourd’hui, et ce qui ne l’est pas encore.')}<div class="settings-grid"><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Session</h2><p>${esc(state.demo ? 'Aperçu sans session.' : state.mode === 'authenticated' ? 'Session vérifiée par le serveur.' : 'Non connecté.')}</p></div></div><div class="panel-body"><p class="table-subtext">Les droits sont accordés dossier par dossier. Fermez la session avec le bouton de déconnexion du menu.</p>${state.mode === 'authenticated' && !state.demo ? '<p class="table-subtext">Identité vérifiée par l’autorité TAKATAK — connexion Google ou code reçu par courriel. Le portail n’affiche pas votre courriel dans ces réglages.</p>' : ''}</div></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Visite guidée</h2><p>État : ${esc(tour)}.</p></div><button type="button" class="button small" data-action="tutorial-start">Relancer</button></div><div class="panel-body"><p class="table-subtext">Seule la progression de la visite est mémorisée, et seulement tant que la page reste ouverte. Aucune donnée de client ou de dossier n’y est liée.</p></div></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Langue et thème</h2><p><span class="badge neutral">bientôt</span></p></div></div><div class="panel-body"><p class="table-subtext">Français, thème clair. Les animations sont réduites si votre appareil le demande.</p></div></section><section class="panel cockpit-panel live-panel span-all" data-live="support" id="support" aria-label="Service à la clientèle"></section><section class="panel cockpit-panel live-panel span-all" data-live="lawyer-verify" aria-label="Vérification des avocats"></section><section class="panel cockpit-panel live-panel span-all" data-live="security" id="securite" aria-label="Sécurité de mon compte"></section><section class="panel cockpit-panel live-panel span-all" data-live="push" aria-label="Avis sur cet appareil"></section><section class="panel cockpit-panel live-panel span-all" data-live="notices" aria-label="Courriels d’avis"></section><section class="panel cockpit-panel live-panel span-all" data-live="phone" aria-label="Téléphone et MIMT"></section><section class="panel cockpit-panel live-panel span-all" data-live="calendar-feed" aria-label="Abonnement agenda"></section><section class="panel cockpit-panel live-panel span-all" data-live="billing" aria-label="Mon forfait"></section><section class="panel cockpit-panel live-panel span-all" data-live="membership" aria-label="Abonnement à la plateforme"></section></div>`;
+    return `${intro('VOTRE ESPACE', 'Réglages', 'Ce qui est réglable aujourd’hui, et ce qui ne l’est pas encore.')}<div class="settings-grid"><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Session</h2><p>${esc(state.demo ? 'Aperçu sans session.' : state.mode === 'authenticated' ? 'Session vérifiée par le serveur.' : 'Non connecté.')}</p></div></div><div class="panel-body"><p class="table-subtext">Les droits sont accordés dossier par dossier. Fermez la session avec le bouton de déconnexion du menu.</p>${state.mode === 'authenticated' && !state.demo ? '<p class="table-subtext">Identité vérifiée par l’autorité TAKATAK — connexion Google ou code reçu par courriel. Le portail n’affiche pas votre courriel dans ces réglages.</p>' : ''}</div></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Visite guidée</h2><p>État : ${esc(tour)}.</p></div><button type="button" class="button small" data-action="tutorial-start">Relancer</button></div><div class="panel-body"><p class="table-subtext">Seule la progression de la visite est mémorisée, et seulement tant que la page reste ouverte. Aucune donnée de client ou de dossier n’y est liée.</p></div></section><section class="panel cockpit-panel"><div class="panel-heading"><div><h2>Langue et thème</h2><p>Français, thème clair.</p></div></div><div class="panel-body"><p class="table-subtext">Le choix de la langue et du thème n’est pas encore proposé dans l’espace de travail. L’accueil propose déjà le français, l’anglais et l’espagnol. Les animations sont réduites si votre appareil le demande.</p></div></section><section class="panel cockpit-panel live-panel span-all" data-live="support" id="support" aria-label="Service à la clientèle"></section><section class="panel cockpit-panel live-panel span-all" data-live="lawyer-verify" aria-label="Vérification des avocats"></section><section class="panel cockpit-panel live-panel span-all" data-live="security" id="securite" aria-label="Sécurité de mon compte"></section><section class="panel cockpit-panel live-panel span-all" data-live="push" aria-label="Avis sur cet appareil"></section><section class="panel cockpit-panel live-panel span-all" data-live="notices" aria-label="Courriels d’avis"></section><section class="panel cockpit-panel live-panel span-all" data-live="phone" aria-label="Téléphone et MIMT"></section><section class="panel cockpit-panel live-panel span-all" data-live="calendar-feed" aria-label="Abonnement agenda"></section><section class="panel cockpit-panel live-panel span-all" data-live="billing" aria-label="Mon forfait"></section><section class="panel cockpit-panel live-panel span-all" data-live="membership" aria-label="Abonnement à la plateforme"></section></div>`;
   }
   // Calls, video, sealed journal and generated documents: placeholders filled by public/live.js (window.BALive).
   function liveView() {
@@ -1412,7 +1438,7 @@
     return `${intro('PREUVE ET ACTES', VIEW_LABELS.journal, 'Le journal du dossier, chaîné et scellé, et les documents PDF établis à partir des données du dossier.')}<section class="panel cockpit-panel live-panel" data-live="case-documents" aria-label="Actes et documents"></section><section class="panel cockpit-panel live-panel" data-live="case-journal" aria-label="Journal horodaté"></section>`;
   }
   function equipeView() {
-    return `${intro('ÉQUIPE', 'Équipe · appel de groupe', 'Le numéro public fait sonner en même temps les avocats disponibles; le premier qui appuie sur 1 prend l’appel.')}<section class="panel cockpit-panel live-panel" data-live="team" aria-label="Console Équipe"></section>`;
+    return `${intro('ÉQUIPE', 'Équipe · appel de groupe', frontPublicLine() ? 'Le numéro public fait sonner en même temps les avocats disponibles ; le premier qui appuie sur 1 prend l’appel.' : 'La ligne publique n’est pas encore configurée : aucun appel du public n’arrive pour l’instant.')}<section class="panel cockpit-panel live-panel" data-live="team" aria-label="Console Équipe"></section>`;
   }
 
   // Local search: only names already loaded in this page (dossiers, pièces of the selected dossier). No request.
@@ -1432,7 +1458,7 @@
     const row = (action, id, glyph, title, sub) => `<li><button type="button" class="search-hit" data-action="${action}" data-id="${esc(id)}">${icon(glyph)}<span><strong>${esc(title)}</strong><small>${esc(sub)}</small></span></button></li>`;
     const group = (title, rows, empty) => `<div class="search-group"><p class="search-group-title">${esc(title)}</p>${rows.length ? `<ul>${rows.join('')}</ul>` : `<p class="search-empty">${esc(empty)}</p>`}</div>`;
     const total = found.cases.length + found.docs.length;
-    box.innerHTML = `<p class="sr-only" role="status">${total} résultat${total > 1 ? 's' : ''} local${total > 1 ? 'aux' : ''}</p>${group('Dossiers', found.cases.map(item => row('open-case', item.id, 'folder', item.title, item.reference || 'Dossier')), 'Aucun dossier correspondant.')}${group('Pièces · dossier sélectionné', found.docs.map(doc => row('preview', doc.id, KIND_ICONS[docKind(doc)], doc.name, SOURCE_LABELS[doc.sourceType] || 'Pièce')), state.detail ? 'Aucune pièce correspondante.' : 'Aucun dossier sélectionné.')}${group('Clients', found.clients.map(person => row('open-clients', person.subject, 'users', person.name || person.email || person.subject, `${person.cases.length} dossier${person.cases.length > 1 ? 's' : ''}`)), state.clients || state.demo ? 'Aucun client correspondant.' : 'Annuaire des clients : ouvrez la page Clients.')}<button type="button" class="search-fulltext" data-action="cockpit-fulltext">${icon('search')}Chercher « ${esc(state.cockpitQuery.trim())} » dans le texte des pièces</button><p class="search-note">Recherche locale dans les données déjà chargées. Aucune IA n’est utilisée.</p>`;
+    box.innerHTML = `<p class="sr-only" role="status">${total} résultat${total > 1 ? 's' : ''} ${total > 1 ? 'locaux' : 'local'}</p>${group('Dossiers', found.cases.map(item => row('open-case', item.id, 'folder', item.title, item.reference || 'Dossier')), 'Aucun dossier correspondant.')}${group('Pièces · dossier sélectionné', found.docs.map(doc => row('preview', doc.id, KIND_ICONS[docKind(doc)], doc.name, SOURCE_LABELS[doc.sourceType] || 'Pièce')), state.detail ? 'Aucune pièce correspondante.' : 'Aucun dossier sélectionné.')}${group('Clients', found.clients.map(person => row('open-clients', person.subject, 'users', person.name || person.email || person.subject, `${person.cases.length} dossier${person.cases.length > 1 ? 's' : ''}`)), state.clients || state.demo ? 'Aucun client correspondant.' : 'Annuaire des clients : ouvrez la page Clients.')}<button type="button" class="search-fulltext" data-action="cockpit-fulltext">${icon('search')}Chercher « ${esc(state.cockpitQuery.trim())} » dans le texte des pièces</button><p class="search-note">Recherche locale dans les données déjà chargées. Aucune IA n’est utilisée.</p>`;
     box.hidden = false; input?.setAttribute('aria-expanded', 'true');
   }
   function closeLocalSearch(clear = false) {
@@ -2010,7 +2036,7 @@
     try {
       const list = await api(`/api/cases/${encodeURIComponent(caseId)}/invitations`);
       renderCaseInvite(caseId, title, list.invitations || [], null);
-    } catch (error) { showDialog('Inviter un avocat précis', 'Un code à remettre à un avocat en particulier — le portail n’envoie aucun courriel.', `<p class="form-error" role="alert">${esc(error.message)}</p>`); }
+    } catch (error) { showDialog('Inviter un avocat précis', 'Un code à remettre à un avocat en particulier — le portail n’envoie aucun courriel.', `<p class="form-error" role="alert">${esc(error.message)}</p><div class="form-actions"><button type="button" class="button secondary" data-action="close-dialog">Fermer</button><button type="button" class="button" data-action="case-invite-retry">Réessayer</button></div>`); }
   }
   function renderCaseInvite(caseId, title, invitations, code) {
     const items = invitations.length ? `<ul class="invite-list">${invitations.map(i => {
@@ -2030,6 +2056,7 @@
   // Le gestionnaire de clics est synchrone : les gestes d'invitation passent par cet auxiliaire asynchrone.
   async function handleCaseInviteAction(action, button) {
     try {
+      if (action === 'case-invite-retry') { void openCaseInvite(); return; }
       if (action === 'case-invite-create') {
         const created = await api(`/api/cases/${encodeURIComponent(button.dataset.case)}/invitations`, { method: 'POST', body: '{}' });
         await refreshCaseInvite(button.dataset.case, button.dataset.title, created.code);
@@ -2170,7 +2197,7 @@
   function openCommunication() {
     if (!canApprove() || !communicationReady() || state.busy) return;
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'fuseau de votre appareil';
-    showDialog('Planifier un rendez-vous', 'Un repère au dossier, sans invitation ni appel automatique.', `<form id="communication-form"><div class="field"><label for="communication-title">Objet du rendez-vous</label><input id="communication-title" name="title" required maxlength="160" autocomplete="off" placeholder="Préparation, point sur les pièces…"></div><div class="form-grid"><div class="field"><label for="communication-kind">Type</label><select id="communication-kind" name="kind"><option value="video">Visioconférence — lien Zoom externe</option><option value="phone">Téléphone — service non connecté</option></select></div><div class="field"><label for="communication-date">Date et heure</label><input id="communication-date" name="scheduledAt" type="datetime-local" required><small>Fuseau de votre appareil : ${esc(zone)}. La date sera enregistrée en UTC.</small></div></div><div class="field" id="communication-link-field"><label for="communication-link">Lien de participation Zoom — facultatif</label><input id="communication-link" name="joinUrl" type="url" maxlength="1024" autocomplete="off" placeholder="https://zoom.us/j/12345678901"><small>Uniquement un lien de participation Zoom /j/numéro, avec code de participation éventuel. Ne saisissez pas de lien hôte.</small></div><div class="callout warning">${icon('info')}<p>Ce rendez-vous sera visible dans ce dossier. Aucune réunion Zoom n’est créée, aucune invitation n’est envoyée et aucun appel téléphonique n’est lancé. Le chronomètre ne démarre pas à la planification.</p></div>${formFooter('Enregistrer le rendez-vous')}</form>`);
+    showDialog('Planifier un rendez-vous', 'Un repère au dossier, sans invitation ni appel automatique.', `<form id="communication-form"><div class="field"><label for="communication-title">Objet du rendez-vous</label><input id="communication-title" name="title" required maxlength="160" autocomplete="off" placeholder="Préparation, point sur les pièces…"></div><div class="form-grid"><div class="field"><label for="communication-kind">Type</label><select id="communication-kind" name="kind"><option value="video">Visioconférence — lien Zoom externe</option><option value="phone">Téléphone — ${mimtConnected() ? 'service raccordé (MIMT)' : 'service non connecté'}</option></select></div><div class="field"><label for="communication-date">Date et heure</label><input id="communication-date" name="scheduledAt" type="datetime-local" required><small>Fuseau de votre appareil : ${esc(zone)}. La date sera enregistrée en UTC.</small></div></div><div class="field" id="communication-link-field"><label for="communication-link">Lien de participation Zoom — facultatif</label><input id="communication-link" name="joinUrl" type="url" maxlength="1024" autocomplete="off" placeholder="https://zoom.us/j/12345678901"><small>Uniquement un lien de participation Zoom /j/numéro, avec code de participation éventuel. Ne saisissez pas de lien hôte.</small></div><div class="callout warning">${icon('info')}<p>Ce rendez-vous sera visible dans ce dossier. Aucune réunion Zoom n’est créée, aucune invitation n’est envoyée et aucun appel téléphonique n’est lancé. Le chronomètre ne démarre pas à la planification.</p></div>${formFooter('Enregistrer le rendez-vous')}</form>`);
     bindCommunicationForm(document.getElementById('communication-form'));
   }
   function openCommunicationCancel(id) {
@@ -2840,7 +2867,7 @@
     else if (action === 'support-open') { if (state.demo || state.mode !== 'authenticated') navigate('settings'); else { navigate('settings'); window.BALive?.supportCompose?.(); setTimeout(() => document.getElementById('support')?.scrollIntoView?.({ block: 'start' }), 60); } }
     else if (action === 'case-profile') openCaseProfile();
     else if (action === 'case-invite') openCaseInvite();
-    else if (['case-invite-create', 'case-invite-revoke', 'case-invite-copy', 'case-invite-copy-link'].includes(action)) void handleCaseInviteAction(action, button);
+    else if (['case-invite-create', 'case-invite-revoke', 'case-invite-copy', 'case-invite-copy-link', 'case-invite-retry'].includes(action)) void handleCaseInviteAction(action, button);
     else if (action === 'case-fiche-answer') openFicheAnswers();
     else if (action === 'pending-request') openNewCase({ welcome: !state.cases.length });
     else if (action === 'ready-accept') openAcceptReady(button.dataset.id);

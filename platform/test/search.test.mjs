@@ -112,3 +112,23 @@ test('non-PDF page numbers are labeled logical units and source metadata never f
   const audit = await f.store.db.prepare("SELECT details FROM audit_events WHERE action='documents.structured_search'").all();
   assert.equal(JSON.stringify(audit).includes('fournisseurdemo'), false);
 });
+
+test('title matches rank before text-only matches, exact title first (certification passe 1)', async t => {
+  const f = fixture(t), c = await f.addCase();
+  // Les pièces dont seul le texte contient le terme sont créées en premier : avec
+  // l'ancien tri par identifiant, elles gagnaient. La pièce dont le NOM correspond
+  // doit désormais passer en tête, même créée après.
+  for (let i = 0; i < 3; i++) await f.addDocument(alice, c.id, { name: `Note ${i + 1}.pdf`, pages: [{ text: `négociation point ${i + 1}` }] });
+  const exact = await f.addDocument(alice, c.id, { name: 'Dossier financier et négociation A-Z — Harmony Movers — 2026-11-12.pdf', pages: [{ text: 'sommaire financier' }] });
+  const starts = await f.addDocument(alice, c.id, { name: '25 engagements du 5 octobre 2026 — suivi et réponses (V2).pdf', pages: [{ text: 'suivi des engagements' }] });
+  const byName = (await f.store.searchStructured(alice, 'négociation', { limit: 25 })).results;
+  assert.equal(byName[0].id, exact.id, 'title match first, not buried at position 26');
+  assert.equal(byName.filter(hit => hit.id === exact.id).length, 1, 'no duplicate for the same document');
+  const byPhrase = (await f.store.searchStructured(alice, '25 engagements', { limit: 25 })).results;
+  assert.equal(byPhrase[0].id, starts.id, 'title starting with the query first');
+  // Pagination stable : les deux premières pages recouvrent les mêmes documents, sans doublon.
+  const page1 = await f.store.searchStructured(alice, 'négociation', { limit: 2, offset: 0 });
+  const page2 = await f.store.searchStructured(alice, 'négociation', { limit: 2, offset: 2 });
+  assert.equal(page1.hasMore, true); assert.equal(page2.results[0].id, byName[2].id);
+  assert.equal(new Set([...page1.results, ...page2.results].map(hit => hit.id)).size, 4);
+});

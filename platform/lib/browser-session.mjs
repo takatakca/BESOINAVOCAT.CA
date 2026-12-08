@@ -336,6 +336,11 @@ export function createBrowserSessions({ config = browserSessionConfiguration(), 
         let readable = false;
         try { readable = Boolean(await sessions.get(key, now())); } catch { readable = false; }
         if (!readable) throw unauthenticated();
+        // Certification passe 1 : « La connexion est momentanément indisponible »
+        // s'affichait dans Réglages alors que l'utilisateur était connecté et vérifié.
+        // Le problème est la vérification de la session, pas la connexion : le dire,
+        // sans changer le statut ni le code (IDENTITY_UNAVAILABLE).
+        throw new HttpError(503, error.code, 'La vérification de la session est momentanément indisponible. Réessayez dans un instant.');
       }
       throw error;
     } finally { if (reservation) await Promise.resolve(sessions.release(reservation)).catch(() => {}); }

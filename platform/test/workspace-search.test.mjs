@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-const names = ['state','start','render','runSearch','submitSearch','searchResults','openSearch','navigate','loadCase','refreshDetail','clearSession','openSearchSource','jumpPage','beginDictation','cancelDictation'];
+const names = ['state','start','render','runSearch','submitSearch','searchResults','openSearch','navigate','loadCase','refreshDetail','clearSession','openSearchSource','jumpPage','beginDictation','cancelDictation','openCaseInvite'];
 function harness(demo=false) {
   const nodes=new Map(), events={}, requests=[], downloads=[];
   const node=id=>{
@@ -159,4 +159,88 @@ test('editing a pending query restores microphone and submit state without repla
  assert.equal(h.ui.state.searchPending,false);assert.equal(input.value,'nouvelle');assert.equal(input.selectionStart,2);assert.equal(input.selectionEnd,5);assert.equal(refocus,0);
  resolve(response(result('ancienne')));await pending;assert.equal(h.ui.state.searchResults,null);
  delete h.window.SpeechRecognition;mic.disabled=true;h.events.input({target:input});assert.equal(mic.disabled,true);
+});
+
+test('local search counts agree in French, singular and plural (certification passe 1)', async () => {
+  const h = harness(); fixture(h);
+  h.events.input({ target: { id: 'cockpit-search', value: 'a' } });
+  const box = h.node('cockpit-search-results').innerHTML;
+  assert.ok(box.includes('2 résultats locaux'), box);
+  assert.ok(!box.includes('localaux'), 'typo fixed');
+  h.events.input({ target: { id: 'cockpit-search', value: 'b' } });
+  assert.ok(h.node('cockpit-search-results').innerHTML.includes('1 résultat local'));
+});
+
+test('search shows a progress state while results are pending (certification passe 1)', async () => {
+  const h = harness(); fixture(h);
+  h.ui.state.searchResults = null; h.ui.state.searchPending = true;
+  assert.match(h.ui.searchResults(), /Recherche en cours…/);
+  h.ui.state.searchPending = false;
+  assert.match(h.ui.searchResults(), /Saisissez des mots/);
+});
+
+test('a lone 401 on search retries once and keeps the session when the retry succeeds (certification passe 1)', async () => {
+  const h = harness(); fixture(h);
+  let calls = 0;
+  const unauthorized = { status: 401, ok: false, json: async () => ({ error: { message: 'Session expirée' } }) };
+  h.handler = async path => path.startsWith('/api/search?') ? (++calls === 1 ? unauthorized : response(result('réparation'))) : response({});
+  await h.ui.runSearch('réparation');
+  assert.equal(calls, 2, 'one automatic retry of the same read');
+  assert.equal(h.ui.state.mode, 'authenticated', 'session kept');
+  assert.equal(h.ui.state.searchResults.length, 1);
+  assert.equal(h.ui.state.searchPending, false);
+});
+
+test('a transient 503 on search retries once instead of failing the request (certification passe 1)', async () => {
+  const h = harness(); fixture(h);
+  let calls = 0;
+  const unavailable = { status: 503, ok: false, json: async () => ({ error: { message: 'La vérification de la session est momentanément indisponible. Réessayez dans un instant.' } }) };
+  h.handler = async path => path.startsWith('/api/search?') ? (++calls === 1 ? unavailable : response(result('réparation'))) : response({});
+  await h.ui.runSearch('réparation');
+  assert.equal(calls, 2, 'one automatic retry of the same read');
+  assert.equal(h.ui.state.mode, 'authenticated', 'never signed out for a 503');
+  assert.equal(h.ui.state.searchResults.length, 1);
+});
+
+test('a confirmed 401 still closes the session as before, after one retry', async () => {
+  const h = harness(); fixture(h);
+  const unauthorized = { status: 401, ok: false, json: async () => ({ error: { message: 'Session expirée' } }) };
+  h.handler = async () => unauthorized;
+  await h.ui.runSearch('réparation');
+  assert.equal(h.ui.state.mode, 'signedout');
+  assert.equal(h.requests.filter(request => request.path.startsWith('/api/search?')).length, 2, 'original plus one retry, then close');
+});
+
+test('the invite dialog retries once on a transient failure, then offers a manual retry (certification passe 1)', async () => {
+  const h = harness(); fixture(h);
+  let calls = 0;
+  const unavailable = { status: 503, ok: false, json: async () => ({ error: { message: 'La vérification de la session est momentanément indisponible. Réessayez dans un instant.' } }) };
+  h.handler = async path => {
+    if (path.startsWith('/api/cases/case-a/invitations')) { calls++; return calls === 1 ? unavailable : response({ invitations: [] }); }
+    return response({});
+  };
+  await h.ui.openCaseInvite();
+  assert.equal(calls, 2, 'one automatic retry of the list');
+  assert.ok(h.node('dialog-content').innerHTML.includes('Aucun code n’a encore été créé pour ce dossier.'));
+  h.handler = async () => unavailable;
+  await h.ui.openCaseInvite();
+  const html = h.node('dialog-content').innerHTML;
+  assert.ok(html.includes('La vérification de la session est momentanément indisponible'), 'honest message');
+  assert.ok(html.includes('data-action="case-invite-retry"'), 'a manual retry is offered');
+});
+
+test('the invite dialog manual retry reloads the list', async () => {
+  const h = harness(); fixture(h);
+  const unavailable = { status: 503, ok: false, json: async () => ({ error: { message: 'La vérification de la session est momentanément indisponible. Réessayez dans un instant.' } }) };
+  let calls = 0;
+  h.handler = async path => {
+    if (path.startsWith('/api/cases/case-a/invitations')) { calls++; return calls <= 2 ? unavailable : response({ invitations: [] }); }
+    return response({});
+  };
+  await h.ui.openCaseInvite();
+  assert.ok(h.node('dialog-content').innerHTML.includes('data-action="case-invite-retry"'));
+  const button = { dataset: { action: 'case-invite-retry' }, disabled: false, classList: { contains: () => false }, closest: () => null, id: '' };
+  h.events.click({ target: { closest: selector => (selector === 'button' ? button : null) }, preventDefault() {} });
+  await new Promise(done => setTimeout(done, 10));
+  assert.ok(h.node('dialog-content').innerHTML.includes('Aucun code n’a encore été créé pour ce dossier.'));
 });

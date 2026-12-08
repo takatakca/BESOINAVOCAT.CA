@@ -942,8 +942,11 @@ test('lot 13: the EN switch translates the page around the French form; the guid
   assert.match(en, /<h1>Your case file,<br>ready for your lawyer\.<\/h1>/u);
   assert.match(en, /data-action="front-lang" data-lang="en" aria-pressed="true"/u);
   assert.match(en, /<h2 id="login-title">Sign in<\/h2>/u);
-  assert.match(en, /id="email-code-request-form"/u, 'the form itself stays the French form');
-  assert.match(en, /<p class="front-form-note">The sign-in form is in French; help is available in both languages\.<\/p>/u);
+  assert.match(en, /id="email-code-request-form"/u, 'same form, same ids');
+  // 8 décembre 2026 : le formulaire de connexion lui-même est traduit (parcours essentiel); plus d'avis « en français ».
+  assert.match(en, /<label for="login-email">Your email address<\/label>/u);
+  assert.match(en, />Send me a code by email /u);
+  assert.doesNotMatch(en, /front-form-note|The sign-in form is in French/u);
   assert.match(en, /<span class="front-state live">Live<\/span>/u);
   assert.match(en, /<strong>Lawyers and firms<\/strong><span class="front-price small">14 free days with a card, then \$3,600 per year or \$450 per month\.<\/span>/u);
   assert.match(en, /<p class="front-legal">BesoinAvocat is a preparation tool, not a law firm nor a legal advice service\./u);

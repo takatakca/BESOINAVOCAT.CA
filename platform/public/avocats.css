@@ -32,3 +32,7 @@
 /* Lot 83 : contraste AA de la marque sur le fond marine de l’en-tête. */
 .directory-top .brand-light { color: #c9d3e2; }
 .directory-top .brand small { color: #d9b86c; }
+/* 8 décembre 2026 : sélecteur de langue FR/EN/ES (EN et ES mènent à l'accueil du portail traduit). */
+.langs { display: inline-flex; gap: 4px; font-size: .8rem; font-weight: 700; }
+.langs a { display: inline-flex; align-items: center; min-height: 30px; padding: 2px 9px; border: 1px solid rgb(255 255 255 / 35%); border-radius: 999px; color: #fff; text-decoration: none; }
+.langs a[aria-current="page"] { background: #fff; border-color: #fff; color: var(--navy); }

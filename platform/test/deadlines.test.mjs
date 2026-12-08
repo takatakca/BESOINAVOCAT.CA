@@ -18,10 +18,10 @@ const NOW = Date.parse('2026-11-04T15:00:00Z');
 async function fixture(t) {
   const directory = await mkdtemp(path.join(tmpdir(), 'besoinavocat-deadlines-test-'));
   const app = createApp({ dbPath: path.join(directory, 'db.sqlite'), blobDir: path.join(directory, 'blobs'), clock: () => NOW, env: { APP_ORIGIN: 'https://portail.example.test' }, authenticate: async token => users[token] ?? null });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(directory, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(directory, { recursive: true, force: true }); });
   async function request(route, { token = 'lawyer', method = 'GET', body, raw = false } = {}) {
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -32,7 +32,7 @@ async function fixture(t) {
   const created = await request('/api/cases', { token: 'client', method: 'POST', body: { title: 'Dossier synthétique', reference: 'SYN-4' } });
   assert.equal(created.status, 201);
   const caseId = created.json.case.id;
-  app.store.provisionMembership({ tenantId: 'tenant-a', caseId, subject: 'lawyer-1', role: 'lawyer' });
+  await app.store.provisionMembership({ tenantId: 'tenant-a', caseId, subject: 'lawyer-1', role: 'lawyer' });
   return { app, request, caseId, base: `/api/cases/${caseId}` };
 }
 
@@ -70,8 +70,8 @@ test('the lawyer records deadlines; the client sees only shared ones; every step
   const history = await f.request(`${f.base}/deadlines/${id}/history`, { token: 'client' });
   assert.deepEqual(history.json.events.map(e => e.action), ['created', 'updated', 'done', 'reopened']);
   assert.match(history.json.events[1].detail, /2026-11-06 → 2026-11-10/u);
-  assert.throws(() => f.app.store.db.prepare('UPDATE case_deadline_events SET detail = ?').run('modifié'), /append-only/u);
-  assert.throws(() => f.app.store.db.prepare('DELETE FROM case_deadline_events').run(), /append-only/u);
+  await assert.rejects(async () => f.app.store.db.prepare('UPDATE case_deadline_events SET detail = ?').run('modifié'), /append-only/u);
+  await assert.rejects(async () => f.app.store.db.prepare('DELETE FROM case_deadline_events').run(), /append-only/u);
 
   const audit = await f.request(`${f.base}/audit`);
   const actions = audit.json.events.map(e => e.action);

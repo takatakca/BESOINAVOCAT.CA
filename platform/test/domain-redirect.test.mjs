@@ -83,9 +83,9 @@ function get(port, host, url, method = 'GET') {
 test('server: apex requests get the redirect with security headers; the portal host is served normally', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-domain-'));
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), authenticate: async () => null, env });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
-  t.after(async () => { app.close(); await rm(dir, { recursive: true, force: true }); });
-  const port = app.address().port;
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  t.after(async () => { await app.close(); await rm(dir, { recursive: true, force: true }); });
+  const port = (await app.address()).port;
 
   const moved = await get(port, 'besoinavocat.ca', '/tableau-de-bord/');
   assert.equal(moved.statusCode, 301);

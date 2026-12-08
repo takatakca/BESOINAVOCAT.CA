@@ -25,9 +25,9 @@ test('lot 86: checkFileName refuses executable, web and macro extensions and hid
 test('lot 86: both upload routes refuse a dangerous name, even when the content is plain text', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-names-'));
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), authenticate: async token => users[token] ?? null });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(dir, { recursive: true, force: true }); });
-  const base = `http://127.0.0.1:${app.address().port}`;
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(dir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   const call = (route, init = {}) => fetch(base + route, { ...init, headers: { Authorization: 'Bearer alice', ...(init.headers ?? {}) } }).then(async r => ({ status: r.status, json: await r.json().catch(() => null) }));
   const created = await call('/api/cases', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Dossier fictif' }) });
   const caseId = created.json.case.id;

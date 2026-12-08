@@ -11,9 +11,9 @@ test('lot 82: a person files a privacy request from the portal; it lands in the 
   const USERS = { client: { subject: 'client-fictif', tenantId: 't', product: 'besoinavocat', active: true }, agent: { subject: 'agent-fictif', tenantId: 't', product: 'besoinavocat', active: true } };
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-privacy-'));
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), authenticate: async t => USERS[t] ?? null, env: { BESOINAVOCAT_SUPPORT_AGENTS: JSON.stringify(['agent-fictif']) } });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
   try {
-    const base = `http://127.0.0.1:${app.address().port}`;
+    const base = `http://127.0.0.1:${(await app.address()).port}`;
     const req = (route, token, method = 'GET', body) => fetch(base + route, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } : {}) }, body: body ? JSON.stringify(body) : undefined }).then(async r => ({ status: r.status, json: await r.json().catch(() => null) }));
     const o = await req('/api/support', 'client');
     assert.equal(o.json.categories.confidentialite, 'Mes renseignements personnels');
@@ -21,7 +21,7 @@ test('lot 82: a person files a privacy request from the portal; it lands in the 
     assert.equal(made.status, 201);
     const queue = (await req('/api/support', 'agent')).json.queue;
     assert.deepEqual(queue.map(t => [t.category, t.priority]), [['confidentialite', 'normale']]);
-  } finally { app.close(); await rm(dir, { recursive: true, force: true }); }
+  } finally { await app.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
 test('lot 82: « Sécurité de mon compte » offers the privacy request, prefilled, and links the deletion page', async () => {

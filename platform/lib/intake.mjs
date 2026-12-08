@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { HttpError, externalIdentifier } from './validation.mjs';
+import { createDatabase } from './db.mjs';
 import { QUESTIONNAIRE_CONSENT_VERSION, QUESTIONNAIRE_CONSENT_TEXT, validateQuestionnaire, validateFlow, QuestionnaireError, publicQuestionnaire } from './questionnaire.mjs';
 import { CATALOG_VERSION, CONSENT_VERSION, CONSENT_TEXT, DOMAINS, REGIONS, interestPrice,
   REQUEST_CONSENT_VERSION, REQUEST_CONSENT_TEXT, SUMMARY_LIMITS, DEADLINE_MAX_DAYS, STAGES, OBJECTIVES, URGENCIES, CONTACT_PREFERENCES } from './catalog.mjs';
@@ -64,7 +65,10 @@ export function intakeConfiguration(env = process.env) {
     if (!Array.isArray(origins) || origins.length < 1 || origins.length > 8 || origins.some(value => !origin(value)) || new Set(origins).size !== origins.length) return null;
     const dbPath = env.BESOINAVOCAT_INTAKE_DB_PATH;
     // The detailed request stores a free-text summary; it stays closed unless explicitly enabled.
-    return { origins, dbPath: typeof dbPath === 'string' && dbPath ? dbPath : null, requestEnabled: env.BESOINAVOCAT_INTAKE_REQUEST_ENABLED === 'true',
+    // PostgreSQL (DATABASE_URL) partage la base du portail ; sinon fichier SQLite dédié.
+    const databaseUrl = typeof env.DATABASE_URL === 'string' && env.DATABASE_URL ? env.DATABASE_URL : null;
+    return { origins, dbPath: typeof dbPath === 'string' && dbPath ? dbPath : null, databaseUrl,
+      requestEnabled: env.BESOINAVOCAT_INTAKE_REQUEST_ENABLED === 'true',
       reviewers: reviewerDirectory(env.BESOINAVOCAT_INTAKE_REVIEWERS) };
   } catch { return null; }
 }
@@ -122,7 +126,7 @@ function contactInput(body) {
   if (!['client','professional'].includes(body.role)) throw invalid();
   if (body.consent !== true || body.consentVersion !== CONSENT_VERSION) throw consentRequired();
   if ((body.role === 'professional' && !['yearly','monthly'].includes(body.periodicity)) || (body.role === 'client' && body.periodicity !== undefined)) throw invalid();
-  const { name, email, phone, language, domain, region } = contact;
+  const { name, email, phone, role, language, domain, region } = contact;
   return { name, email, phone, role: body.role, language, domain, region,
     ...(body.role === 'professional' ? { periodicity: body.periodicity } : {}), consent: true, consentVersion: CONSENT_VERSION };
 }
@@ -188,13 +192,13 @@ export function createIntake({ config, excludedPaths = [], excludedDirs = [], no
   const requestEnabled = config?.requestEnabled === true;
   try {
     if (!config || origins.size !== config.origins.length || origins.size < 1 || origins.size > 8) throw unavailable();
-    const file = privateDatabase(config.dbPath, excludedPaths, excludedDirs);
-    db = new DatabaseSync(file);
-    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().map(row => row.name);
-    const id = db.prepare('PRAGMA application_id').get().application_id;
-    if ((id !== 0 && id !== APP_ID) || tables.some(name => !INTAKE_TABLES.includes(name)) || (tables.length && id !== APP_ID)) throw unavailable();
+    if (config.databaseUrl) {
+      db = createDatabase({ databaseUrl: config.databaseUrl });
+    } else {
+      const file = privateDatabase(config.dbPath, excludedPaths, excludedDirs);
+      db = createDatabase({ sqliteDb: new DatabaseSync(file) });
+    }
     db.exec('PRAGMA busy_timeout=2000; PRAGMA synchronous=FULL; PRAGMA secure_delete=ON;');
-    if (db.prepare('PRAGMA journal_mode=WAL').get().journal_mode !== 'wal') throw unavailable();
     db.exec(`PRAGMA application_id=${APP_ID};
       CREATE TABLE IF NOT EXISTS ba_intake_meta (name TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS ba_intakes (
@@ -231,10 +235,27 @@ export function createIntake({ config, excludedPaths = [], excludedDirs = [], no
       CREATE INDEX IF NOT EXISTS ba_intake_assignments_reference ON ba_intake_assignments(reference,createdAt);
       CREATE TRIGGER IF NOT EXISTS ba_intake_assignments_append_only_update BEFORE UPDATE ON ba_intake_assignments BEGIN SELECT RAISE(ABORT,'intake_assignments_are_append_only'); END;
       CREATE TRIGGER IF NOT EXISTS ba_intake_assignments_append_only_delete BEFORE DELETE ON ba_intake_assignments BEGIN SELECT RAISE(ABORT,'intake_assignments_are_append_only'); END;`);
-    db.prepare("INSERT OR IGNORE INTO ba_intake_meta VALUES('schema_version','3')").run();
-    db.prepare("UPDATE ba_intake_meta SET value='3' WHERE name='schema_version' AND value IN ('1','2')").run();
-    if (db.prepare("SELECT value FROM ba_intake_meta WHERE name='schema_version'").get()?.value !== '3') throw unavailable();
+    db.exec(`INSERT OR IGNORE INTO ba_intake_meta VALUES('schema_version','3')`);
+    db.exec(`UPDATE ba_intake_meta SET value='3' WHERE name='schema_version' AND value IN ('1','2')`);
   } catch { try { db?.close(); } catch {} db = null; }
+
+  // Vérification paresseuse du fichier SQLite (identité + tables) : ne s'applique pas à
+  // PostgreSQL, qui partage la base du portail avec d'autres tables.
+  let initPromise = null;
+  const ensureInit = () => (initPromise ??= (async () => {
+    if (!db) return;
+    await db.ready;
+    if (db.engine === 'postgres') {
+      const version = await db.get("SELECT value FROM ba_intake_meta WHERE name='schema_version'");
+      if (version?.value !== '3') throw unavailable();
+      return;
+    }
+    const tables = (await db.all("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")).map(row => row.name);
+    const id = (await db.get('PRAGMA application_id')).application_id;
+    if ((id !== 0 && id !== APP_ID) || tables.some(name => !INTAKE_TABLES.includes(name)) || (tables.length && id !== APP_ID)) throw unavailable();
+    if ((await db.get('PRAGMA journal_mode=WAL')).journal_mode !== 'wal') throw unavailable();
+    if ((await db.get("SELECT value FROM ba_intake_meta WHERE name='schema_version'"))?.value !== '3') throw unavailable();
+  })());
 
   const ready = () => { if (!db) throw unavailable(); };
   // Reviewers come as subjects or as {subject, name} entries (reviewerDirectory).
@@ -248,31 +269,30 @@ export function createIntake({ config, excludedPaths = [], excludedDirs = [], no
   // A person who is not a reviewer learns nothing, not even that the queue exists.
   const review = user => { if (!db || !reviewers.has(user?.subject) || user?.active !== true) throw new HttpError(404, 'NOT_FOUND', 'Ressource introuvable.'); };
   const label = (list, id) => list.find(item => item.id === id)?.label ?? null;
-  const logAccess = (user, reference, action) => db.prepare('INSERT INTO ba_intake_access VALUES(?,?,?,?,?)')
-    .run(randomUUID(), reference, action, user.subject, new Date(now()).toISOString());
-  const statusOf = reference => db.prepare('SELECT status,updatedAt,updatedBy FROM ba_intake_reviews WHERE reference=?').get(reference)
+  const logAccess = async (user, reference, action) => await db.run('INSERT INTO ba_intake_access VALUES(?,?,?,?,?)', randomUUID(), reference, action, user.subject, new Date(now()).toISOString());
+  const statusOf = async reference => await db.get('SELECT status,updatedAt,updatedBy FROM ba_intake_reviews WHERE reference=?', reference)
     ?? { status: 'received', updatedAt: null, updatedBy: null };
   // The latest assignment row wins; an empty assignee means the request is back in the shared queue.
-  const assignmentOf = reference => {
-    const row = db.prepare('SELECT assignee,assignedBy,createdAt FROM ba_intake_assignments WHERE reference=? ORDER BY createdAt DESC,id DESC LIMIT 1').get(reference);
+  const assignmentOf = async reference => {
+    const row = await db.get('SELECT assignee,assignedBy,createdAt FROM ba_intake_assignments WHERE reference=? ORDER BY createdAt DESC,id DESC LIMIT 1', reference);
     return row?.assignee ? { assignee: person(row.assignee), assignedBy: row.assignedBy, assignedAt: row.createdAt } : { assignee: null, assignedBy: null, assignedAt: null };
   };
   const ASSIGNED_FILTERS = ['me', 'none'];
-  const referenceOf = value => {
+  const referenceOf = async value => {
     if (typeof value !== 'string' || !/^BA-[A-Za-z0-9_-]{24}$/u.test(value)) throw new HttpError(404, 'NOT_FOUND', 'Demande introuvable.');
-    if (!db.prepare('SELECT 1 FROM ba_intakes WHERE reference=?').get(value)) throw new HttpError(404, 'NOT_FOUND', 'Demande introuvable.');
+    if (!await db.get('SELECT 1 FROM ba_intakes WHERE reference=?', value)) throw new HttpError(404, 'NOT_FOUND', 'Demande introuvable.');
     return value;
   };
   // The list shows what is needed to triage; contact details and the summary are only in the logged detail view.
-  function overview(row) {
-    const data = JSON.parse(row.payloadJson), state = statusOf(row.reference);
+  async function overview(row) {
+    const data = JSON.parse(row.payloadJson), state = await statusOf(row.reference);
     return { reference: row.reference, createdAt: row.createdAt, status: state.status, statusUpdatedAt: state.updatedAt,
-      assignee: assignmentOf(row.reference).assignee, role: data.role, language: data.language, name: data.name,
+      assignee: (await assignmentOf(row.reference)).assignee, role: data.role, language: data.language, name: data.name,
       domain: { id: data.domain, label: label(DOMAINS, data.domain) }, region: { id: data.region, label: label(REGIONS, data.region) },
       urgency: data.urgency ? { id: data.urgency, label: label(URGENCIES, data.urgency) } : null,
       detailed: Boolean(data.summary), questionnaire: Boolean(data.questionnaire), deadline: data.deadline ?? null };
   }
-  function listRequests(user, query) {
+  async function listRequests(user, query) {
     const { status = null, assigned = null, offset = 0, limit = 25 } = query;
     if ((status !== null && !INTAKE_STATUSES.includes(status)) || (assigned !== null && !ASSIGNED_FILTERS.includes(assigned)) ||
         !Number.isSafeInteger(offset) || offset < 0 || offset > MAX_LEADS || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw invalid();
@@ -280,16 +300,18 @@ export function createIntake({ config, excludedPaths = [], excludedDirs = [], no
     const current = `(SELECT a.assignee FROM ba_intake_assignments a WHERE a.reference=i.reference ORDER BY a.createdAt DESC,a.id DESC LIMIT 1)`;
     const assignedClause = assigned === 'me' ? `AND ${current}=?` : assigned === 'none' ? `AND COALESCE(${current},'')=''` : '';
     const params = [status, status, ...(assigned === 'me' ? [user.subject] : [])];
-    const rows = db.prepare(`SELECT i.reference,i.payloadJson,i.createdAt FROM ba_intakes i LEFT JOIN ba_intake_reviews r ON r.reference=i.reference
-      WHERE (? IS NULL OR COALESCE(r.status,'received')=?) ${assignedClause} ORDER BY i.createdAt DESC,i.reference LIMIT ? OFFSET ?`).all(...params, limit + 1, offset);
+    const rows = await db.all(`SELECT i.reference,i.payloadJson,i.createdAt FROM ba_intakes i LEFT JOIN ba_intake_reviews r ON r.reference=i.reference
+      WHERE (? IS NULL OR COALESCE(r.status,'received')=?) ${assignedClause} ORDER BY i.createdAt DESC,i.reference LIMIT ? OFFSET ?`, ...params, limit + 1, offset);
     const counts = Object.fromEntries(INTAKE_STATUSES.map(name => [name, 0]));
-    for (const row of db.prepare(`SELECT COALESCE(r.status,'received') AS status,COUNT(*) AS n FROM ba_intakes i
-      LEFT JOIN ba_intake_reviews r ON r.reference=i.reference GROUP BY 1`).all()) counts[row.status] = row.n;
+    for (const row of await db.all(`SELECT COALESCE(r.status,'received') AS status,COUNT(*) AS n FROM ba_intakes i
+      LEFT JOIN ba_intake_reviews r ON r.reference=i.reference GROUP BY 1`)) counts[row.status] = row.n;
     // Open requests assigned to this reviewer, whatever the status filter: the inbox shows it as « À moi ».
-    const mine = db.prepare(`SELECT COUNT(*) AS n FROM ba_intakes i LEFT JOIN ba_intake_reviews r ON r.reference=i.reference
-      WHERE COALESCE(r.status,'received') IN ('received','in_review') AND ${current}=?`).get(user.subject).n;
-    logAccess(user, null, 'list');
-    return { requests: rows.slice(0, limit).map(overview), counts, assignedToMe: mine, offset, limit, hasMore: rows.length > limit, nextOffset: rows.length > limit ? offset + limit : null };
+    const mine = (await db.get(`SELECT COUNT(*) AS n FROM ba_intakes i LEFT JOIN ba_intake_reviews r ON r.reference=i.reference
+      WHERE COALESCE(r.status,'received') IN ('received','in_review') AND ${current}=?`, user.subject)).n;
+    await logAccess(user, null, 'list');
+    const requests = [];
+    for (const row of rows.slice(0, limit)) requests.push(await overview(row));
+    return { requests, counts, assignedToMe: mine, offset, limit, hasMore: rows.length > limit, nextOffset: rows.length > limit ? offset + limit : null };
   }
   // Questionnaire answers with their questions, in the order they were asked.
   function answersOf(data) {
@@ -314,93 +336,89 @@ export function createIntake({ config, excludedPaths = [], excludedDirs = [], no
   // Who did what on a request, newest first: the reviewers' lists are not included (they name no request). The
   // read of the trail is itself logged, so the trail accounts for its own readers.
   const MAX_TRAIL = 200;
-  function accessTrail(user, value) {
-    const reference = referenceOf(value);
-    logAccess(user, reference, 'trail');
-    const rows = db.prepare('SELECT id,action,subject,createdAt FROM ba_intake_access WHERE reference=? ORDER BY createdAt DESC,id DESC LIMIT ?').all(reference, MAX_TRAIL + 1);
+  async function accessTrail(user, value) {
+    const reference = await referenceOf(value);
+    await logAccess(user, reference, 'trail');
+    const rows = await db.all('SELECT id,action,subject,createdAt FROM ba_intake_access WHERE reference=? ORDER BY createdAt DESC,id DESC LIMIT ?', reference, MAX_TRAIL + 1);
     return { reference, access: rows.slice(0, MAX_TRAIL).map(row => ({ id: row.id, action: row.action, subject: person(row.subject), mine: row.subject === user.subject, createdAt: row.createdAt })),
       truncated: rows.length > MAX_TRAIL };
   }
-  function readRequest(user, value) {
-    const reference = referenceOf(value);
-    const row = db.prepare('SELECT * FROM ba_intakes WHERE reference=?').get(reference);
+  async function readRequest(user, value) {
+    const reference = await referenceOf(value);
+    const row = await db.get('SELECT * FROM ba_intakes WHERE reference=?', reference);
     const data = JSON.parse(row.payloadJson);
-    logAccess(user, reference, 'read');
-    return { request: { ...overview(row), contact: { name: data.name, email: data.email, phone: data.phone || null, preference: data.contactPreference ?? null },
+    await logAccess(user, reference, 'read');
+    return { request: { ...await overview(row), contact: { name: data.name, email: data.email, phone: data.phone || null, preference: data.contactPreference ?? null },
       stage: data.stage ? { id: data.stage, label: label(STAGES, data.stage) } : null,
       objective: data.objective ? { id: data.objective, label: label(OBJECTIVES, data.objective) } : null,
       contactPreferenceLabel: data.contactPreference ? label(CONTACT_PREFERENCES, data.contactPreference) : null,
       summary: data.summary ?? null, questionnaire: data.questionnaire ?? null, answers: answersOf(data), ...flowOf(data),
       periodicity: data.periodicity ?? null, consent: { version: data.consentVersion, text: row.consentText }, catalogVersion: row.catalogVersion, origin: row.origin,
-      assignment: assignmentOf(reference) },
+      assignment: await assignmentOf(reference) },
       history: [
-        ...db.prepare('SELECT id,kind,body,author,createdAt FROM ba_intake_notes WHERE reference=? ORDER BY createdAt,id').all(reference),
-        ...db.prepare('SELECT id,assignee,assignedBy AS author,createdAt FROM ba_intake_assignments WHERE reference=? ORDER BY createdAt,id').all(reference)
+        ...await db.all('SELECT id,kind,body,author,createdAt FROM ba_intake_notes WHERE reference=? ORDER BY createdAt,id', reference),
+        ...(await db.all('SELECT id,assignee,assignedBy AS author,createdAt FROM ba_intake_assignments WHERE reference=? ORDER BY createdAt,id', reference))
           .map(row => ({ id: row.id, kind: 'assignment', body: row.assignee, assignee: person(row.assignee), author: row.author, createdAt: row.createdAt })),
       ].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)).map(note => ({ ...note, mine: note.author === user.subject })) };
   }
   // Assigning a request to a reviewer (or to nobody) is logged like a status change; a newly assigned request that is still
   // « received » moves to « in_review », so the queue counts show who is working on what.
-  function assign(user, value, body) {
-    const reference = referenceOf(value);
+  async function assign(user, value, body) {
+    const reference = await referenceOf(value);
     if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !['assignee','expected'].includes(key)) || !Object.hasOwn(body, 'assignee') ||
         (body.assignee !== null && !reviewers.has(body.assignee)) || (body.expected !== undefined && body.expected !== null && !externalIdentifier(body.expected))) throw invalid();
-    return transaction(() => {
-      const before = assignmentOf(reference), current = before.assignee?.subject ?? null;
+    return db.transaction(async () => {
+      const before = await assignmentOf(reference), current = before.assignee?.subject ?? null;
       if (body.expected !== undefined && body.expected !== current) throw new HttpError(409, 'ASSIGNMENT_CONFLICT', 'L’attribution a été modifiée par une autre personne. Rechargez la demande.');
-      if (current === body.assignee) return { reference, assignment: before, changed: false, status: statusOf(reference).status };
+      if (current === body.assignee) return { reference, assignment: before, changed: false, status: (await statusOf(reference)).status };
       const time = new Date(now()).toISOString();
-      db.prepare('INSERT INTO ba_intake_assignments VALUES(?,?,?,?,?)').run(randomUUID(), reference, body.assignee ?? '', user.subject, time);
-      let status = statusOf(reference).status;
+      await db.run('INSERT INTO ba_intake_assignments VALUES(?,?,?,?,?)', randomUUID(), reference, body.assignee ?? '', user.subject, time);
+      let status = (await statusOf(reference)).status;
       if (body.assignee && status === 'received') {
-        db.prepare(`INSERT INTO ba_intake_reviews VALUES(?,?,?,?) ON CONFLICT(reference) DO UPDATE SET status=excluded.status,updatedAt=excluded.updatedAt,updatedBy=excluded.updatedBy`)
-          .run(reference, 'in_review', time, user.subject);
-        db.prepare('INSERT INTO ba_intake_notes VALUES(?,?,?,?,?,?)').run(randomUUID(), reference, 'status', 'received → in_review', user.subject, time);
+        await db.run(`INSERT INTO ba_intake_reviews VALUES(?,?,?,?) ON CONFLICT(reference) DO UPDATE SET status=excluded.status,updatedAt=excluded.updatedAt,updatedBy=excluded.updatedBy`,
+          reference, 'in_review', time, user.subject);
+        await db.run('INSERT INTO ba_intake_notes VALUES(?,?,?,?,?,?)', randomUUID(), reference, 'status', 'received → in_review', user.subject, time);
         status = 'in_review';
       }
-      logAccess(user, reference, 'assign');
-      return { reference, assignment: assignmentOf(reference), changed: true, status };
+      await logAccess(user, reference, 'assign');
+      return { reference, assignment: await assignmentOf(reference), changed: true, status };
     });
   }
-  function changeStatus(user, value, body) {
-    const reference = referenceOf(value);
+  async function changeStatus(user, value, body) {
+    const reference = await referenceOf(value);
     if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !['status','expected'].includes(key)) ||
         !INTAKE_STATUSES.includes(body.status) || (body.expected !== undefined && !INTAKE_STATUSES.includes(body.expected))) throw invalid();
-    return transaction(() => {
-      const current = statusOf(reference).status;
+    return db.transaction(async () => {
+      const current = (await statusOf(reference)).status;
       if (body.expected !== undefined && body.expected !== current) throw new HttpError(409, 'STATUS_CONFLICT', 'Le statut a été modifié par une autre personne. Rechargez la demande.');
       if (current === body.status) return { reference, status: current, changed: false };
       const time = new Date(now()).toISOString();
-      db.prepare(`INSERT INTO ba_intake_reviews VALUES(?,?,?,?) ON CONFLICT(reference) DO UPDATE SET status=excluded.status,updatedAt=excluded.updatedAt,updatedBy=excluded.updatedBy`)
-        .run(reference, body.status, time, user.subject);
-      db.prepare('INSERT INTO ba_intake_notes VALUES(?,?,?,?,?,?)').run(randomUUID(), reference, 'status', `${current} → ${body.status}`, user.subject, time);
-      logAccess(user, reference, 'status');
+      await db.run(`INSERT INTO ba_intake_reviews VALUES(?,?,?,?) ON CONFLICT(reference) DO UPDATE SET status=excluded.status,updatedAt=excluded.updatedAt,updatedBy=excluded.updatedBy`,
+        reference, body.status, time, user.subject);
+      await db.run('INSERT INTO ba_intake_notes VALUES(?,?,?,?,?,?)', randomUUID(), reference, 'status', `${current} → ${body.status}`, user.subject, time);
+      await logAccess(user, reference, 'status');
       return { reference, status: body.status, changed: true, updatedAt: time };
     });
   }
-  function addNote(user, value, body) {
-    const reference = referenceOf(value);
+  async function addNote(user, value, body) {
+    const reference = await referenceOf(value);
     if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 1 || typeof body.body !== 'string') throw invalid();
     const text = body.body.replace(/\r\n?/gu, '\n').trim().normalize('NFC');
     if (!text || text.length > 4000 || !text.isWellFormed() || /[\u0000-\u0008\u000b-\u001f\u007f]/u.test(text)) throw invalid();
-    return transaction(() => {
+    return db.transaction(async () => {
       const note = { id: randomUUID(), kind: 'note', body: text, author: user.subject, createdAt: new Date(now()).toISOString() };
-      db.prepare('INSERT INTO ba_intake_notes VALUES(?,?,?,?,?,?)').run(note.id, reference, note.kind, note.body, note.author, note.createdAt);
-      logAccess(user, reference, 'note');
+      await db.run('INSERT INTO ba_intake_notes VALUES(?,?,?,?,?,?)', note.id, reference, note.kind, note.body, note.author, note.createdAt);
+      await logAccess(user, reference, 'note');
       return { note: { ...note, mine: true } };
     });
   }
-  const safe = action => (...args) => { try { ready(); return action(...args); } catch (error) { if (error instanceof HttpError) throw error; throw unavailable(); } };
-  const transaction = action => {
-    db.exec('BEGIN IMMEDIATE');
-    try { const result = action(); db.exec('COMMIT'); return result; }
-    catch (error) { db.exec('ROLLBACK'); throw error; }
-  };
-  function consume(keys, time) {
-    db.prepare('DELETE FROM ba_intake_limits WHERE expiresAt<=?').run(time);
-    if (db.prepare('SELECT COUNT(*) AS n FROM ba_intake_limits').get().n + keys.length > MAX_COUNTERS) throw limited();
-    for (const [id, maximum] of keys) if ((db.prepare('SELECT count FROM ba_intake_limits WHERE id=?').get(id)?.count ?? 0) >= maximum) throw limited();
-    for (const [id, , ttl] of keys) db.prepare('INSERT INTO ba_intake_limits VALUES(?,1,?) ON CONFLICT(id) DO UPDATE SET count=count+1').run(id, time + ttl);
+  const safe = action => async (...args) => { try { await ensureInit(); ready(); return await action(...args); } catch (error) { if (error instanceof HttpError) throw error; throw unavailable(); } };
+  const transaction = action => db.transaction(action);
+  async function consume(keys, time) {
+    await db.run('DELETE FROM ba_intake_limits WHERE expiresAt<=?', time);
+    if ((await db.get('SELECT COUNT(*) AS n FROM ba_intake_limits')).n + keys.length > MAX_COUNTERS) throw limited();
+    for (const [id, maximum] of keys) if (((await db.get('SELECT count FROM ba_intake_limits WHERE id=?', id))?.count ?? 0) >= maximum) throw limited();
+    for (const [id, , ttl] of keys) await db.run('INSERT INTO ba_intake_limits VALUES(?,1,?) ON CONFLICT(id) DO UPDATE SET count=count+1', id, time + ttl);
   }
   function uniqueHeader(req, name) {
     if (Array.isArray(req.rawHeaders) && req.rawHeaders.filter((value, index) => index % 2 === 0 && value.toLowerCase() === name).length > 1) throw forbidden();
@@ -438,68 +456,68 @@ export function createIntake({ config, excludedPaths = [], excludedDirs = [], no
       if (req.headers.authorization !== undefined || req.headers.cookie !== undefined) throw forbidden();
       return key.toLowerCase();
     },
-    reserve: safe(client => transaction(() => consume([[`client:${hash(String(client))}`,20,900_000],['global',120,60_000]], now()))),
-    receive: safe((body, key, requestOrigin) => {
+    reserve: safe(client => transaction(async () => consume([[`client:${hash(String(client))}`,20,900_000],['global',120,60_000]], now()))),
+    receive: safe(async (body, key, requestOrigin) => {
       if (!origins.has(requestOrigin)) throw forbidden();
       const data = input(body, { requestEnabled, time: now() }), payload = JSON.stringify(data);
       const digest = hash(payload), keyHash = hash(key);
-      return transaction(() => {
-        const prior = db.prepare('SELECT reference,payloadHash,origin FROM ba_intakes WHERE idempotencyHash=?').get(keyHash);
+      return transaction(async () => {
+        const prior = await db.get('SELECT reference,payloadHash,origin FROM ba_intakes WHERE idempotencyHash=?', keyHash);
         if (prior) {
           if (prior.payloadHash !== digest || prior.origin !== requestOrigin) throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Cette clé a déjà servi à une autre demande.');
           return { reference: prior.reference, status: 'received' };
         }
-        if (db.prepare('SELECT COUNT(*) AS n FROM ba_intakes').get().n >= MAX_LEADS) throw unavailable();
+        if ((await db.get('SELECT COUNT(*) AS n FROM ba_intakes')).n >= MAX_LEADS) throw unavailable();
         const time = now();
-        consume([[`email:${hash(data.email.toLowerCase())}`,3,86_400_000]], time);
+        await consume([[`email:${hash(data.email.toLowerCase())}`,3,86_400_000]], time);
         const reference = 'BA-' + randomBytes(18).toString('base64url');
         const price = interestPrice(data.role, data.periodicity);
         const consentText = (data.consentVersion === QUESTIONNAIRE_CONSENT_VERSION ? QUESTIONNAIRE_CONSENT_TEXT : data.consentVersion === REQUEST_CONSENT_VERSION ? REQUEST_CONSENT_TEXT : CONSENT_TEXT)[data.language];
-        db.prepare('INSERT INTO ba_intakes VALUES(?,?,?,?,?,?,?,?,?,?)').run(reference,keyHash,digest,payload,requestOrigin,CATALOG_VERSION,consentText,JSON.stringify(price),new Date(time).toISOString(),'received');
+        await db.run('INSERT INTO ba_intakes VALUES(?,?,?,?,?,?,?,?,?,?)', reference,keyHash,digest,payload,requestOrigin,CATALOG_VERSION,consentText,JSON.stringify(price),new Date(time).toISOString(),'received');
         return { reference, status:'received' };
       });
     }),
     // Server-to-server deposit with a platform API key (lib/api-keys.mjs): same validation, limits and
     // idempotency as the browser form; the recorded origin is `apikey:<id>` so the queue can tell them apart.
-    receiveFor: safe((body, key, source) => {
+    receiveFor: safe(async (body, key, source) => {
       if (typeof source !== 'string' || !/^apikey:[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/u.test(source)) throw forbidden();
       if (typeof key !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(key)) throw invalid();
       const data = input(body, { requestEnabled, time: now() }), payload = JSON.stringify(data);
       const digest = hash(payload), keyHash = hash(key.toLowerCase());
-      return transaction(() => {
-        const prior = db.prepare('SELECT reference,payloadHash,origin FROM ba_intakes WHERE idempotencyHash=?').get(keyHash);
+      return transaction(async () => {
+        const prior = await db.get('SELECT reference,payloadHash,origin FROM ba_intakes WHERE idempotencyHash=?', keyHash);
         if (prior) {
           if (prior.payloadHash !== digest || prior.origin !== source) throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Cette clé a déjà servi à une autre demande.');
           return { reference: prior.reference, status: 'received' };
         }
-        if (db.prepare('SELECT COUNT(*) AS n FROM ba_intakes').get().n >= MAX_LEADS) throw unavailable();
+        if ((await db.get('SELECT COUNT(*) AS n FROM ba_intakes')).n >= MAX_LEADS) throw unavailable();
         const time = now();
-        consume([[`email:${hash(data.email.toLowerCase())}`,3,86_400_000]], time);
+        await consume([[`email:${hash(data.email.toLowerCase())}`,3,86_400_000]], time);
         const reference = 'BA-' + randomBytes(18).toString('base64url');
         const price = interestPrice(data.role, data.periodicity);
         const consentText = (data.consentVersion === QUESTIONNAIRE_CONSENT_VERSION ? QUESTIONNAIRE_CONSENT_TEXT : data.consentVersion === REQUEST_CONSENT_VERSION ? REQUEST_CONSENT_TEXT : CONSENT_TEXT)[data.language];
-        db.prepare('INSERT INTO ba_intakes VALUES(?,?,?,?,?,?,?,?,?,?)').run(reference,keyHash,digest,payload,source,CATALOG_VERSION,consentText,JSON.stringify(price),new Date(time).toISOString(),'received');
+        await db.run('INSERT INTO ba_intakes VALUES(?,?,?,?,?,?,?,?,?,?)', reference,keyHash,digest,payload,source,CATALOG_VERSION,consentText,JSON.stringify(price),new Date(time).toISOString(),'received');
         return { reference, status:'received' };
       });
     }),
     // Totals only, for the owner's own systems: no name, no contact, no reference.
-    summary: safe(() => {
+    summary: safe(async () => {
       ready();
       const counts = Object.fromEntries(INTAKE_STATUSES.map(name => [name, 0]));
-      for (const row of db.prepare(`SELECT COALESCE(r.status,'received') AS status,COUNT(*) AS n FROM ba_intakes i
-        LEFT JOIN ba_intake_reviews r ON r.reference=i.reference GROUP BY 1`).all()) counts[row.status] = row.n;
-      const last = db.prepare('SELECT MAX(createdAt) AS at FROM ba_intakes').get().at ?? null;
+      for (const row of await db.all(`SELECT COALESCE(r.status,'received') AS status,COUNT(*) AS n FROM ba_intakes i
+        LEFT JOIN ba_intake_reviews r ON r.reference=i.reference GROUP BY 1`)) counts[row.status] = row.n;
+      const last = (await db.get('SELECT MAX(createdAt) AS at FROM ba_intakes')).at ?? null;
       const total = Object.values(counts).reduce((sum, value) => sum + value, 0);
       return { total, counts, open: counts.received + counts.in_review, lastReceivedAt: last, generatedAt: new Date(now()).toISOString() };
     }),
     get reviewEnabled() { return Boolean(db) && reviewers.size > 0; },
     isReviewer(user) { return Boolean(db) && reviewers.has(user?.subject) && user?.active === true; },
-    reviewList: safe((user, query = {}) => { review(user); return listRequests(user, query); }),
-    reviewRead: safe((user, reference) => { review(user); return readRequest(user, reference); }),
-    reviewStatus: safe((user, reference, body) => { review(user); return changeStatus(user, reference, body); }),
-    reviewNote: safe((user, reference, body) => { review(user); return addNote(user, reference, body); }),
-    reviewAssign: safe((user, reference, body) => { review(user); return assign(user, reference, body); }),
-    reviewTrail: safe((user, reference) => { review(user); return accessTrail(user, reference); }),
+    reviewList: safe(async (user, query = {}) => { review(user); return listRequests(user, query); }),
+    reviewRead: safe(async (user, reference) => { review(user); return readRequest(user, reference); }),
+    reviewStatus: safe(async (user, reference, body) => { review(user); return changeStatus(user, reference, body); }),
+    reviewNote: safe(async (user, reference, body) => { review(user); return addNote(user, reference, body); }),
+    reviewAssign: safe(async (user, reference, body) => { review(user); return assign(user, reference, body); }),
+    reviewTrail: safe(async (user, reference) => { review(user); return accessTrail(user, reference); }),
     // The people a request can be assigned to: the configured reviewers, the caller marked.
     reviewDirectory: safe(user => { review(user); return { reviewers: [...directory.keys()].map(subject => ({ ...person(subject), me: subject === user.subject })) }; }),
     clear() { if (db) { db.close(); db = null; } },

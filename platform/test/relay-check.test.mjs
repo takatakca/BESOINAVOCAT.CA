@@ -16,9 +16,9 @@ test('lot 110: only a support agent gets temporary TURN credentials for the rela
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-relay-'));
   const env = { BESOINAVOCAT_SUPPORT_AGENTS: JSON.stringify(['agent-fictif']), BESOINAVOCAT_TURN_URLS: 'turn:203.0.113.5:3478?transport=udp,turn:203.0.113.5:3478?transport=tcp', BESOINAVOCAT_TURN_SECRET: 'x'.repeat(40) };
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), authenticate: async t => USERS[t] ?? null, env });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
   try {
-    const base = `http://127.0.0.1:${app.address().port}`;
+    const base = `http://127.0.0.1:${(await app.address()).port}`;
     const req = token => fetch(`${base}/api/support/relay-check`, { headers: { Authorization: `Bearer ${token}` } }).then(async r => ({ status: r.status, json: await r.json().catch(() => null) }));
     assert.equal((await req('client')).status, 404, 'a client never gets relay credentials');
     const ok = await req('agent');
@@ -26,7 +26,7 @@ test('lot 110: only a support agent gets temporary TURN credentials for the rela
     assert.equal(ok.json.relay, true);
     const turn = ok.json.iceServers.find(s => [].concat(s.urls).some(u => u.startsWith('turn:')));
     assert.ok(turn.username.endsWith(':relay-check') && turn.credential, 'temporary HMAC credentials');
-  } finally { app.close(); await rm(dir, { recursive: true, force: true }); }
+  } finally { await app.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
 test('lot 110: the support queue offers « Tester le relais vidéo », which forces a relay-only connection', async () => {

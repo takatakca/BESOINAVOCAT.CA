@@ -25,9 +25,9 @@ test('lot 63: over the write budget the API answers 429 with Retry-After, reads 
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-rate-'));
   const users = { a: { subject: 'a-fictif', tenantId: 't1', product: 'besoinavocat', active: true } };
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), authenticate: async t => users[t] ?? null, env: { BESOINAVOCAT_RATE_WRITES: '3' } });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
   try {
-    const base = `http://127.0.0.1:${app.address().port}`;
+    const base = `http://127.0.0.1:${(await app.address()).port}`;
     const post = () => fetch(`${base}/api/cases`, { method: 'POST', headers: { Authorization: 'Bearer a', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify({ title: 'Dossier fictif' }) });
     for (let i = 0; i < 3; i += 1) assert.equal((await post()).status, 201);
     const limited = await post();
@@ -35,5 +35,5 @@ test('lot 63: over the write budget the API answers 429 with Retry-After, reads 
     assert.ok(Number(limited.headers.get('retry-after')) >= 1);
     assert.equal((await limited.json()).error?.code ?? 'RATE_LIMIT', 'RATE_LIMIT');
     assert.equal((await fetch(`${base}/api/cases`, { headers: { Authorization: 'Bearer a' } })).status, 200);
-  } finally { app.close(); await rm(dir, { recursive: true, force: true }); }
+  } finally { await app.close(); await rm(dir, { recursive: true, force: true }); }
 });

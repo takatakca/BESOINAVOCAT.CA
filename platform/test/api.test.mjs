@@ -90,8 +90,8 @@ test('optional addons require a session and expose no purchase, connection or ca
 test('communication HTTP workflow isolates tenants, controls roles and never bills manual usage', async t => {
   const f = await fixture(t);
   const item = await f.createCase();
-  f.member(item.id, 'lawyer', 'lawyer');
-  f.member(item.id, 'owner', 'owner');
+  await f.member(item.id, 'lawyer', 'lawyer');
+  await f.member(item.id, 'owner', 'owner');
   const base = `/api/cases/${item.id}`;
   const payload = { kind: 'video', title: 'Synthetic consultation', scheduledAt: '2026-11-01T14:00:00Z', joinUrl: 'https://zoom.us/j/12345678901' };
   const options = { method: 'POST', body: payload, headers: { 'Idempotency-Key': 'synthetic-meeting-0001' } };
@@ -125,7 +125,7 @@ test('communication HTTP workflow isolates tenants, controls roles and never bil
   assert.equal(usage.billingEnabled, false);
   assert.equal(usage.entries[0].estimateCents, null);
   assert.equal(usage.entries[0].billed, false);
-  f.member(item.id, 'alice', 'owner');
+  await f.member(item.id, 'alice', 'owner');
   const approval = `${base}/usage/${usage.entries[0].id}/approve`;
   assert.equal((await f.request(approval, { method: 'POST', body: {} })).status, 403);
   const approved = await f.request(approval, { method: 'POST', token: 'lawyer', body: {} });
@@ -142,11 +142,11 @@ async function fixture(t, options = {}) {
   const blobDir = path.join(directory, 'blobs');
   const app = createApp({ dbPath: path.join(directory, 'database.sqlite'), blobDir,
     authenticate: options.authenticate ?? (async token => users[token] ?? null) });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   t.after(async () => {
-    await new Promise((resolve, reject) => app.close(error => error ? reject(error) : resolve()));
+    await new Promise(async (resolve, reject) => await app.close(error => error ? reject(error) : resolve()));
     assert.equal(path.dirname(directory), path.resolve(tmpdir()));
     assert.ok(path.basename(directory).startsWith('besoinavocat-api-test-'));
     await rm(directory, { recursive: true, force: true });
@@ -167,8 +167,8 @@ async function fixture(t, options = {}) {
     assert.equal(result.status, 201, result.text);
     return result.json.case;
   }
-  function member(caseId, token, role = 'client') {
-    app.store.provisionMembership({ tenantId: users[token].tenantId, caseId, subject: users[token].subject, role });
+  async function member(caseId, token, role = 'client') {
+    await app.store.provisionMembership({ tenantId: users[token].tenantId, caseId, subject: users[token].subject, role });
   }
   async function upload(caseId, content = 'Synthetic source bytes', extra = {}, token = 'alice') {
     return request(`/api/cases/${caseId}/documents`, { method: 'POST', token,
@@ -196,7 +196,7 @@ test('unconfigured identity returns 503 with bearer, and 401 without; never crea
   const result = await f.request('/api/cases');
   assert.equal(result.status, 503);
   assert.equal(result.json.error.code, 'IDENTITY_UNAVAILABLE');
-  assert.equal(f.app.store.db.prepare('SELECT COUNT(*) AS n FROM cases').get().n, 0);
+  assert.equal((await f.app.store.db.prepare('SELECT COUNT(*) AS n FROM cases').get()).n, 0);
 });
 
 test('an identity with injected owner role is invalid even when returned by an authenticator', async t => {
@@ -230,7 +230,7 @@ test('lot 17b: the client directory lists the clients of the cases one follows a
   const f = await fixture(t);
   const first = await f.createCase('alice', 'Bail commercial'), second = await f.createCase('colleague', 'Succession');
   const foreign = await f.createCase('stranger', 'Dossier étranger');
-  f.member(first.id, 'lawyer', 'lawyer'); f.member(second.id, 'lawyer', 'lawyer'); f.member(first.id, 'owner', 'owner');
+  await f.member(first.id, 'lawyer', 'lawyer'); await f.member(second.id, 'lawyer', 'lawyer'); await f.member(first.id, 'owner', 'owner');
   f.app.store.db.prepare('INSERT INTO client_accounts (subject,tenantId,email,name,active,createdAt,updatedAt) VALUES (?,?,?,?,1,?,?)').run('alice', 'tenant-a', 'alice@example.test', 'Alice Tremblay', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z');
   assert.equal((await f.request(`/api/cases/${first.id}/profile`, { method: 'POST', body: { domain: 'civil', summary: 'Un bail' } })).status, 200);
   await f.upload(first.id);
@@ -269,7 +269,7 @@ test('same-tenant membership is required; membership on another case does not co
   const doc = (await f.upload(first.id)).json.document;
   assert.equal((await f.request(`/api/cases/${first.id}`, { token: 'stranger' })).status, 404);
   assert.equal((await f.request(doc.downloadUrl, { token: 'stranger' })).status, 404);
-  f.member(first.id, 'colleague');
+  await f.member(first.id, 'colleague');
   assert.equal((await f.request(`/api/cases/${first.id}`, { token: 'colleague' })).status, 200);
   assert.equal((await f.request(`/api/cases/${other.id}`, { token: 'colleague' })).status, 404);
   assert.equal((await f.request(`/api/cases/${other.id}/documents/${doc.id}/download`, { token: 'stranger' })).status, 404);
@@ -301,8 +301,8 @@ test('uploads preserve original bytes and SHA; metadata versions are immutable a
   }
   assert.equal((await f.request(`/api/cases/${item.id}/documents/${a.id}`, { method: 'PATCH', body: { name: 'changed' } })).status, 404);
   assert.equal((await f.request(`/api/cases/${item.id}/documents/${a.id}`, { method: 'DELETE' })).status, 404);
-  assert.throws(() => f.app.store.db.prepare('UPDATE documents SET name=? WHERE id=?').run('changed', a.id), /immutable/);
-  assert.throws(() => f.app.store.db.prepare('DELETE FROM documents WHERE id=?').run(a.id), /immutable/);
+  await assert.rejects(f.app.store.db.prepare('UPDATE documents SET name=? WHERE id=?').run('changed', a.id), /immutable/);
+  await assert.rejects(f.app.store.db.prepare('DELETE FROM documents WHERE id=?').run(a.id), /immutable/);
   assert.equal((await f.request(a.downloadUrl)).text, 'First original');
 });
 
@@ -447,7 +447,7 @@ test('imported page citations require identity and case membership; pagination a
 test('time durations are bounded integers and only an independent owner/lawyer may approve', async t => {
   const f = await fixture(t);
   const item = await f.createCase();
-  f.member(item.id, 'colleague'); f.member(item.id, 'lawyer', 'lawyer'); f.member(item.id, 'owner', 'owner');
+  await f.member(item.id, 'colleague'); await f.member(item.id, 'lawyer', 'lawyer'); await f.member(item.id, 'owner', 'owner');
   const route = `/api/cases/${item.id}/time`;
   for (const minutes of [0, -1, 1441, 1.5, '60', null]) {
     assert.equal((await f.request(route, { method: 'POST', body: { description: 'Synthetic work', minutes } })).status, 400);
@@ -474,7 +474,7 @@ test('time durations are bounded integers and only an independent owner/lawyer m
 test('audit access is role-restricted, append-only, and does not copy message or extracted contents', async t => {
   const f = await fixture(t);
   const item = await f.createCase();
-  f.member(item.id, 'owner', 'owner');
+  await f.member(item.id, 'owner', 'owner');
   await f.upload(item.id, 'source', { extractedText: 'SENSITIVE_SYNTHETIC_OCR' });
   await f.request(`/api/cases/${item.id}/messages`, { method: 'POST', body: { body: 'SENSITIVE_SYNTHETIC_MESSAGE' } });
   assert.equal((await f.request(`/api/cases/${item.id}/audit`)).status, 403);
@@ -483,14 +483,14 @@ test('audit access is role-restricted, append-only, and does not copy message or
   assert.ok(audit.json.events.some(event => event.action === 'document.version_added'));
   assert.doesNotMatch(audit.text, /SENSITIVE_SYNTHETIC/);
   const event = audit.json.events[0];
-  assert.throws(() => f.app.store.db.prepare('UPDATE audit_events SET action=? WHERE id=?').run('forged', event.id), /append_only/);
-  assert.throws(() => f.app.store.db.prepare('DELETE FROM audit_events WHERE id=?').run(event.id), /append_only/);
+  await assert.rejects(f.app.store.db.prepare('UPDATE audit_events SET action=? WHERE id=?').run('forged', event.id), /append_only/);
+  await assert.rejects(f.app.store.db.prepare('DELETE FROM audit_events WHERE id=?').run(event.id), /append_only/);
 });
 
 test('lot 19: the case timeline gathers what the modules already record, newest first, with each member’s own rights', async t => {
   const f = await fixture(t);
   const created = await f.createCase('alice', 'Dossier chronologie');
-  f.member(created.id, 'lawyer', 'lawyer');
+  await f.member(created.id, 'lawyer', 'lawyer');
   const base = `/api/cases/${created.id}`;
   assert.equal((await f.upload(created.id, 'premiere piece')).status, 201);
   assert.equal((await f.request(`${base}/messages`, { method: 'POST', body: { body: 'Bonjour, voici ma première pièce.' } })).status, 201);
@@ -521,7 +521,7 @@ test('lot 19: the case timeline gathers what the modules already record, newest 
   assert.deepEqual(client.json.events.filter(e => e.type === 'echeance').map(e => e.title), ['Audience : Audience'], 'a client sees only the deadlines shared with them');
   assert.equal(client.json.total, 6);
   assert.equal(client.json.events.some(e => e.type === 'signature'), false);
-  f.member(created.id, 'owner', 'owner');
+  await f.member(created.id, 'owner', 'owner');
   const owner = await f.request(`${base}/timeline`, { token: 'owner' });
   assert.equal(owner.json.role, 'owner');
   assert.deepEqual(owner.json.events.filter(e => e.type === 'echeance').map(e => e.title), ['Audience : Audience', 'Autre : Note interne'], 'the owner is a manager and sees both');
@@ -545,7 +545,7 @@ test('lot 19: the case timeline gathers what the modules already record, newest 
 test('lot 21: /api/cases counts the pieces and messages others added since this person last opened the dossier', async t => {
   const f = await fixture(t);
   const created = await f.createCase('alice', 'Dossier nouveautés');
-  f.member(created.id, 'lawyer', 'lawyer');
+  await f.member(created.id, 'lawyer', 'lawyer');
   const base = `/api/cases/${created.id}`;
   const wait = () => new Promise(resolve => setTimeout(resolve, 3));
   const unreadOf = async (token) => (await f.request('/api/cases', { token })).json.cases.find(c => c.id === created.id).unread;
@@ -572,7 +572,7 @@ test('lot 21: /api/cases counts the pieces and messages others added since this 
 test('lot 25: the dossier detail names its people (role, and the account name when one exists) so the app never shows a bare identifier', async t => {
   const f = await fixture(t);
   const created = await f.createCase('alice', 'Dossier personnes');
-  f.member(created.id, 'lawyer', 'lawyer');
+  await f.member(created.id, 'lawyer', 'lawyer');
   const now = new Date().toISOString();
   f.app.store.db.prepare('INSERT INTO client_accounts (subject, tenantId, email, name, active, createdAt, updatedAt) VALUES (?,?,?,?,1,?,?)').run('alice', 'tenant-a', 'alice@example.test', 'Alice Fictive', now, now);
   const detail = (await f.request(`/api/cases/${created.id}`)).json;
@@ -586,7 +586,7 @@ test('lot 25: the dossier detail names its people (role, and the account name wh
 test('lot 30: /api/cases names the client of each dossier for the lawyer (account name when one exists), never for the client herself', async t => {
   const f = await fixture(t);
   const created = await f.createCase('alice', 'Dossier client nommé');
-  f.member(created.id, 'lawyer', 'lawyer');
+  await f.member(created.id, 'lawyer', 'lawyer');
   const now = new Date().toISOString();
   f.app.store.db.prepare('INSERT INTO client_accounts (subject, tenantId, email, name, active, createdAt, updatedAt) VALUES (?,?,?,?,1,?,?)').run('alice', 'tenant-a', 'alice@example.test', 'Alice Fictive', now, now);
   const asLawyer = (await f.request('/api/cases', { token: 'lawyer' })).json.cases.find(c => c.id === created.id);

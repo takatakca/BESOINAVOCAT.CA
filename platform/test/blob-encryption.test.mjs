@@ -22,48 +22,48 @@ function setup(t) {
   return { dir, keyFile, open, blobFile };
 }
 
-const newCase = store => store.createCase(owner, { title: 'Dossier fictif', reference: 'SYN-1' }).id;
+const newCase = async store => (await store.createCase(owner, { title: 'Dossier fictif', reference: 'SYN-1' })).id;
 
-const upload = (store, caseId, text) => store.addDocument(owner, caseId, documentInput({
+const upload = async (store, caseId, text) => await store.addDocument(owner, caseId, documentInput({
   name: 'note.txt', mimeType: 'text/plain', contentBase64: Buffer.from(text).toString('base64'), sourceType: 'original', reviewStatus: 'a_verifier' }));
 
-test('with a key, documents are sealed on disk and download returns the original bytes', t => {
+test('with a key, documents are sealed on disk and download returns the original bytes', async t => {
   const { keyFile, open, blobFile } = setup(t);
   const store = open(loadBlobKey(keyFile));
-  const caseId = newCase(store);
+  const caseId = await newCase(store);
   const text = 'Pièce confidentielle fictive : aucune donnée réelle.';
-  const doc = upload(store, caseId, text);
+  const doc = await upload(store, caseId, text);
   const onDisk = readFileSync(blobFile(doc.sha256));
   assert.ok(isSealed(onDisk));
   assert.equal(onDisk.length, Buffer.byteLength(text) + SEAL_OVERHEAD);
   assert.equal(onDisk.includes(Buffer.from('confidentielle')), false);
-  assert.equal(store.download(owner, caseId, doc.id).content.toString(), text);
+  assert.equal((await store.download(owner, caseId, doc.id)).content.toString(), text);
 });
 
-test('documents stored before encryption stay readable once the key is set', t => {
+test('documents stored before encryption stay readable once the key is set', async t => {
   const { keyFile, open } = setup(t);
   const plain = open(null);
-  const caseId = newCase(plain);
-  const doc = upload(plain, caseId, 'Ancienne pièce en clair.');
+  const caseId = await newCase(plain);
+  const doc = await upload(plain, caseId, 'Ancienne pièce en clair.');
   plain.close?.();
   const sealed = open(loadBlobKey(keyFile));
-  assert.equal(sealed.download(owner, caseId, doc.id).content.toString(), 'Ancienne pièce en clair.');
+  assert.equal((await sealed.download(owner, caseId, doc.id)).content.toString(), 'Ancienne pièce en clair.');
 });
 
-test('a sealed document without the key, with another key or tampered is refused', t => {
+test('a sealed document without the key, with another key or tampered is refused', async t => {
   const { dir, keyFile, open, blobFile } = setup(t);
   const store = open(loadBlobKey(keyFile));
-  const caseId = newCase(store);
-  const doc = upload(store, caseId, 'Contenu scellé fictif.');
+  const caseId = await newCase(store);
+  const doc = await upload(store, caseId, 'Contenu scellé fictif.');
   store.close?.();
-  assert.throws(() => open(null).download(owner, caseId, doc.id), { code: 'DOCUMENT_KEY_UNAVAILABLE' });
+  await assert.rejects(open(null).download(owner, caseId, doc.id), { code: 'DOCUMENT_KEY_UNAVAILABLE' });
   const otherKey = join(dir, 'other.key');
   writeFileSync(otherKey, randomBytes(32), { mode: 0o600 });
-  assert.throws(() => open(loadBlobKey(otherKey)).download(owner, caseId, doc.id), { code: 'INTEGRITY_ERROR' });
+  await assert.rejects(open(loadBlobKey(otherKey)).download(owner, caseId, doc.id), { code: 'INTEGRITY_ERROR' });
   const file = blobFile(doc.sha256), bytes = readFileSync(file);
   bytes[20] ^= 1;
   writeFileSync(file, bytes);
-  assert.throws(() => open(loadBlobKey(keyFile)).download(owner, caseId, doc.id), { code: 'INTEGRITY_ERROR' });
+  await assert.rejects(open(loadBlobKey(keyFile)).download(owner, caseId, doc.id), { code: 'INTEGRITY_ERROR' });
 });
 
 test('an unusable key file stops the start instead of writing plaintext', t => {

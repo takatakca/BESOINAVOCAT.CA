@@ -19,32 +19,32 @@ test('lot 57: browser and system labels, never the IP', () => {
   assert.equal(deviceLabel(''), 'Navigateur sur appareil inconnu');
 });
 
-test('lot 57: the first device is noted silently; a never-seen device alerts the person once; the list is capped at 20', () => {
+test('lot 57: the first device is noted silently; a never-seen device alerts the person once; the list is capped at 20', async () => {
   const db = new DatabaseSync(':memory:');
   const audits = [], alerts = [];
   let now = Date.UTC(2026, 10, 30, 22);
   const devices = createLoginDevices({ db, clock: () => now, audit: (u, c, action, t, d) => audits.push([action, d.label]), onNewDevice: (u, label) => alerts.push(label) });
   const me = { tenantId: 't1', subject: 'personne' };
-  assert.equal(devices.seen(me, WINDOWS).first, true);
+  assert.equal((await devices.seen(me, WINDOWS)).first, true);
   assert.deepEqual(alerts, []);
-  assert.equal(devices.seen(me, WINDOWS).known, true);
-  assert.equal(devices.seen(me, IPHONE).known, false);
+  assert.equal((await devices.seen(me, WINDOWS)).known, true);
+  assert.equal((await devices.seen(me, IPHONE)).known, false);
   assert.deepEqual(alerts, ['Safari sur iPhone']);
   assert.deepEqual(audits, [['security.new_device', 'Safari sur iPhone']]);
-  devices.seen(me, IPHONE);
+  await devices.seen(me, IPHONE);
   assert.equal(alerts.length, 1, 'a known device never alerts again');
-  assert.equal(devices.seen({ tenantId: 't1', subject: 'autre' }, IPHONE).first, true, 'devices are per person');
-  for (let i = 0; i < 25; i += 1) { now += 1000; devices.seen(me, `Agent-${i}`); }
-  assert.equal(devices.list(me).length, 20);
+  assert.equal((await devices.seen({ tenantId: 't1', subject: 'autre' }, IPHONE)).first, true, 'devices are per person');
+  for (let i = 0; i < 25; i += 1) { now += 1000; await devices.seen(me, `Agent-${i}`); }
+  assert.equal((await devices.list(me)).length, 20);
 });
 
 test('lot 57: opening the portal from a new browser shows up in « Sécurité de mon compte »', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-devices-'));
   const users = { a: { subject: 'personne-fictive', tenantId: 't1', product: 'besoinavocat', active: true } };
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), authenticate: async t => users[t] ?? null, env: {} });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
   try {
-    const base = `http://127.0.0.1:${app.address().port}`;
+    const base = `http://127.0.0.1:${(await app.address()).port}`;
     const me = ua => fetch(`${base}/api/me`, { headers: { Authorization: 'Bearer a', 'User-Agent': ua } });
     assert.equal((await me(WINDOWS)).status, 200);
     assert.equal((await me(IPHONE)).status, 200);
@@ -53,5 +53,5 @@ test('lot 57: opening the portal from a new browser shows up in « Sécurité de
     const entry = activity.mine.find(m => m.action === 'security.new_device');
     assert.equal(entry.label, 'Connexion depuis un nouvel appareil');
     assert.equal(entry.detail, 'Safari sur iPhone');
-  } finally { app.close(); await rm(dir, { recursive: true, force: true }); }
+  } finally { await app.close(); await rm(dir, { recursive: true, force: true }); }
 });

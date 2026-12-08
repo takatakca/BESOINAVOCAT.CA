@@ -72,10 +72,10 @@ async function fixture(t, { env: extraEnv = {} } = {}) {
   const env = { TAKATAK_SUPABASE_URL: 'https://auth.example.test', TAKATAK_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_SYNTHETIC_NOT_A_REAL_KEY', BESOINAVOCAT_GRANTS_FILE: grantsFile,
     APP_ORIGIN: ORIGIN, BESOINAVOCAT_EMAIL_OTP_ENABLED: 'true', BESOINAVOCAT_LAWYER_TENANT: TENANT, ...extraEnv };
   const app = createApp({ dbPath: path.join(directory, 'db.sqlite'), blobDir: path.join(directory, 'blobs'), env, identityFetch, paymentsFetch, authenticate: async () => null, clock: () => time });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(directory, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(directory, { recursive: true, force: true }); });
   async function request(route, { method = 'GET', body, cookie } = {}) {
     const h = {};
     if (body !== undefined) h['Content-Type'] = 'application/json';
@@ -220,7 +220,7 @@ test('an Amazon purchase verified by Amazon opens the plan like Stripe, once per
 test('bad receipts, wrong products and Amazon errors never open a plan', async t => {
   const f = await fixture(t, { env: AMAZON_ENV });
   const client = await f.clientSignup();
-  const send = body => f.request('/api/billing/amazon', { method: 'POST', cookie: client, body });
+  const send = async body => await f.request('/api/billing/amazon', { method: 'POST', cookie: client, body });
   assert.equal((await send({ userId: 'u', receiptId: 'unknown' })).json.error.code, 'RECEIPT_INVALID');
   f.receipts.set('other-app', subscriptionReceipt('other-app', 'com.autre.app.premium'));
   assert.equal((await send({ userId: 'u', receiptId: 'other-app' })).json.error.code, 'RECEIPT_INVALID');
@@ -254,7 +254,7 @@ test('renewals and cancellations follow Amazon; a lapsed receipt stops counting 
 
   // Amazon renews after the trial: the next reading of « Mon forfait » checks again and keeps the plan.
   f.receipts.set(receiptId, subscriptionReceipt(receiptId, 'ca.besoinavocat.premium.mensuel', { freeTrialEndDate: null, renewalDate: T0 + 44 * DAY }));
-  f.advance(15 * DAY);
+  await f.advance(15 * DAY);
   client = await f.login();
   const calls = f.rvsCalls.length;
   const renewed = (await f.request('/api/billing', { cookie: client })).json;
@@ -267,17 +267,17 @@ test('renewals and cancellations follow Amazon; a lapsed receipt stops counting 
 
   // Amazon unreachable at the end of the period: the plan still counts during 3 days, then stops.
   f.receipts.set(receiptId, 500);
-  f.advance(30 * DAY);
+  await f.advance(30 * DAY);
   client = await f.login();
   assert.equal((await f.request('/api/billing', { cookie: client })).json.plan.id, 'premium');
-  f.advance(3 * DAY);
+  await f.advance(3 * DAY);
   client = await f.login();
   const lapsed = (await f.request('/api/billing', { cookie: client })).json;
   assert.deepEqual([lapsed.plan.id, lapsed.cardRequired], ['free', true]);
 
   // The person cancelled at Amazon: once Amazon answers again, the receipt is closed.
   f.receipts.set(receiptId, subscriptionReceipt(receiptId, 'ca.besoinavocat.premium.mensuel', { freeTrialEndDate: null, renewalDate: T0 + 44 * DAY, cancelDate: T0 + 44 * DAY, autoRenewing: false }));
-  f.advance(DAY);
+  await f.advance(DAY);
   client = await f.login();
   const closed = (await f.request('/api/billing', { cookie: client })).json;
   assert.deepEqual([closed.plan.id, closed.subscriptions.premium.status, closed.subscriptions.premium.store], ['free', 'canceled', 'amazon']);

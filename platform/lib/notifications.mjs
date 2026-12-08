@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { toDatabase } from './db.mjs';
 import { HttpError, fields, invalid, text } from './validation.mjs';
 import { sendSmtp } from './smtp.mjs';
 
@@ -51,11 +52,11 @@ export const NOTICE_KINDS = Object.freeze({
   message_posted: { audience: 'others', subject: 'Nouveau message dans votre dossier', body: 'Un nouveau message vous attend dans votre dossier BesoinAvocat.' },
 });
 // Personnes à aviser d'un événement de dossier, rôle relu maintenant; jamais l'auteur de l'événement.
-export function caseAudience(db, actor, caseId, kind, sender) {
+export async function caseAudience(db, actor, caseId, kind, sender) {
   const audience = NOTICE_KINDS[kind]?.audience;
   if (!audience || audience === 'direct') return [];
-  if (audience === 'sender') return db.prepare('SELECT subject FROM members WHERE tenantId=? AND caseId=? AND subject=?').all(actor.tenantId, caseId, sender ?? '').map(m => m.subject);
-  return db.prepare('SELECT subject, role FROM members WHERE tenantId=? AND caseId=?').all(actor.tenantId, caseId)
+  if (audience === 'sender') return (await db.prepare('SELECT subject FROM members WHERE tenantId=? AND caseId=? AND subject=?').all(actor.tenantId, caseId, sender ?? '')).map(m => m.subject);
+  return (await db.prepare('SELECT subject, role FROM members WHERE tenantId=? AND caseId=?').all(actor.tenantId, caseId))
     .filter(m => m.subject !== actor.subject && (audience === 'others' || (audience === 'clients' ? !MANAGERS.includes(m.role) : MANAGERS.includes(m.role))))
     .map(m => m.subject);
 }
@@ -93,6 +94,7 @@ export function smtpConfiguration(env = process.env) {
 }
 
 export function createNotifications({ db, audit, config = notificationConfiguration({}), fetch: fetchImpl = globalThis.fetch, smtpSend = sendSmtp, clock = Date.now, log = () => {} }) {
+  db = toDatabase(db);
   if (!db || typeof audit !== 'function') throw new Error('Notifications require db and audit');
   db.exec(`
     CREATE TABLE IF NOT EXISTS notification_contacts (
@@ -114,19 +116,19 @@ export function createNotifications({ db, audit, config = notificationConfigurat
   `);
   const sql = query => db.prepare(query);
   const iso = () => new Date(clock()).toISOString();
-  const contact = user => sql('SELECT * FROM notification_contacts WHERE tenantId=? AND subject=?').get(user.tenantId, user.subject);
+  const contact = async user => await sql('SELECT * FROM notification_contacts WHERE tenantId=? AND subject=?').get(user.tenantId, user.subject);
   const unavailable = () => new HttpError(503, 'EMAIL_UNAVAILABLE', 'Les courriels d’avis ne sont pas activés sur ce serveur.');
   const publicContact = row => row ? { email: mask(row.email), status: row.status, paused: Boolean(row.paused), consentAt: row.consentAt, verifiedAt: row.verifiedAt } : null;
-  const record = (row, caseId, kind, status, detail = '') => sql('INSERT INTO notification_log VALUES (?,?,?,?,?,?,?,?,?)').run(randomUUID(), row.tenantId, row.subject, caseId, kind, status, detail, iso(), clock());
+  const record = async (row, caseId, kind, status, detail = '') => await sql('INSERT INTO notification_log VALUES (?,?,?,?,?,?,?,?,?)').run(randomUUID(), row.tenantId, row.subject, caseId, kind, status, detail, iso(), clock());
 
   // Lot 93 : désabonnement en un clic (RFC 8058). Chaque adresse confirmée a un jeton aléatoire qui ne sert qu'à
   // suspendre ses avis; il change quand l'adresse change. Les courriels de sécurité (code, changement d'adresse) n'en
   // portent pas : ils doivent toujours arriver.
-  function stopUrl(row) {
-    let entry = sql('SELECT * FROM notification_tokens WHERE tenantId=? AND subject=?').get(row.tenantId, row.subject);
+  async function stopUrl(row) {
+    let entry = await sql('SELECT * FROM notification_tokens WHERE tenantId=? AND subject=?').get(row.tenantId, row.subject);
     if (!entry || entry.email !== row.email) {
       const token = randomBytes(24).toString('base64url');
-      sql(`INSERT INTO notification_tokens (tenantId,subject,email,token,createdAt) VALUES (?,?,?,?,?)
+      await sql(`INSERT INTO notification_tokens (tenantId,subject,email,token,createdAt) VALUES (?,?,?,?,?)
         ON CONFLICT(tenantId,subject) DO UPDATE SET email=excluded.email, token=excluded.token, createdAt=excluded.createdAt`).run(row.tenantId, row.subject, row.email, token, iso());
       entry = { token };
     }
@@ -164,14 +166,16 @@ export function createNotifications({ db, audit, config = notificationConfigurat
     'Si c’était vous, rien à faire. Sinon, ouvrez le portail, Réglages, « Sécurité de mon compte », touchez « Déconnecter mes autres appareils », puis écrivez au service à la clientèle (catégorie « Sécurité »).'];
     try {
       const result = await deliver(old.email, 'BesoinAvocat · L’adresse de vos avis a changé', lines);
-      record({ tenantId: user.tenantId, subject: user.subject }, null, 'email_changed', result.ok ? 'sent' : 'failed', result.detail);
+      await record({ tenantId: user.tenantId, subject: user.subject }, null, 'email_changed', result.ok ? 'sent' : 'failed', result.detail);
       return result.ok;
     } catch { return false; }
   }
 
   // Recipients of a case event, with their role re-read now. Never the person who caused the event.
-  function recipients(actor, caseId, kind, sender) {
-    return caseAudience(db, actor, caseId, kind, sender).map(subject => sql("SELECT * FROM notification_contacts WHERE tenantId=? AND subject=? AND status='verified' AND paused=0").get(actor.tenantId, subject)).filter(Boolean);
+  async function recipients(actor, caseId, kind, sender) {
+    const subjects = await caseAudience(db, actor, caseId, kind, sender);
+    const rows = await Promise.all(subjects.map(async subject => sql("SELECT * FROM notification_contacts WHERE tenantId=? AND subject=? AND status='verified' AND paused=0").get(actor.tenantId, subject)));
+    return rows.filter(Boolean);
   }
 
   async function sendTo(rows, caseId, kind) {
@@ -179,11 +183,11 @@ export function createNotifications({ db, audit, config = notificationConfigurat
     let sent = 0;
     for (const row of rows) {
       const time = clock();
-      const recent = sql('SELECT COUNT(*) AS n FROM notification_log WHERE tenantId=? AND subject=? AND caseId IS ? AND kind=? AND status=? AND at>?').get(row.tenantId, row.subject, caseId, kind, 'sent', time - DEDUPE_MS).n;
-      const today = sql("SELECT COUNT(*) AS n FROM notification_log WHERE tenantId=? AND subject=? AND status='sent' AND at>?").get(row.tenantId, row.subject, time - 86400000).n;
-      if (recent || today >= MAX_PER_DAY) { record(row, caseId, kind, 'skipped', recent ? 'déjà avisé' : 'limite quotidienne'); continue; }
-      const result = await deliver(row.email, `BesoinAvocat · ${notice.subject}`, [notice.body], { stop: stopUrl(row) });
-      record(row, caseId, kind, result.ok ? 'sent' : 'failed', result.detail);
+      const recent = (await sql('SELECT COUNT(*) AS n FROM notification_log WHERE tenantId=? AND subject=? AND caseId IS ? AND kind=? AND status=? AND at>?').get(row.tenantId, row.subject, caseId, kind, 'sent', time - DEDUPE_MS)).n;
+      const today = (await sql("SELECT COUNT(*) AS n FROM notification_log WHERE tenantId=? AND subject=? AND status='sent' AND at>?").get(row.tenantId, row.subject, time - 86400000)).n;
+      if (recent || today >= MAX_PER_DAY) { await record(row, caseId, kind, 'skipped', recent ? 'déjà avisé' : 'limite quotidienne'); continue; }
+      const result = await deliver(row.email, `BesoinAvocat · ${notice.subject}`, [notice.body], { stop: await stopUrl(row) });
+      await record(row, caseId, kind, result.ok ? 'sent' : 'failed', result.detail);
       if (result.ok) sent++;
       else log(`notification ${kind} failed: ${result.detail}`);
     }
@@ -192,27 +196,27 @@ export function createNotifications({ db, audit, config = notificationConfigurat
 
   async function caseEvent(actor, caseId, kind, { sender } = {}) {
     if (!config.configured || !Object.hasOwn(NOTICE_KINDS, kind) || NOTICE_KINDS[kind].audience === 'direct') return { sent: 0 };
-    return sendTo(recipients(actor, caseId, kind, sender), caseId, kind);
+    return sendTo(await recipients(actor, caseId, kind, sender), caseId, kind);
   }
 
   // Avis à des personnes nommées (service à la clientèle). Jamais l'auteur de l'événement.
   async function direct(actor, subjects, kind, { includeActor = false } = {}) {
     if (!config.configured || NOTICE_KINDS[kind]?.audience !== 'direct') return { sent: 0 };
-    const rows = [...new Set(subjects)].filter(subject => subject && (includeActor || subject !== actor.subject))
-      .map(subject => sql("SELECT * FROM notification_contacts WHERE tenantId=? AND subject=? AND status='verified' AND paused=0").get(actor.tenantId, subject)).filter(Boolean);
+    const rows = (await Promise.all([...new Set(subjects)].filter(subject => subject && (includeActor || subject !== actor.subject))
+      .map(async subject => sql("SELECT * FROM notification_contacts WHERE tenantId=? AND subject=? AND status='verified' AND paused=0").get(actor.tenantId, subject)))).filter(Boolean);
     return sendTo(rows, null, kind);
   }
 
   // Suspend les avis de l'adresse liée au jeton, seulement si c'est encore l'adresse confirmée du compte.
-  function stopByToken(token) {
+  async function stopByToken(token) {
     if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{32}$/u.test(token)) return false;
-    const entry = sql('SELECT * FROM notification_tokens WHERE token=?').get(token);
+    const entry = await sql('SELECT * FROM notification_tokens WHERE token=?').get(token);
     if (!entry) return false;
-    const row = sql("SELECT * FROM notification_contacts WHERE tenantId=? AND subject=? AND email=? AND status='verified'").get(entry.tenantId, entry.subject, entry.email);
+    const row = await sql("SELECT * FROM notification_contacts WHERE tenantId=? AND subject=? AND email=? AND status='verified'").get(entry.tenantId, entry.subject, entry.email);
     if (!row) return false;
     if (!row.paused) {
-      sql('UPDATE notification_contacts SET paused=1, updatedAt=? WHERE tenantId=? AND subject=?').run(iso(), row.tenantId, row.subject);
-      audit({ tenantId: row.tenantId, subject: row.subject }, null, 'notifications.paused', null, { via: 'one-click' });
+      await sql('UPDATE notification_contacts SET paused=1, updatedAt=? WHERE tenantId=? AND subject=?').run(iso(), row.tenantId, row.subject);
+      await audit({ tenantId: row.tenantId, subject: row.subject }, null, 'notifications.paused', null, { via: 'one-click' });
     }
     return true;
   }
@@ -222,9 +226,9 @@ export function createNotifications({ db, audit, config = notificationConfigurat
     transport: () => (config.configured ? config.provider : null),
     stopByToken,
     direct,
-    status(user) {
-      const row = config.configured ? contact(user) : null;
-      const recent = row ? sql('SELECT kind, status, createdAt FROM notification_log WHERE tenantId=? AND subject=? ORDER BY at DESC, rowid DESC LIMIT 10').all(user.tenantId, user.subject) : [];
+    async status(user) {
+      const row = config.configured ? await contact(user) : null;
+      const recent = row ? (await sql('SELECT kind, status, createdAt FROM notification_log WHERE tenantId=? AND subject=? ORDER BY at DESC, rowid DESC LIMIT 10').all(user.tenantId, user.subject)) : [];
       return { configured: config.configured, missing: config.missing, contact: publicContact(row), recent, kinds: Object.fromEntries(Object.entries(NOTICE_KINDS).map(([k, v]) => [k, v.subject])) };
     },
     // Records the address with the person's consent and sends a confirmation code to it.
@@ -235,50 +239,50 @@ export function createNotifications({ db, audit, config = notificationConfigurat
       if (!EMAIL.test(email)) throw invalid('Adresse courriel invalide.');
       if (value.consent !== true) throw invalid('Le consentement est requis pour recevoir des courriels d’avis.');
       const time = clock();
-      const codes = sql("SELECT COUNT(*) AS n FROM notification_log WHERE tenantId=? AND subject=? AND kind='verification' AND at>?").get(user.tenantId, user.subject, time - 3600000).n;
+      const codes = (await sql("SELECT COUNT(*) AS n FROM notification_log WHERE tenantId=? AND subject=? AND kind='verification' AND at>?").get(user.tenantId, user.subject, time - 3600000)).n;
       if (codes >= MAX_CODES_PER_HOUR) throw new HttpError(429, 'TOO_MANY_CODES', 'Trop de codes envoyés. Réessayez dans une heure.');
       const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-      const previous = contact(user);
+      const previous = await contact(user);
       const at = iso();
-      sql(`INSERT INTO notification_contacts (tenantId,subject,email,status,paused,codeHash,codeExpiresAt,attempts,consentAt,verifiedAt,updatedAt) VALUES (?,?,?,'pending',0,?,?,0,?,NULL,?)
+      await sql(`INSERT INTO notification_contacts (tenantId,subject,email,status,paused,codeHash,codeExpiresAt,attempts,consentAt,verifiedAt,updatedAt) VALUES (?,?,?,'pending',0,?,?,0,?,NULL,?)
         ON CONFLICT(tenantId,subject) DO UPDATE SET email=excluded.email, status='pending', paused=0, codeHash=excluded.codeHash, codeExpiresAt=excluded.codeExpiresAt, attempts=0, consentAt=excluded.consentAt, verifiedAt=NULL, updatedAt=excluded.updatedAt`)
         .run(user.tenantId, user.subject, email, hash(`${user.tenantId}\n${user.subject}\n${code}`), time + CODE_TTL_MS, at, at);
       const result = await deliver(email, 'BesoinAvocat · Code de confirmation', [`Votre code de confirmation : ${code}`, 'Saisissez-le dans Réglages, « Courriels d’avis ». Il expire dans 15 minutes. Si vous n’avez rien demandé, ignorez ce message.']);
-      record({ tenantId: user.tenantId, subject: user.subject }, null, 'verification', result.ok ? 'sent' : 'failed', result.detail);
-      audit(user, null, 'notifications.email_registered', null, { sent: result.ok });
+      await record({ tenantId: user.tenantId, subject: user.subject }, null, 'verification', result.ok ? 'sent' : 'failed', result.detail);
+      await audit(user, null, 'notifications.email_registered', null, { sent: result.ok });
       await warnOldAddress(user, previous, email);
       if (!result.ok) throw new HttpError(502, 'EMAIL_NOT_SENT', 'Le code n’a pas pu être envoyé. Vérifiez l’adresse, puis réessayez.');
-      return { contact: publicContact(contact(user)) };
+      return { contact: publicContact(await contact(user)) };
     },
-    verify(user, body) {
+    async verify(user, body) {
       if (!config.configured) throw unavailable();
       const value = fields(body, ['code'], ['code']);
       const code = text(value.code, 'Code', 10).trim();
-      const row = contact(user);
+      const row = await contact(user);
       if (!row || row.status !== 'pending' || !row.codeHash) throw new HttpError(409, 'NO_PENDING_CODE', 'Aucun code en attente. Demandez un nouveau code.');
       if (row.codeExpiresAt <= clock() || row.attempts >= MAX_CODE_ATTEMPTS) throw new HttpError(410, 'CODE_EXPIRED', 'Ce code a expiré. Demandez un nouveau code.');
       if (!/^[0-9]{6}$/u.test(code) || !same(hash(`${user.tenantId}\n${user.subject}\n${code}`), row.codeHash)) {
-        sql('UPDATE notification_contacts SET attempts=attempts+1, updatedAt=? WHERE tenantId=? AND subject=?').run(iso(), user.tenantId, user.subject);
+        await sql('UPDATE notification_contacts SET attempts=attempts+1, updatedAt=? WHERE tenantId=? AND subject=?').run(iso(), user.tenantId, user.subject);
         throw invalid('Code incorrect.');
       }
       const at = iso();
-      sql("UPDATE notification_contacts SET status='verified', codeHash=NULL, codeExpiresAt=NULL, attempts=0, verifiedAt=?, updatedAt=? WHERE tenantId=? AND subject=?").run(at, at, user.tenantId, user.subject);
-      audit(user, null, 'notifications.email_verified', null, {});
-      return { contact: publicContact(contact(user)) };
+      await sql("UPDATE notification_contacts SET status='verified', codeHash=NULL, codeExpiresAt=NULL, attempts=0, verifiedAt=?, updatedAt=? WHERE tenantId=? AND subject=?").run(at, at, user.tenantId, user.subject);
+      await audit(user, null, 'notifications.email_verified', null, {});
+      return { contact: publicContact(await contact(user)) };
     },
-    pause(user, body) {
+    async pause(user, body) {
       if (!config.configured) throw unavailable();
       const value = fields(body, ['paused'], ['paused']);
       if (typeof value.paused !== 'boolean') throw invalid('Valeur invalide.');
-      const changes = sql('UPDATE notification_contacts SET paused=?, updatedAt=? WHERE tenantId=? AND subject=?').run(value.paused ? 1 : 0, iso(), user.tenantId, user.subject).changes;
+      const changes = (await sql('UPDATE notification_contacts SET paused=?, updatedAt=? WHERE tenantId=? AND subject=?').run(value.paused ? 1 : 0, iso(), user.tenantId, user.subject)).changes;
       if (!changes) throw new HttpError(404, 'NOT_FOUND', 'Aucune adresse enregistrée.');
-      audit(user, null, value.paused ? 'notifications.paused' : 'notifications.resumed', null, {});
-      return { contact: publicContact(contact(user)) };
+      await audit(user, null, value.paused ? 'notifications.paused' : 'notifications.resumed', null, {});
+      return { contact: publicContact(await contact(user)) };
     },
     async remove(user) {
-      const previous = contact(user);
-      const changes = sql('DELETE FROM notification_contacts WHERE tenantId=? AND subject=?').run(user.tenantId, user.subject).changes;
-      if (changes) audit(user, null, 'notifications.email_removed', null, {});
+      const previous = await contact(user);
+      const changes = (await sql('DELETE FROM notification_contacts WHERE tenantId=? AND subject=?').run(user.tenantId, user.subject)).changes;
+      if (changes) await audit(user, null, 'notifications.email_removed', null, {});
       if (changes) await warnOldAddress(user, previous, null);
       return { removed: changes > 0, contact: null };
     },

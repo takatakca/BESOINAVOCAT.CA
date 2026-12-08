@@ -37,10 +37,10 @@ async function fixture(t, env = ENV) {
   const directory = await mkdtemp(path.join(tmpdir(), 'besoinavocat-membership-test-'));
   const stripe = fakeStripe();
   const app = createApp({ dbPath: path.join(directory, 'db.sqlite'), blobDir: path.join(directory, 'blobs'), env, paymentsFetch: stripe.fetch, authenticate: async token => users[token] ?? null });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(directory, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(directory, { recursive: true, force: true }); });
   async function request(route, { token = 'lawyer', method = 'GET', body } = {}) {
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -56,7 +56,7 @@ async function fixture(t, env = ENV) {
   }
   // The client opens a case and the lawyer is provisioned on it: the lawyer becomes eligible, the client is not.
   const created = await request('/api/cases', { token: 'client', method: 'POST', body: { title: 'Dossier', reference: 'SYN-3' } });
-  app.store.provisionMembership({ tenantId: 'tenant-a', caseId: created.json.case.id, subject: 'lawyer-1', role: 'lawyer' });
+  await app.store.provisionMembership({ tenantId: 'tenant-a', caseId: created.json.case.id, subject: 'lawyer-1', role: 'lawyer' });
   return { app, request, stripeEvent, stripe };
 }
 
@@ -112,7 +112,7 @@ test('a lawyer subscribes through Stripe Checkout; only signed Stripe events act
   state = (await f.request('/api/membership')).json.membership;
   assert.equal(state.status, 'canceled');
   assert.equal(state.active, false);
-  assert.throws(() => f.app.store.db.prepare('DELETE FROM lawyer_membership_events').run(), /append-only/u);
+  await assert.rejects(async () => f.app.store.db.prepare('DELETE FROM lawyer_membership_events').run(), /append-only/u);
 
   const portal = await f.request('/api/membership/portal', { method: 'POST' });
   assert.equal(portal.json.url, 'https://billing.stripe.com/p/session/test_1');

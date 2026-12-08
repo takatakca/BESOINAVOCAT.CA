@@ -47,10 +47,10 @@ async function fixture(t) {
     APP_ORIGIN: ORIGIN, BESOINAVOCAT_EMAIL_OTP_ENABLED: 'true', BESOINAVOCAT_LAWYER_TENANT: TENANT };
   const app = createApp({ dbPath: path.join(directory, 'db.sqlite'), blobDir: path.join(directory, 'blobs'), env, identityFetch, paymentsFetch: async () => { throw new Error('Stripe must not be called'); },
     authenticate: async () => null, clock: () => time });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(directory, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(directory, { recursive: true, force: true }); });
   async function request(route, { method = 'GET', body, cookie, headers = {} } = {}) {
     const h = { ...headers };
     if (body !== undefined) h['Content-Type'] = 'application/json';
@@ -166,7 +166,7 @@ test('a person creates their dashboard with an email code, prepares a case, mark
   assert.equal(mine.profile.status, 'accepte');
   assert.deepEqual((await f.request('/api/lawyer/me', { cookie: tax })).json.cases.map(c => c.profile.status).sort(), ['accepte', 'accepte']);
   assert.deepEqual((await f.request('/api/lawyer/ready-cases', { cookie: tax })).json.cases, []);
-  const audit = f.app.store.db.prepare("SELECT action FROM audit_events WHERE caseId=? AND action LIKE 'case.%' ORDER BY createdAt, rowid").all(bare.id).map(r => r.action);
+  const audit = (await f.app.store.db.prepare("SELECT action FROM audit_events WHERE caseId=? AND action LIKE 'case.%' ORDER BY createdAt, rowid").all(bare.id)).map(r => r.action);
   assert.deepEqual(audit, ['case.created', 'case.profile_updated', 'case.ready', 'case.reopened', 'case.ready', 'case.accepted', 'case.read']);
 
   // The lawyer updates the declared domains; an expired trial blocks new acceptances but keeps the accepted cases readable.
@@ -174,7 +174,7 @@ test('a person creates their dashboard with an email code, prepares a case, mark
   assert.equal((await f.request('/api/lawyer/profile', { method: 'POST', cookie: tax, body: { name: 'Fiscal', domains: ['x'] } })).status, 400);
   const third = (await f.request('/api/cases', { method: 'POST', cookie: client, body: { title: 'Troisième', domain: 'tax' } })).json.case;
   assert.equal((await f.request(`/api/cases/${third.id}/ready`, { method: 'POST', cookie: client, body: {} })).status, 200);
-  f.advance(15 * 86_400_000);
+  await f.advance(15 * 86_400_000);
   assert.equal((await f.request('/api/lawyer/ready-cases', { cookie: tax })).status, 401, 'the hour-long session has expired with the clock');
   assert.equal((await f.request('/api/auth/email/request', { method: 'POST', headers: csrf, body: { email: 'fiscal@example.test' } })).status, 200);
   const taxAgain = cookieOfResponse(await f.request('/api/auth/email/verify', { method: 'POST', headers: csrf, body: { email: 'fiscal@example.test', code: '00123456' } }));
@@ -196,7 +196,7 @@ test('an existing account without a pending signup does not become a client, a s
   assert.equal(second.status, 200);
   const back = await f.request('/api/auth/client/verify', { method: 'POST', headers: csrf, body: { email: 'cliente@example.test', code: '00123456' } });
   assert.equal(back.json.created, false);
-  assert.equal(f.app.store.db.prepare('SELECT COUNT(*) AS n FROM client_accounts').get().n, 2);
+  assert.equal((await f.app.store.db.prepare('SELECT COUNT(*) AS n FROM client_accounts').get()).n, 2);
   assert.equal((await f.request('/api/cases', { cookie: again.cookie })).status, 200);
 });
 
@@ -205,10 +205,10 @@ test('without the email code, the client sign-up answers 503 and health says so'
   const grantsFile = path.join(directory, 'grants.json');
   await writeFile(grantsFile, JSON.stringify({ version: 1, grants: {} }), { mode: 0o600 });
   const app = createApp({ dbPath: ':memory:', blobDir: path.join(directory, 'blobs'), env: { TAKATAK_SUPABASE_URL: 'https://auth.example.test', TAKATAK_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_SYNTHETIC_NOT_A_REAL_KEY', BESOINAVOCAT_GRANTS_FILE: grantsFile, APP_ORIGIN: ORIGIN }, identityFetch: async () => { throw new Error('no provider call expected'); }, authenticate: async () => null });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(directory, { recursive: true, force: true }); });
-  const base = `http://127.0.0.1:${app.address().port}`;
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(directory, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   assert.equal((await (await fetch(`${base}/api/health`)).json()).clientSignup, false);
   const response = await fetch(`${base}/api/auth/client/signup`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...csrf }, body: JSON.stringify({ email: 'a@b.test', name: 'A', consent: true }) });
   assert.equal(response.status, 503);

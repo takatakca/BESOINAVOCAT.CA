@@ -140,3 +140,16 @@
   /* 8 décembre 2026 : avec le sélecteur de langue, les actions de l'en-tête passent à la ligne au lieu de déborder. */
   .lawyer-top-actions { flex-wrap: wrap; row-gap: 8px; }
 }
+@media (max-width: 560px) {
+  /* 8 décembre 2026 : au téléphone, les boutons d'action passent à la ligne au lieu de sortir de l'écran à gauche
+     (« Accepter ce dossier » de la page d'invitation était coupé à 360 px). */
+  .lawyer .form-actions { flex-wrap: wrap; }
+  .lawyer .form-actions > .button { flex: 1 1 auto; justify-content: center; }
+}
+@media (max-width: 380px) {
+  /* 8 décembre 2026 : sur les plus petits téléphones (320 px), Barreau et cabinet l'un sous l'autre au lieu de déborder. */
+  .profile-grid { grid-template-columns: 1fr; }
+  .lawyer input, .lawyer select, .lawyer textarea { min-width: 0; max-width: 100%; }
+  .lawyer .panel > *, .lawyer .auth-form { min-width: 0; }
+  .lawyer .auth-form .button { white-space: normal; height: auto; min-height: 44px; text-align: center; }
+}

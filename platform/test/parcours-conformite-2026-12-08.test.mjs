@@ -68,7 +68,7 @@ test('the legal page generator reproduces the published pages exactly (no stale 
 });
 
 test('every public page shows FR, EN and ES; pages without a translation lead to the translated portal home', async () => {
-  const pages = ['aide.html', 'aide-zoom.html', 'forfaits.html', 'securite.html', 'conditions.html', 'suppression-compte.html', 'confidentialite.html', 'privacy.html', 'privacidad.html', 'avocat.html', 'avocats.html'];
+  const pages = ['aide.html', 'aide-zoom.html', 'forfaits.html', 'securite.html', 'conditions.html', 'suppression-compte.html', 'confidentialite.html', 'privacy.html', 'privacidad.html', 'avocat.html', 'avocats.html', 'invitation.html'];
   for (const page of pages) {
     const html = await read(`../public/${page}`);
     for (const code of ['fr', 'en', 'es']) assert.match(html, new RegExp(`lang="${code}" hreflang="${code}"[^>]*>${code.toUpperCase()}</a>`, 'u'), `${page} ${code}`);
@@ -83,6 +83,8 @@ test('every public page shows FR, EN and ES; pages without a translation lead to
   const demande = await read('../public/demande.html');
   assert.match(demande, /data-ba-language="fr"[\s\S]*data-ba-language="en"[\s\S]*href="\/\?lang=es" lang="es"/u, 'the guided request offers ES too');
   assert.equal((await read('../public/avocat.html')).match(/<script src="\/help-bubble\.js" defer><\/script>/gu)?.length, 1, 'the lawyer space has the help bubble');
+  assert.equal((await read('../public/invitation.html')).match(/<script src="\/help-bubble\.js" defer><\/script>/gu)?.length, 1, 'the guest invitation page has the help bubble');
+  assert.match(await read('../public/invitation.html'), /<a href="#guest-main" lang="fr"/u, 'FR keeps the invitation link (and its code) on the page');
 });
 
 test('prefs.js keeps only the language and the « already registered » flag, nothing else', async () => {

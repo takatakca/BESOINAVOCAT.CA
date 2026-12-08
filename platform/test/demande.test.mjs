@@ -237,6 +237,16 @@ test('the page is static, script-free in markup and served with the strict CSP',
   assert.equal((await fetch(base + '/demande', { method: 'POST' })).status, 405);
 });
 
+test('the intake check never sticks on loading: a hanging catalogue aborts and falls back to closed', async () => {
+  let aborted = false;
+  const hanging = (url, init) => new Promise((_, reject) => { init.signal.addEventListener('abort', () => { aborted = true; reject(new Error('aborted')); }); });
+  const service = await api.loadService(hanging, { timeoutMs: 25 });
+  // No whole-object comparison: the object comes from the VM realm (different prototype).
+  assert.equal(service.open, false);
+  assert.equal(service.requestMode, false);
+  assert.equal(aborted, true);
+});
+
 test('a same-origin page submission is received without any cookie or credentials', async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), 'ba-demande-post-'));
   const env = { BESOINAVOCAT_INTAKE_DB_PATH: path.join(root, 'intake.sqlite'), BESOINAVOCAT_INTAKE_ALLOWED_ORIGINS: JSON.stringify([PORTAL]), BESOINAVOCAT_INTAKE_REQUEST_ENABLED: 'true' };

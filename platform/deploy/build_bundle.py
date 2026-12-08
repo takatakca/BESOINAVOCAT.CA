@@ -11,6 +11,8 @@ ALLOWLIST = {
     'app.cjs': 'platform/deploy/passenger.cjs',
     'server.mjs': 'platform/server.mjs',
     'package.json': 'platform/package.json',
+    'package-lock.json': 'platform/package-lock.json',
+    'lib/db.mjs': 'platform/lib/db.mjs',
     'lib/identity.mjs': 'platform/lib/identity.mjs',
     'lib/browser-session.mjs': 'platform/lib/browser-session.mjs',
     'lib/browser-session-store.mjs': 'platform/lib/browser-session-store.mjs',

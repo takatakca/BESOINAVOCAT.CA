@@ -16,7 +16,7 @@
 | Inscription (nom, courriel, consentement, code) | Fonctionne (banc local). Le formulaire ne disait pas à quoi servent les renseignements et ne menait pas à la politique. | Corrigé : une ligne de finalité + liens Politique et Conditions. |
 | Connexion Google | En direct : le bouton mène à l'écran de connexion de Google (« Accéder à TAKATAK »). | Rien à corriger dans le code. À noter : Google affiche TAKATAK, pas BesoinAvocat (écran de consentement OAuth du projet Google, geste de Matt s'il veut changer le nom). |
 | Connexion par code courriel | En direct : `emailCodeConfigured` vrai, `emailTransport` « smtp ». Réception d'un vrai code non vérifiée par moi. | Reste : un essai réel par Matt. |
-| Premier dossier, pièce, domaine | Banc local : dossier « HARMONY MOVERS (essai local) », Affaires et entreprises, résumé, une pièce PDF : créé du premier coup. | Rien à corriger. |
+| Premier dossier, pièce, domaine | Banc local : dossier d’essai fictif, Affaires et entreprises, résumé, une pièce PDF : créé du premier coup. | Rien à corriger. |
 | « Vers votre avocat » | Banc local : « Mon dossier est prêt pour un avocat » → « Votre dossier est offert aux avocats » avec ce qu'ils voient; après acceptation, « Dossier accepté par Me … » et un message dans le dossier. | Rien à corriger. |
 | Rendez-vous, appels, vidéo, échanges | Banc local : échanges dans les deux sens; « Appels et vidéo » et « Rendez-vous » s'ouvrent (planification réservée à l'avocat ou au responsable, par conception). | Rien à corriger. |
 | Paiement (forfait, carte) | Le code FIRST10 n'était rappelé nulle part au moment de payer. | Corrigé : rappel dans le choix du forfait, avant Stripe (Stripe accepte déjà les codes). |
@@ -29,7 +29,7 @@
 | Dossier offert | « Dossiers prêts à accepter » montre le titre, le domaine, le résumé, le nombre de pièces et la date; **aucun nom de pièce** dans la page avant l'acceptation; le serveur ne renvoie ni les pièces ni l'identité de la personne (`lib/case-matching.mjs`, `readyCases`). |
 | Accepter | Un clic; le dossier passe dans « Mes dossiers », « Ouvrir le dossier » mène au dossier avec ses pièces. |
 | Ajouts | Bulle d'aide et sélecteur FR/EN/ES ajoutés à `/avocat`. |
-| HARMONY MOVERS (production) | Le dossier n'existe qu'en production; le voir côté avocat exige une session d'avocat en production (code courriel). Non vérifié par moi — voir « Reste ». |
+| Dossier réel offert le 8 décembre (production) | Le dossier n'existe qu'en production; le voir côté avocat exige une session d'avocat en production (code courriel). Non vérifié par moi — voir « Reste ». |
 
 ## Conformité (Loi 25)
 
@@ -51,7 +51,7 @@
 
 ## Reste (gestes d'une personne)
 
-- **HARMONY MOVERS côté avocat, en production** : se connecter à `/avocat` avec un compte avocat du locataire du portail (domaine « Affaires et entreprises » coché, ou aucun domaine coché) et vérifier que la carte montre le titre, le domaine, le résumé et le nombre de pièces, sans pièce.
+- **Dossier réel offert le 8 décembre, côté avocat, en production** : se connecter à `/avocat` avec un compte avocat du locataire du portail (domaine « Affaires et entreprises » coché, ou aucun domaine coché) et vérifier que la carte montre le titre, le domaine, le résumé et le nombre de pièces, sans pièce.
 - **Code courriel réel** : un essai d'inscription avec une vraie boîte pour confirmer l'arrivée du code par SMTP.
 - **FIRST10 dans Stripe** : confirmer que le code promotionnel existe dans le compte Stripe de production et qu'il est limité à la première transaction.
 - **Relecture juridique** des versions anglaise et espagnole de la politique (traductions; la version française fait foi).

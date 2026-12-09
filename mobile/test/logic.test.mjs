@@ -30,19 +30,22 @@ test('French formatting', () => {
   assert.equal(initials('Marie Tremblay'), 'MT');
 });
 
-test('Amazon: the app offers only the terms Amazon returns, in year, six months, month order', async () => {
+test('Amazon: only owner-approved terms are requested and displayed', async () => {
   const { AMAZON_TERMS, offeredTerms, intervalLabel, isKnownSku } = await import('../src/lib/amazon.ts');
-  // Mêmes SKU que le portail (platform/lib/billing-amazon.mjs) : un reçu de l'app est toujours reconnu.
+  // L'app ne propose que les durées autorisées par Matt; le serveur garde les anciens SKU pour vérifier d'anciens reçus.
   const server = await import('../../platform/lib/billing-amazon.mjs');
-  assert.deepEqual(AMAZON_TERMS.map(t => t.sku).sort(), Object.keys(server.AMAZON_SKUS).sort());
+  assert.deepEqual(AMAZON_TERMS.map(t => t.sku).sort(), [
+    'ca.besoinavocat.membre.annuel', 'ca.besoinavocat.membre.mensuel', 'ca.besoinavocat.premium.mensuel',
+  ].sort());
   for (const t of AMAZON_TERMS) assert.equal(server.AMAZON_SKUS[t.sku].interval, t.interval);
+  assert.ok(server.AMAZON_SKUS['ca.besoinavocat.premium.semestriel'], 'server keeps legacy receipt recognition');
   const products = [
     { sku: 'ca.besoinavocat.premium.mensuel', price: 'CDN$ 63.70' },
     { sku: 'ca.besoinavocat.premium.semestriel', price: 'CDN$ 253.50' },
     { sku: 'ca.besoinavocat.premium.annuel', price: null },
     { sku: 'ca.besoinavocat.membre.annuel', price: 'CDN$ 195.00' },
   ];
-  assert.deepEqual(offeredTerms('premium', products).map(t => [t.interval, t.price]), [['halfyear', 'CDN$ 253.50'], ['month', 'CDN$ 63.70']]);
+  assert.deepEqual(offeredTerms('premium', products).map(t => [t.interval, t.price]), [['month', 'CDN$ 63.70']]);
   assert.deepEqual(offeredTerms('member', products).map(t => t.interval), ['year']);
   assert.deepEqual(offeredTerms('free', products), []);
   assert.equal(intervalLabel('halfyear'), 'tous les 6 mois');

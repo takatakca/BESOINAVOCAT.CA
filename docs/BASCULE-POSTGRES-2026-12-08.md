@@ -97,3 +97,48 @@ Non fait dans cette session : pas de Node 24.19+ ni de PostgreSQL local ici (ré
 1. Correctif de l'ordre (`rowid` → colonne explicite) par une session disposant de Node 24.19+ et de PostgreSQL, PR, CI verte, déploiement.
 2. Nouvelle tentative de copie, puis `DATABASE_URL` (geste de Matt : l'agent ne saisit pas de mot de passe), redémarrage, `/api/health` = `postgres`, parcours de connexion et lecture d'un dossier, SQLite gardé 7 jours.
 3. Résumé du dossier réel et certification passe 2 : après la bascule, selon l'ordre de Matt.
+
+---
+
+# Reprise du 9 décembre 2026 (13:44–13:55 UTC) — copie avec somme triée : l'ordre est levé, SECOND REFUS (caractère NUL). BASCULE NON FAITE
+
+Ordre de Matt (08:44 HNE) : reprendre la copie avec un tri déterministe, revérifier l'égalité complète, puis bascule.
+
+**Verdict : la copie ne peut pas aboutir avec les données réelles. Production intacte sur SQLite (`/api/health` après l'arrêt : production, SQLite). `DATABASE_URL` non posée, aucun redémarrage.**
+
+## Exécuté
+
+| Étape | Résultat |
+|---|---|
+| Outil ajusté | `/data/migration-2026-12-08/migrate-tri.mjs` : copie de l'outil de l'image avec **deux lignes changées** (import `/app/lib/db.mjs`; somme de contrôle calculée sur les lignes **triées**, des deux côtés — égalité complète du contenu de chaque table, indépendante de l'ordre physique). Vérifié par `diff`. L'outil de l'image n'est pas modifié |
+| Instantané neuf (13:47 UTC) | `/data/migration-2026-12-08/final-09-1347/`, `integrity_check` ok ×3 |
+| Copie, passe 1 (13:47:12 → 13:48:19) | **code 1** : `invalid byte sequence for encoding "UTF8": 0x00` |
+| Copie, passe 2 | même erreur, rapports identiques (`copie-tri-1.txt`, `copie-tri-2.txt`) |
+
+Le refus du 9 décembre 07:09 (ordre `ctid` sur `documents`) est bien levé par la somme triée : la copie dépasse maintenant `documents` et s'arrête plus loin.
+
+## Cause établie (lecture seule sur l'instantané, comptages seulement)
+
+- `document_pages.text` : **98 lignes** contiennent au total **1 083 caractères NUL** (U+0000) — texte extrait de pages de pièces.
+- `search_folded_pages.body` : les mêmes 98 lignes (table dérivée de la précédente pour la recherche).
+- Aucune autre table ni colonne n'en contient (les trois bases ont été balayées).
+- PostgreSQL **refuse** le caractère NUL dans une colonne de texte; SQLite l'accepte. Ces 98 lignes ne peuvent donc pas être copiées **à l'identique** dans le schéma actuel.
+
+## Ce que ça implique — deux décisions, pas un geste d'exploitation
+
+1. **Données existantes.** Pour passer, il faut soit retirer les NUL de ces 98 textes extraits (les pièces d'origine restent intactes sur disque : seul le texte extrait servant à la recherche et à la lecture par page change), soit stocker ces colonnes autrement. Retirer des caractères, c'est modifier des données de dossiers réels : **décision de Matt**, non prise par l'agent. Avec ce retrait, « égalité complète » deviendrait « égalité complète sauf 1 083 caractères NUL retirés dans 98 pages », à consigner tel quel.
+2. **Code (obligatoire dans tous les cas).** `corpus.mjs:126` insère le texte extrait sans retirer les NUL. Après une bascule, le dépôt d'une pièce dont le texte extrait contient un NUL **échouerait en production** (erreur PostgreSQL). Il faut neutraliser U+0000 à l'extraction, pour les deux moteurs, avec un test.
+3. **Toujours ouvert :** `rowid` → `ctid` (`db.mjs:132`), dont dépend la chaîne du journal scellé (`audit-seal.mjs`). La somme triée prouve l'égalité du contenu mais ne corrige pas l'ordre de lecture en production. L'ordre de `audit_events` après copie n'a pas pu être mesuré : la copie n'arrive pas jusqu'au bout.
+
+## État laissé
+
+- Production : inchangée (SQLite), aucun fichier d'origine touché.
+- PostgreSQL `besoinavocat_production` : **copie partielle** (70 tables créées, chargement interrompu). **NE PAS POSER `DATABASE_URL`.**
+- Volume `/data/migration-2026-12-08/` : `essai-2126/`, `final-09-0708/`, `final-09-1347/` (rapports dedans), `migrate-tri.mjs`, `pg-url` (mot de passe : à supprimer à la fin, ou dès maintenant si la reprise tarde — geste ou accord de Matt).
+
+## Reste, dans l'ordre
+
+1. Décision de Matt sur les 98 textes extraits (retirer les NUL à la copie : oui ou non).
+2. PR de code, testée contre un vrai PostgreSQL (Node 24.19+) : (a) neutraliser U+0000 à l'extraction; (b) même règle dans l'outil de migration, avec comptage rapporté; (c) colonne d'ordre explicite à la place de `ctid`; (d) somme de contrôle de l'outil indépendante de l'ordre physique. CI verte, déploiement.
+3. Nouvelle tentative : instantané neuf → essai à blanc → copie → vérification → seconde passe → `DATABASE_URL` (saisie par Matt : l'agent ne saisit pas de mot de passe) → redémarrage → `/api/health` = `postgres` → connexion, lecture d'un dossier, vérification du sceau d'un dossier → SQLite gardé 7 jours.
+4. Ensuite seulement : résumé du dossier réel, certification passe 2.

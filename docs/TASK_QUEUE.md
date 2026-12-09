@@ -217,3 +217,12 @@ PR #265 aligne l'app et le catalogue Amazon sur la décision de Matt « Premium 
 - À faire par opérateur autorisé : vérifier déploiement/SHA/health en lecture seule; configurer lui-même les variables Auth si absentes; tester avec compte et dossier synthétiques (tenant, produit, refus jeton invalide, accès croisé, logout); exécuter parcours client/avocat réel et relecture SMTP; fournir preuves écran/horodatages; faire auditer indépendamment.
 - Compléter WCAG 2.2 AA, sécurité HTTP, résidence des données, performances, conformité Loi 25 et relecture juridique EN/ES. Aucun « certifié » avant fermeture des critères critiques.
 - Concurrent de référence : Dossio; écarts MFA, résidence Montréal, isolation tenant et audit consultable à vérifier/combler selon décision produit. Aucun achat ni nouveau fournisseur autorisé dans ce lot.
+
+
+## BA-CERT-PORTAL — recontrôle 9 décembre 2026, 16:44 Montréal
+
+- PR #270 re-vérifiée : OPEN, DRAFT, non fusionnée; HEAD `f2228b1e6d9fb74b526ac2758386c3460912b697`; 10 commits / 7 fichiers.
+- Cinq workflows Actions sur ce HEAD terminés SUCCESS : Browser QA 48372135374; Storefront 48372135246; Platform pilot 48372135328; Quality 48372135284; Portal QA sweep 48372135460. Aucun statut combiné séparé déclaré. Cela valide les workflows du commit, pas la production.
+- Page publique relue : centre de commandement chargé, « Connexion non activée » / « Non connecté ».
+- `/api/health` inaccessible via outil web; ne pas déduire de code HTTP ou d'état du serveur.
+- Reste bloquant : accès opérateur autorisé Coolify/coffre, SHA/runtime/health en lecture seule, tests Auth et tenant avec compte/dossier synthétiques, parcours réel, sécurité, performance, WCAG 2.2 AA, conformité et relecture indépendante. Verdict NON CERTIFIÉ / NO-GO. Aucun déploiement, secret, mot de passe, achat, paiement ou donnée client.

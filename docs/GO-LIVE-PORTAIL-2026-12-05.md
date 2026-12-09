@@ -29,11 +29,7 @@ Tant que l'étape 4 n'est pas faite, `publicLine` reste faux et l'accueil ne pro
 
 ## B. Amazon IAP — vérification de `docs/AMAZON-IAP-SETUP.md` (PR 239)
 
-**Fiche confrontée au code : conforme.** Les 5 SKU (`ca.besoinavocat.membre.annuel|mensuel`,
-`ca.besoinavocat.premium.mensuel|semestriel|annuel`) sont identiques dans `platform/lib/billing-amazon.mjs`
-(`AMAZON_SKUS`) et `mobile/src/lib/amazon.ts` (`AMAZON_TERMS`). Prix recalculés par `amazonCatalog()` :
-24,70 $, 195,00 $, 63,70 $, 253,50 $; Premium annuel (507,00 $) dépasse le plafond Amazon de 399,99 $ et ne doit pas être créé.
-La clé partagée se lit sous `BESOINAVOCAT_AMAZON_SHARED_SECRET` seulement.
+**Erratum du 9 décembre — décision du propriétaire : Premium mensuel seulement.** Le serveur conserve les 5 SKU dans `AMAZON_SKUS` pour reconnaître les reçus historiques, mais `AMAZON_OFFERED_SKUS`, `amazonCatalog()` et l'app n'exposent que 3 termes : Membre annuel (195,00 $), Membre mensuel (24,70 $) et Premium mensuel (63,70 $). Ne pas créer/soumettre Premium semestriel (253,50 $) ni annuel (507,00 $). La proposition semestrielle précédente est remplacée par la décision de Matt du 1er décembre, confirmée le 5 décembre dans `EN-ATTENTE-MATT-2026-12-01.md`. La clé partagée se lit sous `BESOINAVOCAT_AMAZON_SHARED_SECRET` seulement.
 
 **Écarts corrigés par cette PR :**
 
@@ -48,10 +44,10 @@ La clé partagée se lit sous `BESOINAVOCAT_AMAZON_SHARED_SECRET` seulement.
 
 1. ☐ Fusionner cette PR, puis Redeploy du portail (met en ligne `?app=amazon` de la PR 238); vérifier `https://portail.besoinavocat.ca/conditions?app=amazon`.
 2. ☐ **Console Amazon → BesoinAvocat → In-App Items → Subscription** :
-   - Premium (`ca.besoinavocat.premium`) : termes `…premium.mensuel` (63,70 $ CAD, Monthly) et `…premium.semestriel` (253,50 $ CAD, Semi-Annually), essai gratuit 14 jours chacun. Pas de terme annuel.
+   - Premium (`ca.besoinavocat.premium`) : terme `…premium.mensuel` seulement (63,70 $ CAD, Monthly), essai gratuit 14 jours. Aucun terme semestriel ou annuel.
    - Membre (`ca.besoinavocat.membre`) : termes `…membre.mensuel` (24,70 $, Monthly) et `…membre.annuel` (195,00 $, Annually), essai 14 jours chacun.
    - Prix posé **par marché (Canada, CAD)**, SKU copiés à l'identique (sensibles à la casse).
-3. ☐ **Submit IAP** pour chacun des deux abonnements (4 termes). État attendu : « Live » ou approuvé, plus « Incomplete ».
+3. ☐ **Submit IAP** pour chacun des deux abonnements (3 termes au total). État attendu : « Live » ou approuvé, plus « Incomplete ».
 4. ☐ Essais App Tester (fiche §2) : `BESOINAVOCAT_AMAZON_RVS_SANDBOX=true` posée **temporairement** dans Coolify, achats testés, puis **retirée et redéployée**. Preuve : `/api/health` → `"amazonSandbox": false`.
 5. ☐ Preuve que le portail vérifie : `/api/health` → `"amazonBilling": true`.
 6. ☐ **Copier `AppstoreAuthenticationKey.pem`** à la main (Explorateur) dans `BESOINAVOCAT\AMAZON` sur le PC. Jamais par un agent, jamais dans le dépôt, contenu jamais affiché.

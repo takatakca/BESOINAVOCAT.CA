@@ -80,6 +80,15 @@ export const LAWYER_ACCESS = Object.freeze({ status: 'paid', trialDays: TRIAL_DA
 export const STORE_MARKUP_PERCENT = Object.freeze({ amazon: 30 });
 export const storeAmount = (cents, store) => Math.round(cents * (100 + STORE_MARKUP_PERCENT[store]) / 100);
 
+// Taxes du Québec (mission Finances, 9 décembre 2026) : TPS 5 % et TVQ 9,975 %, chacune calculée sur le prix avant taxes
+// et arrondie au cent, comme Stripe le fait par taux de taxe. Le portail montre ce total AVANT que la personne donne sa
+// carte (« jamais de surprise après »). Les taux réels facturés sont ceux de BESOINAVOCAT_STRIPE_TAX_RATES.
+export const QUEBEC_TAXES = Object.freeze([Object.freeze({ code: 'TPS', permille: 50 }), Object.freeze({ code: 'TVQ', permille: 99.75 })]);
+export function quebecTotal(cents) {
+  const lines = QUEBEC_TAXES.map(t => ({ code: t.code, cents: Math.round(cents * t.permille / 1000) }));
+  return { subtotal: cents, taxes: lines, total: cents + lines.reduce((sum, l) => sum + l.cents, 0) };
+}
+
 const formatMoney = cents => new Intl.NumberFormat('fr-CA', { style: 'currency', currency: 'CAD' }).format(cents / 100);
 export { formatMoney };
 
@@ -88,7 +97,7 @@ export function publicPricing({ available = {} } = {}) {
   const plan = p => ({ id: p.id, label: p.label, rank: p.rank, tagline: p.tagline, storageBytes: p.storageBytes, maxCases: p.maxCases, video: p.video,
     prices: { ...p.prices }, features: [...p.features] });
   return {
-    version: PRICING_VERSION, currency: 'CAD', amountUnit: 'cents', taxes: 'en sus', trialDays: TRIAL_DAYS, cardRequired: CARD_TRIAL, defaultInterval: DEFAULT_INTERVAL,
+    version: PRICING_VERSION, currency: 'CAD', amountUnit: 'cents', taxes: 'en sus', quebecTaxes: QUEBEC_TAXES.map(t => ({ code: t.code, percent: t.permille / 10 })), trialDays: TRIAL_DAYS, cardRequired: CARD_TRIAL, defaultInterval: DEFAULT_INTERVAL,
     client: { plans: [plan(CLIENT_PLANS.free), plan(CLIENT_PLANS.member), plan(CLIENT_PLANS.premium)], storagePack: { ...STORAGE_PACK, forPlans: [...STORAGE_PACK.forPlans], prices: { ...STORAGE_PACK.prices } } },
     plugins: { activation: { ...PLUGIN_ACTIVATION.prices }, subscription: { ...INTEGRATIONS_SUBSCRIPTION.prices }, items: PLUGINS.map(p => ({ ...p })) },
     lawyer: { ...LAWYER_ACCESS, plans: LAWYER_ACCESS.plans.map(p => ({ ...p })) },

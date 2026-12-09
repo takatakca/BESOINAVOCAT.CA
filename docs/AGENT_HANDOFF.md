@@ -265,3 +265,5 @@ WordPress 0.2.1 installé avec succès; contrôle visuel final du bloc prix ouve
 
 ## 5 décembre 2026 — mise en service du portail (fil « Portal go-live steps »)
 Liste exacte des gestes restants du propriétaire (ligne MIMT publique, abonnements Amazon, Submit IAP, copie du .pem) : [GO-LIVE-PORTAIL-2026-12-05.md](GO-LIVE-PORTAIL-2026-12-05.md). `/api/health` annonce maintenant `telephonyConfigured`, `publicLine`, `amazonBilling`, `amazonSandbox`; `deploy-readiness` vérifie le numéro public et la clé Amazon. Les PR 238 et 239 sont fusionnées; le portail doit être redéployé pour le mode `?app=amazon`.
+
+PR #265 aligne l'app et le catalogue Amazon sur la décision de Matt « Premium mensuel seulement »; les SKU Premium semestriel/annuel restent acceptés seulement pour d'anciens reçus, pas proposés. Le kit 47489891318 n'est plus à signer/soumettre; un nouveau build Amazon est requis après fusion de #265. Voir [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md).

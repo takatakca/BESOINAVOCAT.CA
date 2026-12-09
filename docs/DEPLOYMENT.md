@@ -1,3 +1,7 @@
+## Ligne 855 MIMT — garde de mise en service (9 décembre 2026)
+
+Le déploiement du portail et la présence de `BESOINAVOCAT_MIMT_PUBLIC_NUMBER` ne suffisent pas à mettre la ligne en service. La vérification de production doit obtenir `/api/health` → `publicLine:true`, ce qui exige une clé/secret MIMT valides, le DID public valide, au moins un avocat d'équipe et un groupe MIMT accepté sur ce DID avec membre(s). L'avocat d'équipe doit synchroniser le groupe depuis Intégrations → Équipe · appel de groupe. Ne pas annoncer LIVE sur la seule base de `telephonyConfigured:true`. Tests d'appels entrants, fallback voicemail et webhooks signés obligatoires; rapport : [LIGNE-855-MIMT-2026-12-09](LIGNE-855-MIMT-2026-12-09.md).
+
 ## Resoumission Amazon Appstore — 9 décembre 2026
 
 L'état de l'API Amazon et du portail en direct n'a pas pu être revalidé dans cette session. Dernière preuve datée : `docs/GO-LIVE-PORTAIL-2026-12-05.md` relit le 6 décembre (`amazonBilling:true`, `amazonSandbox:false`); déploiement Coolify `35c901e` noté sain le 8 décembre. Contrôle live actuel requis avant la soumission. Détails et blocages : [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md).

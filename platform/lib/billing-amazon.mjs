@@ -37,8 +37,8 @@ const ID = /^[A-Za-z0-9._:=+/-]{1,512}$/u;
 const DAY = 86_400_000;
 const RECHECK = 12 * 3_600_000;
 
-// Ce qu'il faut créer dans la console Amazon (In-App Items) : un abonnement par forfait, une durée par SKU.
-// Six mois = la moitié du prix annuel du site.
+// Les SKU historiques semestriel/annuel restent décodables pour les reçus déjà émis, mais ne figurent pas dans le
+// catalogue offert (AMAZON_OFFERED_SKUS) depuis la décision du propriétaire : Premium mensuel seulement.
 const webAmountFor = (item, interval) => (interval === 'halfyear' ? Math.round(CLIENT_PLANS[item].prices.year / 2) : CLIENT_PLANS[item].prices[interval]);
 export function amazonCatalog() {
   return AMAZON_OFFERED_SKUS.map(sku => {

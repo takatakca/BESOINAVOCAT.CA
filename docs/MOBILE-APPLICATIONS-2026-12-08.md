@@ -1,0 +1,70 @@
+# Mobile et applications — relevé du 8 décembre 2026
+
+Mission de Matt (8 décembre) : BesoinAvocat dans une poche. Fait par Claude (Claude, fil « mission mobile et applications »). Aucun secret ici. Rien n'a été payé, soumis ni signé.
+
+## a) Portail au format téléphone
+
+**Méthode.** Copie locale du portail (`main` d92af3a) avec fournisseur d'identité simulé et comptes fictifs; Chromium en émulation tactile à 390×844 et 360×640. Parcours rejoués : inscription cliente par code, nouveau dossier, ajout de pièce, « Mon dossier est prêt », inscription `/avocat` par code, dossiers prêts, acceptation, retour de la cliente (« Dossier accepté par Me Essai »), puis les pages `/avocats`, `/aide`, `/aide/zoom`, `/demande`, `/conditions`, `/confidentialite`, `/suppression-compte`, `/aide?app=amazon`. Balayage défilant : pour chaque position de la page, tout bouton, lien ou champ chevauché par la bulle d'aide est consigné.
+Le balayage QA existant (`phone`, `pages`) rend « Aucun constat » sur `main`.
+
+**Parcours : aucun blocage.** Tout aboutit; aucune erreur de page; le seul 401 est `/api/me` ou `/api/lawyer/me` avant la connexion (attendu).
+
+**Frictions relevées, avant correction**
+
+| # | Page exacte | Friction |
+|---|---|---|
+| 1 | `/` (accueil, déconnecté), 390 et 360 | La bulle « Besoin d'aide ? » et son robot couvrent « Envoyer un code par courriel », le champ courriel, « Utiliser un mot de passe existant », « Pas encore de compte ? », « Créer mon compte (14 jours gratuits) », « Espace avocat », « Annuaire des cabinets », « Demande guidée », « Conditions », « Supprimer mon compte », la ligne Loi 25. |
+| 2 | `/` après connexion, vues Dossier, Documents, Dossiers, Accueil client | Couvre « Répondre aux questions du domaine », « Envoyer une pièce », « Écrire à mon avocat », « Appel ou vidéo », « Mes rendez-vous », « Vérifier ce code », « Signaler un appel suspect », la pièce du dossier, le champ de recherche. |
+| 3 | `/` cockpit avocat (ccartes) | Couvre « Ouvrir les messages », « Demander une pièce au client », les champs de l'échéance, « Ajouter une échéance », « Envoyer la demande », « Ouvrir l'espace avocat », « Relier un service », « Téléphonie MIMT ». |
+| 4 | `/demande` | Couvre « Créer mon tableau de bord », les domaines (Immobilier, Travail, Fiscalité, Successions, Faillite, Autre…), « Continuer », le lien avocat. |
+| 5 | `/aide/zoom`, `/conditions`, `/suppression-compte` | Couvre des liens (portail.besoinavocat.ca, Zoom App Marketplace, « Supprimer votre compte… », support@takatak.ca). |
+| 6 | `/avocat` (espace avocat) | Aucune bulle : rien à couvrir. |
+| 7 | `/aide`, `/avocats`, `/confidentialite`, `/aide?app=amazon` | Aucun chevauchement. |
+
+**Correction livrée (PR de la branche `claude/mobile-bulle-aide-2026-12-08`).** `platform/public/help-bubble.js` : sur écran étroit (≤ 760 px), la bulle s'efface (opacité 0, aucun clic) tant qu'elle chevauche un bouton, un lien ou un champ, et revient dès que la place est libre. Elle ne disparaît jamais quand son menu ou le guide est ouvert, ou quand elle a le focus clavier. `platform/public/index.html` charge maintenant ce script, ce qui couvre la bulle du portail (`#help-dock`) sans toucher `app.js`. Le bureau est inchangé. Test : `platform/test/help-bubble-yield.test.mjs` (nouveau).
+**Vérifié :** suite `platform/test` 636/636 en local; rejeu à 390×844 : zéro bouton couvert sur toutes les étapes balayées avant l'arrêt de la session (accueil, inscription, code, dossier, pièces, dossiers, prêt, espace avocat, cockpit avocat); à 360×640 : idem jusqu'à l'espace avocat; pages publiques : zéro bouton couvert aux deux tailles. **Non revérifié après correction :** la fin du parcours (acceptation côté cockpit, retour cliente) et la CI de la PR.
+**Limite :** émulation Chromium, pas un téléphone réel.
+
+## b) Applications iOS et Android, Amazon
+
+**Dépôt.** Application Expo SDK 57 dans `mobile/` (version 2.1.0, code Android 101, identifiant `ca.besoinavocat.portail`). Dernière modification de `mobile/` : e200708 (4 décembre). Aucune PR ouverte; la branche mobile vit dans `main` (PR #104, #235, #238 fusionnées).
+**CI « Application native » (`mobile.yml`).** Dernier run : 48036140550 sur `claude/gifted-franklin-dm8mk4` (ddf2a72), succès : check, android, store-kit-windows, ios (compilation simulateur). Run de `main` : 47489891318 (2739091), succès.
+**Artefacts.** `besoinavocat-store-kit`, `besoinavocat-android` et `besoinavocat-ios-simulator` du run 47489891318 valides jusqu'au **4 janvier 2027**. Ceux du run 48036140550 (même code `mobile/`) valent jusqu'au **7 janvier 2027** : à préférer.
+
+**Prêt**
+- Code Amazon IAP, mode `?app=amazon` des pages d'aide et légales, vérification des reçus côté portail : en place.
+- APK Amazon construit avec `-PbesoinavocatStore=amazon`; la CI vérifie que l'APK Amazon porte le récepteur Amazon et que la version Google Play n'en porte aucun.
+- Kit de signature `SIGNER.bat` vérifié sous Linux et Windows avec une clé jetable.
+- Santé de production (lecture publique du 8 décembre) : Amazon facturation ouvert, bac à sable fermé, ligne publique fermée.
+
+**Étapes B.2 à B.9 : une ligne par geste de Matt** (rien n'est fait à sa place)
+1. B.2 Console Amazon › In-App Items : créer Premium (`…premium.mensuel` 63,70 $, `…premium.semestriel` 253,50 $) et Membre (`…membre.mensuel` 24,70 $, `…membre.annuel` 195,00 $), essai 14 jours, prix par marché Canada. Pas de terme Premium annuel (plafond Amazon 399,99 $).
+2. B.3 **Submit IAP** pour les deux abonnements.
+3. B.4 Essais App Tester : poser temporairement `BESOINAVOCAT_AMAZON_RVS_SANDBOX=true` dans Coolify, tester, puis retirer et redéployer.
+4. B.5 Relire `/api/health` : `amazonBilling: true`, `amazonSandbox: false`.
+5. B.6 Copier `AppstoreAuthenticationKey.pem` à la main dans `BESOINAVOCAT\AMAZON` (jamais par un agent).
+6. B.7 Télécharger le kit `besoinavocat-store-kit` (run avant le 4 ou 7 janvier 2027), double-clic sur `SIGNER.bat` avec `signing.keystore` et `signing-key-info.txt` du ZIP PWABuilder.
+7. B.8 Console Amazon : **Replace** par `BesoinAvocat-v2-amazon.apk`.
+8. B.9 Répondre à Amazon dans le fil du refus (texte : `docs/AMAZON-IAP-SETUP.md` §4, point 6), puis **Submit for review**.
+- Google Play : téléverser `BesoinAvocat-v2-google-play.aab` (même clé que PWABuilder, compte organisation, 25 $ US). Geste de Matt.
+- Apple : compte Developer (99 $ US par an, numéro D-U-N-S), Mac ou exécuteur macOS pour signer, TestFlight. Geste de Matt; règle 4.2 à surveiller (voir `docs/APPS-MAGASINS.md` §4).
+
+**Manque ou incohérence relevés**
+- `mobile/README.md` dit « version 2.0.0, code 100 » alors que `app.json` et `LISEZ-MOI.txt` disent 2.1.0 / 101 : texte à corriger (non modifié ici).
+- Aucune soumission en cours côté Google Play ni Apple connue du dépôt.
+- Je n'ai pas pu lire la console Amazon ni les variables Coolify : l'état des articles IAP est **non vérifié**.
+
+## c) Icône et nom : relevé seulement, rien modifié
+
+- **Nom :** « BesoinAvocat » dans `mobile/app.json` (nom, schéma `besoinavocat`), `manifest.webmanifest` (`BesoinAvocat — Portail`, court `BesoinAvocat`), `apple-mobile-web-app-title`, et la fiche des magasins. Les titres de pages portent « BesoinAvocat » partout. Conforme.
+- **Logo, deux formes en usage :** (1) monogramme « b. » bordeaux (icône de l'app, PWA 192/512, favicon, en-têtes de `/avocat`, tuiles des magasins); (2) logotype « Besoinavocat.ca » (`platform/public/brand/besoinavocat-logo.png`, en-tête de l'accueil). Les deux coexistent; **décision à Matt** si une seule forme doit rester.
+- **Icônes de magasin** (`docs/store-assets/`) : `apple-app-icon-1024`, `amazon-icon-114/512`, `huawei-icon-216`, `microsoft-store-logo-300` sont en RGB avec coins arrondis dessinés sur fond noir opaque. Pour Apple, l'icône doit être un carré plein sans transparence ni coins arrondis (iOS arrondit lui-même) : celle de l'app (`mobile/assets/icon.png`) est bien carrée, mais le fichier d'archive Apple est à refaire avant tout dépôt. Google Play et Samsung sont en RGBA transparent. **À autoriser par Matt, par item, avant tout changement.**
+- Mention TAKATAK : aucune dans l'app (règle de séparation); un lien `support@takatak.ca` figure sur `/suppression-compte`, relevé tel quel.
+
+## d) Règle permanente
+Aucun contenu client codé à la main n'a été touché; aucun fichier de `site/`, `www/` ni `wordpress/` n'est modifié.
+
+## Reste
+- Reconnexion de Google Drive (connecteur refusé) : notes non copiées sur Drive.
+- CI de la PR, revue, fusion (geste de Matt ou d'un autre fil).
+- Gestes Amazon B.2 à B.9, Google Play, Apple, décision logo, icône Apple d'archive.

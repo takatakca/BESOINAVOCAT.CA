@@ -2,8 +2,39 @@
 // les sites). L'accueil du portail a déjà la sienne (« Besoin d'aide ? », app.js) : celle-ci ne s'ajoute qu'aux pages
 // d'aide, légales, de l'annuaire et de la demande guidée (/securite et /forfaits restent sans script). Aucun appel réseau, aucun stockage navigateur.
 // Styles posés par le DOM (la politique de sécurité interdit les styles en ligne dans le HTML).
+// 8 décembre 2026 : au format téléphone, la bulle s'efface tant qu'elle couvre un bouton, un lien ou un champ,
+// puis revient dès que la place est libre. Vaut aussi pour la bulle du portail (#help-dock, app.js).
 (() => {
-  if (document.getElementById('ba-help-bubble')) return;
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function' || typeof window.MutationObserver !== 'function' || !document.body) return;
+  const narrow = window.matchMedia('(max-width: 760px)');
+  const BUBBLES = '#help-dock .help-fab, #help-dock .guide-avatar, #ba-help-bubble > button';
+  const ACTIONS = 'a[href], button, input, select, textarea, summary, label';
+  const covers = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0;
+  const update = () => {
+    const bubbles = [...document.querySelectorAll(BUBBLES)];
+    if (!bubbles.length) return;
+    // Menu ou guide ouvert, ou bulle au clavier : on ne la retire jamais sous la main de la personne.
+    const inUse = bubbles.some(b => b.getAttribute('aria-expanded') === 'true' || b === document.activeElement);
+    let blocked = false;
+    if (narrow.matches && !inUse) {
+      const boxes = bubbles.map(b => b.getBoundingClientRect()).filter(r => r.width);
+      for (const el of document.querySelectorAll(ACTIONS)) {
+        if (el.closest('#help-dock, #ba-help-bubble')) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width && boxes.some(box => covers(r, box)) && window.getComputedStyle(el).visibility !== 'hidden') { blocked = true; break; }
+      }
+    }
+    for (const b of bubbles) { b.style.opacity = blocked ? '0' : ''; b.style.pointerEvents = blocked ? 'none' : ''; }
+  };
+  let timer = 0;
+  const schedule = () => { if (!timer) timer = window.setTimeout(() => { timer = 0; update(); }, 80); };
+  for (const type of ['scroll', 'resize', 'focusin', 'focusout', 'transitionend', 'animationend', 'load']) window.addEventListener(type, schedule, true);
+  new window.MutationObserver(schedule).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'open', 'class', 'aria-expanded'] });
+  schedule();
+})();
+(() => {
+  // L'accueil du portail a sa propre bulle (#help-dock).
+  if (document.getElementById('ba-help-bubble') || document.getElementById('help-dock')) return;
   let amazon = false;
   try { amazon = new URLSearchParams(location.search).get('app') === 'amazon'; } catch { amazon = false; }
   const fr = !/^en\b/u.test(document.documentElement.lang || 'fr');

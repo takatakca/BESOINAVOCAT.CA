@@ -1,3 +1,11 @@
+## Re-vérification DocuSign / QuickBooks — 9 décembre 2026, 21:47 UTC
+
+PR #269 (`chatgpt/docusign-quickbooks-audit-2026-12-09`, SHA `b4e3d32122c8861438e1b3364159d94fc0405636`) reste ouverte et non fusionnée. Checks GitHub : platform, qa-sweep, storefront, validate et chromium = **5/5 success**; Cursor Approval Agent = neutral (ne démarre pas : solde prépayé Cursor épuisé); statut combiné = `pending`. Aucun paiement/merge/deploy.
+
+Relecture code confirmée : DocuSign dispose du flux enveloppe/suivi/void/PDF signé + certificat, Connect HMAC-SHA256 Base64 sur corps brut (headers 1–5), déduplication et mise à jour du dossier; tests locaux simulés uniquement. La doc historique `docs/INTEGRATIONS.md` est en retard et décrit encore DocuSign « connexion seulement ». QuickBooks reste `connect_only`, actions vides; OAuth Intuit `com.intuit.quickbooks.accounting`, realmId + CompanyInfo vérifiés, jetons chiffrés/révocation, mais aucune opération métier client/facture/paiement/écriture/rapprochement implémentée dans le code consulté. Environnements sandbox par défaut, production explicitement requise (lot 109).
+
+Production DocuSign/QuickBooks non vérifiée; aucun secret consulté, aucun fournisseur/Coolify modifié, aucune signature/facture/paiement réel. Google Drive `DISABLED_BY_ADMIN`, GitHub seulement. Mission NON TERMINÉE; courriel TERMINÉ non envoyé. Rapport complet : `docs/DOCUSIGN-QUICKBOOKS-2026-12-09.md`.
+
 ## DocuSign / QuickBooks — audit de finalisation du 9 décembre 2026
 
 **NON TERMINÉ — aucun flux fournisseur certifié LIVE.** Rapport complet : [DOCUSIGN-QUICKBOOKS-2026-12-09](DOCUSIGN-QUICKBOOKS-2026-12-09.md). Audit du code et des notes : DocuSign possède l’envoi d’enveloppe, le suivi, Connect HMAC et le retour PDF + certificat, mais les preuves de production (Go-Live, clés, HMAC, signature réelle, retour au dossier) manquent. QuickBooks est `connect_only` : OAuth/realmId seulement; clients, factures, paiements, écritures et rapprochement ne sont pas implémentés dans le code courant consulté. Le bac à sable doit rester éteint côté clients (lot 109). L’endpoint public `/api/health` n’a pas été lisible par l’outil de cette session; aucun état LIVE ne peut être affirmé.

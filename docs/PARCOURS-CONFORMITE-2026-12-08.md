@@ -60,7 +60,7 @@
 
 Décisions de Matt reçues : **mode invité tel quel** (l'avocat prévisualise sans compte et crée son espace avocat pour ouvrir les pièces); **bascule PostgreSQL** lancée par la session construction, hors de ce fil.
 
-**Revérifié en production publique, sans session (06:30–06:45 UTC)** :
+**Revérifié en production publique, sans session (06:23–06:32 UTC)** :
 - `/privacy` et `/privacidad` en ligne (200); les pages servies étaient identiques octet pour octet aux fichiers de `main` avant cette relecture.
 - Sélecteur FR/EN/ES présent sur les 15 pages publiques, au bureau (1440 px) et au téléphone (390 px); aucune requête vers un tiers, aucun témoin et aucun stockage avant une action.
 - Fenêtre FIRST10 pour un visiteur non inscrit : s'ouvre vers 16 s (jamais avant 10 s), en français (fr-CA), anglais (en-US) et espagnol (es-MX) selon le navigateur, annonce « 10 % » et le code FIRST10; « Créer mon dossier » ouvre le formulaire d'inscription; une fois fermée, elle ne revient pas pendant la même visite; rien n'est stocké à la fermeture.

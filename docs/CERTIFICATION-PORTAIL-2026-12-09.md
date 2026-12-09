@@ -72,3 +72,11 @@ Sources concurrentes : Dossio, sections produit, sécurité, prix, comparaison e
 ## Règle de clôture
 
 Aucun envoi à un avocat, aucune ouverture de données réelles, aucune annonce de certification et aucun courriel « TERMINÉ » tant que les critères critiques ne sont pas verts avec preuves de production et relecture indépendante. Aucun achat, paiement, mot de passe, secret ou donnée client n'a été utilisé dans cet audit.
+
+
+## Recontrôle documentaire et état de livraison
+
+- Relecture croisée du rapport et des six notes de statut effectuée avant ouverture de la PR documentaire.
+- La racine du portail a été relue une seconde fois : centre de commandement visible et « Connexion non activée ». Les ouvertures web directes de /api/health, /invitation, /privacy, /privacidad, /log-in/ et /confidentialite ont toutes été refusées par l'outil (« URL is not accessible via this tool »); cela ne constitue pas une preuve de réponse HTTP 4xx/5xx du serveur.
+- La PR documentaire #270 est ouverte en brouillon : https://github.com/takatakca/BESOINAVOCAT.CA/pull/270. HEAD de branche : a19409c30e39001db28be537e4f319519a556d8e. Au moment du contrôle, aucune exécution Actions et aucun statut de commit n'étaient retournés pour cet événement; la validation CI de cette PR n'est donc pas acquise.
+- Aucune seconde personne indépendante n'a rejoué les essais; la relecture croisée de documents par cette session ne remplace pas cette exigence.

@@ -111,14 +111,27 @@ export function createStructuredSearch({ db, access, audit, publicDocument }) {
     const allTerms = input.terms.map(() => termClause).join(' AND ');
     const anyBody = input.terms.map(() => 'instr(f.body,?)>0').join(' OR ');
     const termParams = input.terms.flatMap(term => [term, term, term, term]);
+    // Classement (certification passe 1, 2026-12-08) : avant, les résultats étaient triés
+    // par dossier / pièce / page, sans aucune pertinence — le document cherché par son nom
+    // (« 25 engagements », « Dossier financier et négociation A-Z ») se retrouvait enterré
+    // sous les correspondances de texte (position 26/27). Rang : 0 titre identique à la
+    // requête pliée, 1 titre qui commence par la requête, 2 titre qui contient tous les
+    // termes, 3 titre qui contient au moins un terme, 4 texte seul. À rang égal, la
+    // première occurrence du premier terme dans le titre, puis l'ordre stable
+    // (dossier, pièce, page) pour une pagination déterministe.
+    const foldedQuery = normalizeSearch(input.query);
+    const nameHasAll = input.terms.map(() => 'instr(ba_fold(d.name),?)>0').join(' AND ');
+    const nameHasAny = input.terms.map(() => 'instr(ba_fold(d.name),?)>0').join(' OR ');
+    const rankExpr = `CASE WHEN ba_fold(d.name)=? THEN 0 WHEN instr(ba_fold(d.name),?)=1 THEN 1 WHEN ${nameHasAll} THEN 2 WHEN ${nameHasAny} THEN 3 ELSE 4 END`;
+    const rankParams = [foldedQuery, foldedQuery, ...input.terms, ...input.terms, input.terms[0]];
     const pageRows = sql(`SELECT p.*,f.body AS foldedBody,d.name,d.sourceReference,d.mimeType,d.sha256,c.title AS caseTitle,i.category,i.sourceDocumentId
       FROM document_pages p JOIN documents d ON d.id=p.documentId AND d.tenantId=p.tenantId AND d.caseId=p.caseId
       JOIN search_folded_pages f ON f.tenantId=p.tenantId AND f.caseId=p.caseId AND f.documentId=p.documentId AND f.ordinal=p.ordinal
-      ${scoped} AND (${anyBody}) AND ${allTerms} ORDER BY c.id,d.id,p.ordinal`);
+      ${scoped} AND (${anyBody}) AND ${allTerms} ORDER BY ${rankExpr},instr(ba_fold(d.name),?),c.id,d.id,p.ordinal`);
     const documentRows = sql(`SELECT d.*,f.body AS foldedBody,c.title AS caseTitle,i.category,i.sourceDocumentId FROM documents d
       JOIN search_folded_documents f ON f.tenantId=d.tenantId AND f.caseId=d.caseId AND f.documentId=d.id
-      ${scoped} AND ${allTerms} ORDER BY c.id,d.id`);
-    const results = [], pageMatches = new Set(), publicDocs = new Map();
+      ${scoped} AND ${allTerms} ORDER BY ${rankExpr},instr(ba_fold(d.name),?),c.id,d.id`);
+    const results = [], publicDocs = new Map();
     let skipped = 0, hasMore = false;
     const matches = fields => input.mode === 'literal' ? fields.some(field => field.value.includes(input.terms[0]))
       : input.terms.every(term => fields.some(field => field.value.includes(term)));
@@ -139,25 +152,49 @@ export function createStructuredSearch({ db, access, audit, publicDocument }) {
       if (results.length === input.limit) { hasMore = true; return false; }
       results.push(await produce()); return true;
     };
-    for await (const row of (await pageRows.iterate(...params, ...input.terms, ...termParams))) {
+    // Fusion des deux flux (pages, puis documents) par le même rang que le tri SQL :
+    // sans elle, une correspondance de nom (document) arrivait toujours après toutes
+    // les correspondances de texte (pages), même mieux classée. Chaque flux ne retient
+    // que offset + limit + 1 candidats — le +1 sert de témoin pour hasMore.
+    const rankOf = name => { const folded = normalizeSearch(name); if (folded === foldedQuery) return 0; if (folded.startsWith(foldedQuery)) return 1; if (input.terms.every(term => folded.includes(term))) return 2; if (input.terms.some(term => folded.includes(term))) return 3; return 4; };
+    const titlePosOf = name => { const pos = normalizeSearch(name).indexOf(input.terms[0]); return pos < 0 ? 0 : pos + 1; };
+    const wanted = input.offset + input.limit + 1;
+    const candidates = [];
+    for await (const row of (await pageRows.iterate(...params, ...input.terms, ...termParams, ...rankParams))) {
       const folded = row.foldedBody, fields = [...metadataFields(row), { source: 'page_text', value: folded }];
       // A metadata-only hit must not fabricate a page citation.
       if (!input.terms.some(term => folded.includes(term)) || !matches(fields)) continue;
-      pageMatches.add(row.documentId);
-      if (!await append(async () => ({ ...await publicResult(row), excerpt: excerpt(row.text, folded, input.terms), matchSources: matchSources(fields),
-        citation: { documentId: row.documentId, sourceDocumentId: row.sourceDocumentId || null, sha256: row.sha256,
-          ordinal: row.ordinal, page: row.pageNumber, unitKind: row.mimeType === 'application/pdf' ? 'pdf_page' : 'logical_unit',
-          method: row.method, ocrToVerify: /ocr/iu.test(row.method), extractionVerified: false,
-          pagesUrl: `/api/cases/${row.caseId}/documents/${row.documentId}/pages?offset=${row.ordinal - 1}&limit=1` } }))) break;
+      candidates.push({ rank: rankOf(row.name), titlePos: titlePosOf(row.name), caseId: row.caseId, docId: row.documentId, ordinal: row.ordinal, kind: 0, row });
+      if (candidates.length >= wanted) break;
     }
-    if (!hasMore) for await (const row of (await documentRows.iterate(...params, ...termParams))) {
-      if (pageMatches.has(row.id)) continue;
+    const pageCandidates = candidates.length;
+    for await (const row of (await documentRows.iterate(...params, ...termParams, ...rankParams))) {
       const folded = row.foldedBody;
       const fields = [...metadataFields(row), { source: 'extracted_text', value: folded }];
       if (!matches(fields)) continue;
-      if (!await append(async () => ({ ...await publicResult(row), citation: null, matchSources: matchSources(fields),
-        excerpt: input.terms.some(term => folded.includes(term)) ? excerpt(row.extractedText, folded, input.terms)
-          : 'Correspondance dans le nom, la catégorie ou la référence. Consulter la pièce originale.' }))) break;
+      candidates.push({ rank: rankOf(row.name), titlePos: titlePosOf(row.name), caseId: row.caseId, docId: row.id, ordinal: 0, kind: 1, row });
+      if (candidates.length - pageCandidates >= wanted) break;
+    }
+    candidates.sort((a, b) => a.rank - b.rank || a.titlePos - b.titlePos || (a.caseId < b.caseId ? -1 : a.caseId > b.caseId ? 1 : 0) || (a.docId < b.docId ? -1 : a.docId > b.docId ? 1 : 0) || a.kind - b.kind || a.ordinal - b.ordinal);
+    const emitted = new Set();
+    for (const candidate of candidates) {
+      if (candidate.kind === 1 && emitted.has(candidate.docId)) continue;
+      const row = candidate.row;
+      emitted.add(candidate.docId);
+      if (candidate.kind === 0) {
+        const folded = row.foldedBody, fields = [...metadataFields(row), { source: 'page_text', value: folded }];
+        if (!await append(async () => ({ ...await publicResult(row), excerpt: excerpt(row.text, folded, input.terms), matchSources: matchSources(fields),
+          citation: { documentId: row.documentId, sourceDocumentId: row.sourceDocumentId || null, sha256: row.sha256,
+            ordinal: row.ordinal, page: row.pageNumber, unitKind: row.mimeType === 'application/pdf' ? 'pdf_page' : 'logical_unit',
+            method: row.method, ocrToVerify: /ocr/iu.test(row.method), extractionVerified: false,
+            pagesUrl: `/api/cases/${row.caseId}/documents/${row.documentId}/pages?offset=${row.ordinal - 1}&limit=1` } }))) break;
+      } else {
+        const folded = row.foldedBody;
+        const fields = [...metadataFields(row), { source: 'extracted_text', value: folded }];
+        if (!await append(async () => ({ ...await publicResult(row), citation: null, matchSources: matchSources(fields),
+          excerpt: input.terms.some(term => folded.includes(term)) ? excerpt(row.extractedText, folded, input.terms)
+            : 'Correspondance dans le nom, la catégorie ou la référence. Consulter la pièce originale.' }))) break;
+      }
     }
     await audit(user, input.caseId, 'documents.structured_search', null, { mode: input.mode, resultCount: results.length, offset: input.offset, limit: input.limit, hasMore });
     return { query: input.query, mode: input.mode, terms: input.terms, results, offset: input.offset, limit: input.limit,

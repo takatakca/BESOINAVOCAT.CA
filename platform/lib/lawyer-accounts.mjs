@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { toDatabase } from './db.mjs';
 import { HttpError, displayName, externalIdentifier, fields, identifier, invalid, text } from './validation.mjs';
-import { validDomains } from './case-matching.mjs';
+import { validDomains, CASE_DOMAINS } from './case-matching.mjs';
 
 // Espace avocat : inscription libre d'un avocat, essai gratuit, et rattachement aux dossiers de ses clients.
 //
@@ -18,6 +18,10 @@ const INVITATION_TTL_MS = 14 * 86_400_000;
 const INVITATION_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sans 0/O ni 1/I
 const MAX_JOIN_ATTEMPTS = 10;
 const JOIN_WINDOW_MS = 15 * 60_000;
+// Mode invité (phase 2, docs/INVITATION-GUEST-2026-12-08.md) : mêmes bornes que le join, appliquées en plus
+// par appelant (adresse réseau) pour freiner le devinage d'un code depuis une seule adresse.
+const MAX_GUEST_ATTEMPTS = 10;
+const GUEST_WINDOW_MS = 15 * 60_000;
 const ROLES = ['owner', 'lawyer', 'client'];
 const hash = value => createHash('sha256').update(value).digest('hex');
 const normalizeEmail = value => text(value, 'Adresse courriel', 320).trim().toLowerCase();
@@ -75,6 +79,47 @@ export function createLawyerAccounts({ db, store, audit, config = lawyerAccounts
   const now = () => new Date(clock()).toISOString();
   const transaction = fn => db.transaction(fn);
   const joinAttempts = new Map();
+  const guestAttempts = new Map();
+  const guestCallerAttempts = new Map();
+  const guestBrief = async (tenantId, caseId) => {
+    // Ce que l'invité lit avant d'accepter : titre, domaine, résumé, nombre de pièces, état — jamais les pièces,
+    // jamais l'identité de la personne cliente (même projection que les dossiers prêts de /api/lawyer/ready-cases).
+    const query = `SELECT c.title, c.reference, p.domain, p.summary, p.status, p.readyAt,
+        (SELECT COUNT(*) FROM documents d WHERE d.tenantId=c.tenantId AND d.caseId=c.id) AS documents
+      FROM cases c LEFT JOIN case_profiles p ON p.tenantId=c.tenantId AND p.caseId=c.id
+      WHERE c.tenantId=? AND c.id=?`;
+    let row = null;
+    try { row = await sql(query).get(tenantId, caseId); }
+    catch { row = await sql('SELECT title, reference FROM cases WHERE tenantId=? AND id=?').get(tenantId, caseId); }
+    if (!row) return null;
+    const domain = row.domain ?? null;
+    return { title: row.title, reference: row.reference ?? null, domain, domainLabel: domain ? (CASE_DOMAINS.find(d => d.id === domain)?.label ?? null) : null,
+      summary: row.summary ?? '', documents: Number(row.documents) || 0, status: row.status ?? 'preparation', readyAt: row.readyAt ?? null };
+  };
+  // Une entrée invité ne brûle JAMAIS le code : l'aperçu est une lecture, l'acceptation invité une intention
+  // journalisée. Seul le join authentifié (espace avocat) marque usedAt, comme avant. Voir la fiche de la phase 2.
+  const guestRefused = () => new HttpError(404, 'INVITATION_INVALID', 'Ce lien d’invitation est inconnu, expiré, révoqué ou déjà utilisé.');
+  const guestTake = (caller, codeHash) => {
+    const at = clock();
+    const perCode = (guestAttempts.get(codeHash) ?? []).filter(t => at - t < GUEST_WINDOW_MS);
+    const perCaller = (guestCallerAttempts.get(caller) ?? []).filter(t => at - t < GUEST_WINDOW_MS);
+    if (perCode.length >= MAX_GUEST_ATTEMPTS || perCaller.length >= MAX_GUEST_ATTEMPTS) throw new HttpError(429, 'GUEST_RATE_LIMIT', 'Trop d’essais. Réessayez dans quelques minutes.');
+    perCode.push(at); guestAttempts.set(codeHash, perCode);
+    perCaller.push(at); guestCallerAttempts.set(caller, perCaller);
+    if (guestAttempts.size > 4096) for (const [k, list] of guestAttempts) if (!list.some(t => at - t < GUEST_WINDOW_MS)) guestAttempts.delete(k);
+    if (guestCallerAttempts.size > 4096) for (const [k, list] of guestCallerAttempts) if (!list.some(t => at - t < GUEST_WINDOW_MS)) guestCallerAttempts.delete(k);
+    return () => { guestAttempts.delete(codeHash); guestCallerAttempts.delete(caller); };
+  };
+  const lookupGuest = async (code, caller) => {
+    let normalized = '';
+    try { normalized = normalizeCode(code); } catch { throw guestRefused(); }
+    if (!/^[A-Z2-9]{8}$/u.test(normalized)) throw guestRefused();
+    const codeHash = hash(normalized);
+    const clearAttempts = guestTake(caller, codeHash);
+    const row = await sql('SELECT * FROM case_invitations WHERE codeHash=?').get(codeHash);
+    if (!row || row.usedAt || row.revokedAt || Date.parse(row.expiresAt) <= clock()) throw guestRefused();
+    return { row, clearAttempts };
+  };
 
   function profileInput(body, required = ['name']) {
     fields(body, ['name', 'barNumber', 'firm', 'domains'], required);
@@ -234,7 +279,30 @@ export function createLawyerAccounts({ db, store, audit, config = lawyerAccounts
         return { case: { id: item.id, title: item.title, reference: item.reference, createdAt: item.createdAt, createdBy: item.createdBy, role: item.role }, alreadyMember: Boolean(existing) };
       });
     },
-    clear() { joinAttempts.clear(); },
+    clear() { joinAttempts.clear(); guestAttempts.clear(); guestCallerAttempts.clear(); },
+    // Mode invité (phase 2) : l'avocat ouvre le lien reçu par courriel, sans session ni compte. La consultation
+    // est journalisée (`invitation.viewed`, sans le code ni l'adresse appelante); le code reste ouvert.
+    async validateGuest(code, { caller = 'unknown' } = {}) {
+      await ensureColumns();
+      const { row, clearAttempts } = await lookupGuest(code, caller);
+      const brief = await guestBrief(row.tenantId, row.caseId);
+      if (!brief) throw guestRefused();
+      await audit({ tenantId: row.tenantId, subject: 'guest' }, row.caseId, 'invitation.viewed', row.id, {});
+      clearAttempts();
+      return { invitation: { id: row.id, caseId: row.caseId, role: row.role, createdAt: row.createdAt, expiresAt: row.expiresAt, status: 'open' }, case: brief };
+    },
+    // L'invité dit « j'accepte ce dossier » : intention journalisée (`invitation.guest_accepted`), code toujours
+    // ouvert — les pièces ne s'ouvrent qu'après la création de l'espace avocat et le join, qui seul brûle le code.
+    async acceptGuest(code, { caller = 'unknown' } = {}) {
+      await ensureColumns();
+      const { row, clearAttempts } = await lookupGuest(code, caller);
+      const brief = await guestBrief(row.tenantId, row.caseId);
+      if (!brief) throw guestRefused();
+      if (brief.status === 'accepte') throw new HttpError(409, 'CASE_ACCEPTED', 'Ce dossier a déjà été accepté par un avocat.');
+      await audit({ tenantId: row.tenantId, subject: 'guest' }, row.caseId, 'invitation.guest_accepted', row.id, {});
+      clearAttempts();
+      return { accepted: true, invitation: { id: row.id, caseId: row.caseId, role: row.role, createdAt: row.createdAt, expiresAt: row.expiresAt, status: 'open' }, case: brief, code: `AV-${normalizeCode(code).slice(0, 4)}-${normalizeCode(code).slice(4, 8)}` };
+    },
     // Lot 58 : file de vérification des avocats (équipe de soutien seulement; le contrôle d'accès est fait par l'appelant).
     async barQueue(agent) {
       await ensureColumns();

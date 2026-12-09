@@ -75,3 +75,10 @@ Aucun contenu client codé à la main n'a été touché; aucun fichier de `site/
 - **Production :** le correctif n'est PAS déployé. `/help-bubble.js` en ligne n'a pas la nouvelle logique et `/` ne charge pas ce script. Le déploiement Coolify part des fusions dans `main`; celui de `main` (6011fce) était en attente ou annulé à la lecture.
 - **Rejeu sur le site en ligne (lecture seule, aucun compte créé), 390×844 :** la bulle couvre encore des boutons ou champs sur `/` (accueil), `/avocat` (champs et boutons d'inscription et de connexion), `/demande` (domaines), `/conditions` et `/suppression-compte` (liens). `/aide` : aucun. À 360×640 : le rejeu a été interrompu par le délai d'attente, non revérifié.
 - **Décision pour Matt (ou le fil qui fusionne) :** fusionner la PR #255 déclenche un déploiement en production; je ne l'ai pas fait. Après le déploiement, relancer ce rejeu : résultat attendu, aucun bouton couvert.
+
+## Contrôle du 9 décembre 2026, 16 h 50 (heure de l'Est) — ÉCRAN 7 Mobile
+
+- **PR #255 :** ouverte, non fusionnée. Tête 56f1c8b : CI verte (platform, chromium, validate, qa-sweep, storefront); seul le routeur « Cursor Approval Agent » reste neutre. Une vérification indépendante la déclare approuvée et réserve la fusion à Matt.
+- **Production :** `main` est à 809d16b (déployé, succès), sans la PR #255. `/help-bubble.js` en ligne n'a toujours pas la nouvelle logique et l'accueil ne la charge pas. Le correctif n'est donc PAS en production.
+- **Sans déploiement :** rejeu de la tête de la PR en local à 360×640 : zéro bouton couvert sur 9 étapes (accueil, inscription, code, bienvenue, nouveau dossier, dossier, pièces, dossiers, accueil connecté). Fin du parcours (acceptation avocat, retour cliente) non atteinte dans le délai.
+- **Barrière restante :** fusion de la PR #255 (geste de Matt), puis rejeu sur le site en ligne à 390×844 et 360×640.

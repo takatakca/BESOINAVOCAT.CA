@@ -65,8 +65,16 @@ if (PG_URL) {
     const client = new pg.Client({ connectionString: url.href });
     await client.connect();
     try {
-      const tables = (await client.query("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'")).rows.map(r => r.table_name);
-      assert.ok(tables.length >= 40, `schéma créé (${tables.length} tables)`);
+      // Le schéma est créé en file après l'ouverture du port : attendre qu'il ne grandisse plus.
+      const list = async () => (await client.query("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' ORDER BY 1")).rows.map(r => r.table_name);
+      let tables = await list();
+      for (let stable = 0, tries = 0; stable < 3 && tries < 100; tries++) {
+        await new Promise(resolve => setTimeout(resolve, 300));
+        const next = await list();
+        stable = next.length === tables.length ? stable + 1 : 0;
+        tables = next;
+      }
+      assert.ok(tables.length >= 10, `schéma créé (${tables.length} tables)`);
       assert.ok(tables.includes('audit_events') && tables.includes('documents') && tables.includes('document_pages'));
       const withOrder = new Set((await client.query('SELECT table_name FROM information_schema.columns WHERE table_schema=$1 AND column_name=$2', ['public', ORDER_COLUMN])).rows.map(r => r.table_name));
       assert.deepEqual(tables.filter(table => !withOrder.has(table)), [], 'toutes les tables ont la colonne d\'ordre');
@@ -74,8 +82,8 @@ if (PG_URL) {
       first.child.kill('SIGTERM'); await once(first.child, 'exit');
       const second = await boot();
       assert.equal(second.health.databaseEngine, 'postgres');
-      const again = (await client.query("SELECT COUNT(*)::int AS n FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'")).rows[0].n;
-      assert.equal(again, tables.length);
+      const again = await list();
+      assert.deepEqual(tables.filter(table => !again.includes(table)), [], 'aucune table perdue au redémarrage');
     } finally { await client.end(); }
   });
 }

@@ -34,21 +34,25 @@ Google Drive est désactivé par l'administrateur (`DISABLED_BY_ADMIN`) : aucune
 
 Avant de revendiquer la complétude, réaliser une matrice E2E distincte client/avocat : OTP réel de test, création dossier, ajout photo/PDF, préparation, recherche d'avocat, demande et réservation de rendez-vous, confirmation/annulation, paiement sandbox autorisé, messages bidirectionnels, notifications push reçues et ouverture du bon dossier. Aucun vrai dossier client ne doit servir de test.
 
-## 3. Concurrent direct — JuriGo
+## 3. Concurrent direct mobile — SHAWWIR
 
-Concurrent retenu : **JuriGo**, service canadien de mise en relation avocat-client. Sa page publique décrit un parcours mobile-friendly en trois étapes : expliquer la situation, transmission à des avocats correspondant aux critères, puis prise de contact; elle annonce plus de 1 700 cabinets partenaires et affiche une note de 4,6/5 basée sur 1 371 avis Google (chiffres publiés par JuriGo, non audités indépendamment).
+Concurrent retenu : **SHAWWIR**, application de marketplace juridique publiée sur Google Play et l'App Store; son éditeur est basé à Laval (adresse affichée dans la fiche Google Play). Il s'agit d'un concurrent direct plus pertinent qu'un simple annuaire Web.
 
-Source : https://jurigo.ca/en/
+Sources publiques consultées :
+- Google Play, app client SHAWWIR : https://play.google.com/store/apps/details?id=com.shawir.shawirclinet — fiche consultée le 9 décembre; annonce 5K+ téléchargements, mise à jour récente (4 novembre 2026 dans la fiche anglaise), recherche/mise en relation avec des avocats et réservation; la fiche Google Play déclare « Data isn't encrypted » et indique collecte possible de renseignements personnels, photos et vidéos. Ce sont des déclarations du développeur, pas un audit indépendant.
+- App Store, app client SHAWWIR : https://apps.apple.com/bt/app/shawwir/id6746383137 — iPhone/iPad, description de marketplace juridique et historique mentionnant filtres (genre, zones, notes et honoraires) ainsi qu'un assistant IA; la fiche indique qu'il n'y a pas assez d'avis pour afficher une note.
+- App Store, SHAWWIR LAWYER : https://apps.apple.com/us/app/shawwir-lawyer/id6746719200 — app professionnelle : inscription et vérification avocat, réception des demandes de consultation et rendez-vous en cabinet, suivi des revenus et paiements; pas assez d'avis pour une note.
+- Google Play, SHAWWIR Lawyer : https://play.google.com/store/apps/details?id=com.shawir.shawirlawyer — app professionnelle distincte, 1K+ téléchargements dans la fiche consultée.
 
-Comparaison de positionnement :
-- JuriGo met en avant la découverte et la mise en relation avec un professionnel; c'est le différentiel le plus important à combler dans l'app native BesoinAvocat.
-- BesoinAvocat se distingue par la préparation du dossier, l'organisation des pièces, les échanges client-avocat, les échéances et l'espace avocat.
-- Écart de produit à combler : annuaire natif avec filtres par domaine, région/langue, profils détaillés, indicateurs de vérification du Barreau et demande de consultation; il faut alimenter ces données depuis une source autorisée et à jour.
-- Écart de confiance : recueillir et afficher des avis authentiques, vérifiables et modérés, sans inventer de note ni de témoignage.
-- Écart de conversion : rendez-vous natifs avec disponibilités, confirmation et rappels. Aucun flux natif complet n'est certifié ici.
-- Les chiffres d'avis de JuriGo sont une déclaration de sa page; aucune note App Store/Google Play vérifiable pour l'app BesoinAvocat n'a été trouvée lors de cette reprise.
+**Avis et positionnement :** aucune note publique agrégée n'est affichée sur les fiches Apple consultées (pas assez d'avis); Google Play affiche les téléchargements mais le résultat consulté ne fournit pas de note chiffrée. Ne pas fabriquer de score. Les fiches mettent l'accent sur la découverte d'avocats, les filtres, la demande de consultation, la réservation et un parcours professionnel séparé.
 
-Il ne faut pas copier les données, avis, textes ou marques du concurrent. Construire les capacités propres de BesoinAvocat et faire valider les règles de référencement et de vérification des avocats.
+**Comparaison produit / UX à partir des fiches des magasins (pas un test tactile indépendant de l'app SHAWWIR) :**
+- SHAWWIR couvre le haut de l'entonnoir : rechercher et filtrer des avocats, demander une consultation, réserver; il sépare l'expérience client et l'outil professionnel.
+- BesoinAvocat natif couvre davantage la préparation et le suivi du dossier : pièces, préparation structurée, échanges, échéances et acceptation d'un dossier.
+- Écarts prioritaires BesoinAvocat : (1) annuaire natif et filtres par domaine/région/langue; (2) profils professionnels avec preuve de vérification du Barreau et données actualisées; (3) demande de consultation et créneaux avec confirmation/annulation; (4) notifications transactionnelles; (5) expérience professionnelle dédiée pour recevoir et traiter les demandes.
+- Différenciation à conserver : préparation documentaire avant la rencontre, provenance des pièces, échanges rattachés au dossier et continuité du suivi après l'acceptation.
+- Sécurité : la fiche Google Play de SHAWWIR déclare que les données ne sont pas chiffrées. BesoinAvocat doit maintenir une déclaration exacte et démontrer le chiffrement en transit et la protection au repos; ne jamais déduire une sécurité supérieure sans preuve.
+- Ne copier ni les données, ni les avis, ni les textes, ni les marques du concurrent. Toute donnée d'avocat doit provenir d'une source autorisée et à jour; aucun avis ne doit être inventé.
 
 ## 4. Publication des magasins et appareils
 

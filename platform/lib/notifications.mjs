@@ -3,15 +3,8 @@ import { toDatabase } from './db.mjs';
 import { HttpError, fields, invalid, text } from './validation.mjs';
 import { sendSmtp } from './smtp.mjs';
 
-// Courriels d'avis. The portal knows people only by their identity subject, so each person who wants email notices
-// gives an address in Réglages, consents, and confirms it with a six-digit code sent to it. Notices say only that
-// something is waiting in the portal: no client name, no case title, no document name, nothing of the file. They are
-// sent through an email API (Resend), never more than one notice of a kind per case and person every 10 minutes, and
-// never more than 20 per person per day. Each send is recorded (kind, case, status, never the content). Off unless
-// BESOINAVOCAT_EMAIL_PROVIDER, _EMAIL_API_KEY, _EMAIL_FROM and APP_ORIGIN are set.
-// 7 décembre 2026 (consigne du propriétaire : « courriel = SMTP seulement, jamais Resend ») : l'envoi par SMTP est ajouté
-// par-dessus. Dès que BESOINAVOCAT_SMTP_HOST, _SMTP_USER et _SMTP_PASSWORD sont posés (avec _EMAIL_FROM et APP_ORIGIN),
-// le portail envoie par SMTP et n'appelle plus jamais Resend, même si l'ancienne configuration Resend est encore là.
+// Avis génériques, sans contenu de dossier. SMTP exclusivement, sans repli HTTP.
+// Consentement, confirmation de l'adresse et limites d'envoi restent inchangés.
 // Port 465 = TLS direct; tout autre port exige STARTTLS (lib/smtp.mjs).
 const EMAIL = /^[^\s@<>()[\]\\,;:"]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/u;
 const FROM = /^(?:[^<>\r\n"]{1,80} )?<?[^\s@<>]{1,64}@[A-Za-z0-9.-]{3,253}>?$/u;
@@ -69,15 +62,8 @@ export function notificationConfiguration(env = process.env) {
   try { const u = new URL(env.APP_ORIGIN || ''); if (u.protocol === 'https:' || u.hostname === '127.0.0.1' || u.hostname === 'localhost') origin = u.origin; } catch { origin = null; }
   const from = typeof env.BESOINAVOCAT_EMAIL_FROM === 'string' && FROM.test(env.BESOINAVOCAT_EMAIL_FROM.trim()) ? env.BESOINAVOCAT_EMAIL_FROM.trim() : null;
   const smtp = smtpConfiguration(env);
-  if (smtp.requested || env.BESOINAVOCAT_EMAIL_PROVIDER !== 'resend') {
-    const missing = [...smtp.missing, !from && 'BESOINAVOCAT_EMAIL_FROM', !origin && 'APP_ORIGIN'].filter(Boolean);
-    return Object.freeze({ configured: missing.length === 0, provider: 'smtp', apiKey: null, smtp: missing.length === 0 ? smtp.settings : null, from, origin, missing });
-  }
-  // Ancienne voie (Resend), gardée seulement tant que le SMTP n'est pas posé.
-  const provider = 'resend';
-  const apiKey = typeof env.BESOINAVOCAT_EMAIL_API_KEY === 'string' && /^[\x21-\x7e]{8,512}$/u.test(env.BESOINAVOCAT_EMAIL_API_KEY) ? env.BESOINAVOCAT_EMAIL_API_KEY : null;
-  const missing = [!apiKey && 'BESOINAVOCAT_EMAIL_API_KEY', !from && 'BESOINAVOCAT_EMAIL_FROM', !origin && 'APP_ORIGIN'].filter(Boolean);
-  return Object.freeze({ configured: missing.length === 0, provider, apiKey, from, origin, missing });
+  const missing = [...smtp.missing, !from && 'BESOINAVOCAT_EMAIL_FROM', !origin && 'APP_ORIGIN'].filter(Boolean);
+  return Object.freeze({ configured: missing.length === 0, provider: 'smtp', apiKey: null, smtp: missing.length === 0 ? smtp.settings : null, from, origin, missing });
 }
 
 const HOST = /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/u;
@@ -93,7 +79,7 @@ export function smtpConfiguration(env = process.env) {
   return { requested, missing, settings: missing.length ? null : Object.freeze({ host, port, secure: port === 465, user, password }) };
 }
 
-export function createNotifications({ db, audit, config = notificationConfiguration({}), fetch: fetchImpl = globalThis.fetch, smtpSend = sendSmtp, clock = Date.now, log = () => {} }) {
+export function createNotifications({ db, audit, config = notificationConfiguration({}), smtpSend = sendSmtp, clock = Date.now, log = () => {} }) {
   db = toDatabase(db);
   if (!db || typeof audit !== 'function') throw new Error('Notifications require db and audit');
   db.exec(`
@@ -139,20 +125,10 @@ export function createNotifications({ db, audit, config = notificationConfigurat
     const leave = stop ? `Pour suspendre ces avis en un clic : ${stop}` : 'Pour ne plus recevoir ces avis : Réglages, « Courriels d’avis », dans le portail.';
     const textBody = `${lines.join('\n\n')}\n\nOuvrir le portail : ${portal}\n\n—\nBesoinAvocat n’est pas un cabinet d’avocats et ne donne pas d’avis juridique. ${leave}`;
     const headers = stop ? { 'List-Unsubscribe': `<${stop}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : undefined;
-    if (config.provider === 'smtp') {
-      let helo = 'localhost';
-      try { helo = new URL(config.origin).hostname; } catch { helo = 'localhost'; }
-      try { return await smtpSend({ ...config.smtp, from: config.from, to, subject, text: textBody, headers, heloName: helo, timeoutMs: SEND_TIMEOUT_MS }); } catch { return { ok: false, detail: 'smtp unreachable' }; }
-    }
-    let response;
-    try {
-      response = await fetchImpl('https://api.resend.com/emails', { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-        headers: { Authorization: `Bearer ${config.apiKey}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ from: config.from, to: [to], subject, text: textBody, ...(headers ? { headers } : {}) }) });
-    } catch { return { ok: false, detail: 'unreachable' }; }
-    let id = null;
-    try { const body = await response.json(); id = typeof body?.id === 'string' ? body.id.slice(0, 100) : null; } catch { id = null; }
-    return response.status >= 200 && response.status < 300 ? { ok: true, detail: id ? `id ${id}` : '' } : { ok: false, detail: `http ${response.status}` };
+    if (config.provider !== 'smtp' || !config.smtp) return { ok: false, detail: 'smtp unavailable' };
+    let helo = 'localhost';
+    try { helo = new URL(config.origin).hostname; } catch { helo = 'localhost'; }
+    try { return await smtpSend({ ...config.smtp, from: config.from, to, subject, text: textBody, headers, heloName: helo, timeoutMs: SEND_TIMEOUT_MS }); } catch { return { ok: false, detail: 'smtp unreachable' }; }
   }
 
   // Lot 69 : l'ancienne adresse confirmée est prévenue quand l'adresse des avis change ou est retirée (même si les avis

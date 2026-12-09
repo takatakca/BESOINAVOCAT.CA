@@ -295,3 +295,10 @@ Les anciens nombres de tests et mentions « aucune application créée » prése
 ## Clôture du lot contact et WordPress 0.2.1
 
 Installation WordPress 0.2.1 réussie; funnel désactivé; contrôle visuel final des prix ouvert. Le Node v1 reste à `identityConfigured: false`; v2 refusée par l'antivirus, sans contournement. Aucun accès réel au corpus n'est validé. CI du code verte, y compris PHP; voir [INTAKE_QA.md](INTAKE_QA.md) et [WORDPRESS_QA.md](WORDPRESS_QA.md).
+
+
+## Certification portail — reprise 9 décembre 2026 (audit de preuve, NO-GO)
+
+Rapport courant : [CERTIFICATION-PORTAIL-2026-12-09.md](CERTIFICATION-PORTAIL-2026-12-09.md). Verdict **NON CERTIFIÉ**. La page https://portail.besoinavocat.ca/ est accessible et affiche le centre de commandement, mais aussi « Connexion non activée ». La lecture de /api/health n'a pas été possible depuis l'outil web; aucun statut JSON courant ni SHA servi n'est affirmé. L'accès navigateur PC local a échoué à l'initialisation; aucun navigateur cloud n'a été substitué. Le rapport contient une matrice de critères, la comparaison Dossio et les preuves/blocages.
+
+Actions requises : accès opérateur à Coolify/coffre depuis PC/Work autorisé; vérification de l'état et du SHA exact du runtime; confirmation des variables TAKATAK sans révéler de secret; compte et dossier synthétiques pour les tests positifs/négatifs tenant/product; relecture indépendante et approbation sécurité/vie privée. Aucun mot de passe, secret, paiement, achat, donnée client ou déploiement n'a été touché. Google Drive DISABLED_BY_ADMIN; GitHub uniquement.

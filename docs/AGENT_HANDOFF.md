@@ -1,3 +1,8 @@
+## Ligne 855 — relève 2026-12-09 21:55 UTC
+
+PR #268 toujours ouverte/non fusionnée. Cinq contrôles verts sur l'ancien commit `7d418b5`; le head courant `333e58d` n'a pas ces contrôles, statut combiné pending et Cursor neutral seulement. Attendre les contrôles du dernier commit documentaire. La page du portail récupérable indique « Connexion non activée » et « Non connecté » (instantané non authentifié); `/api/health` n'a pas retourné de JSON dans l'outil de consultation. Dernière mesure projet connue, non revalidée : `publicLine:false`, `telephonyConfigured:true` à 16:25 UTC. Ne pas annoncer LIVE. Pas d'appel réel, pas de paiement, pas de secret/mot de passe, pas de modification fournisseur. Drive désactivé; notes GitHub seulement. Voir [rapport](LIGNE-855-MIMT-2026-12-09.md).
+
+
 ## Reprise immédiate — Ligne 855 MIMT (9 décembre 2026)
 
 Ne pas annoncer la ligne active : dernier état rapporté le 9 décembre à 16:25 UTC = `/api/health` 200, `telephonyConfigured:true`, `publicLine:false`. Le numéro `+18553286228` est déjà configuré; ne pas le reconfigurer sans preuve. Prochaine action humaine : Matt/Colombo vérifie Coolify et l'API MIMT sans divulguer de secrets; un avocat d'équipe ouvre le portail authentifié, relie/consent son compte MIMT, choisit sa ligne et sa disponibilité, puis clique « Synchroniser le groupe ». Après succès, relire la santé, puis faire les appels entrants/voicemail depuis un téléphone externe et contrôler les événements signés. Aucun appel, menu IVR, horaire ou tarif exact n'est confirmé. Voir [rapport](LIGNE-855-MIMT-2026-12-09.md). Drive `DISABLED_BY_ADMIN`; notes GitHub uniquement.

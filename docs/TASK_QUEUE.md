@@ -1,3 +1,7 @@
+## Resoumission Amazon Appstore — 9 décembre 2026
+
+**Bloqué au propriétaire.** Suivre [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md). Kit valide (run 47489891318, artefact 15920801063), aucun changement `mobile/` depuis le commit du kit; code IAP fusionné. Matt doit relire la console et les deux motifs, trancher le SKU Premium semestriel contradictoire avec la décision « mensuel seulement », soumettre les articles, copier le PEM localement, signer le kit, remplacer l'APK du brouillon et soumettre l'app. Attendre ensuite l'approbation et vérifier l'URL publique. Aucune resoumission ou publication prouvée.
+
 # TASK_QUEUE — BESOINAVOCAT.CA
 
 ## Parcours et conformité — 8 décembre 2026 (PR 251, branche `claude/parcours-conformite-2026-12-08`, D-059)

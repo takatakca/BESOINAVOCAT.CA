@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { HttpError, invalid, identifier, externalIdentifier, MAX_DOCUMENT_BYTES, CASE_STORAGE_QUOTA_BYTES } from './validation.mjs';
-import { toDatabase } from './db.mjs';
+import { toDatabase, stripNul } from './db.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const hashPattern = /^[a-f0-9]{64}$/u;
@@ -122,7 +122,9 @@ export function createCorpusSupport({ db, access, audit, putBlob, publicDocument
         await sql('INSERT INTO documents VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id,user.tenantId,caseId,id,null,1,value.name,value.mimeType,value.sha256,value.bytes,value.sourceType,value.metadata.path,'','a_verifier',createdAt,user.subject);
         await sql('INSERT INTO document_imports VALUES (?,?,?,?,?,?,?)').run(user.tenantId,caseId,plan.corpusSha256,value.sourceId,id,value.category,JSON.stringify(value.metadata));
         for (const [index,page] of value.pages.entries()) {
-          const {text='', ...pageMetadata}=page;
+          const {text:rawText='', ...pageMetadata}=page;
+          // Texte extrait : sans caractère NUL (PostgreSQL le refuse dans du texte ; la pièce d'origine reste intacte sur disque).
+          const text=stripNul(rawText);
           await sql('INSERT INTO document_pages VALUES (?,?,?,?,?,?,?,?)').run(user.tenantId,caseId,id,index+1,Number.isSafeInteger(page.page)?page.page:null,text,page.method || '',JSON.stringify(pageMetadata));
           pages++;
         }

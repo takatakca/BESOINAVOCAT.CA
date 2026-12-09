@@ -1,6 +1,6 @@
 # Política de privacidad — BesoinAvocat
 
-*Vigente desde el 18 de noviembre de 2026. Actualizada el 8 de diciembre de 2026. Esta versión en español es una traducción ofrecida para su comodidad; prevalece la [versión en francés](/confidentialite). English version: [Privacy policy](/privacy).*
+*Vigente desde el 18 de noviembre de 2026. Actualizada el 7 de diciembre de 2026: nombre de la persona responsable (sección 2). Actualizada el 8 de diciembre de 2026: proveedores de pago, de inicio de sesión con Google y de correo (sección 6), preferencias guardadas en el navegador (sección 9), derechos ejercidos desde el portal (sección 11). Esta versión en español es una traducción ofrecida para su comodidad; prevalece la [versión en francés](/confidentialite). English version: [Privacy policy](/privacy).*
 
 ## 1. Quiénes somos y a qué se aplica esta política
 
@@ -14,7 +14,7 @@ BesoinAvocat **no es un bufete de abogados** y no ofrece asesoramiento jurídico
 - un **espacio para abogados** donde los abogados inscritos ven los expedientes listos de sus áreas y pueden aceptarlos;
 - herramientas de trabajo en el expediente: mensajes, plazos, citas, videoconferencia y llamadas telefónicas.
 
-Esta política explica qué datos personales recopilamos, por qué, con quién los compartimos, cuánto tiempo los conservamos y cuáles son sus derechos, conforme a la *Ley sobre la protección de los datos personales en el sector privado* de Quebec (modificada por la Ley 25) y, cuando se aplica, a la *Ley sobre la protección de los datos personales y los documentos electrónicos* de Canadá.
+Esta política explica qué datos personales recopilamos, por qué, con quién los compartimos, cuánto tiempo los conservamos y cuáles son sus derechos, conforme a la *Loi sur la protection des renseignements personnels dans le secteur privé* de Quebec (Ley sobre la protección de los datos personales en el sector privado, modificada por la Ley 25) y, cuando se aplica, a la *Ley de protección de la información personal y los documentos electrónicos* de Canadá (PIPEDA).
 
 ## 2. Persona responsable de la protección de los datos personales
 
@@ -26,13 +26,13 @@ Solo recopilamos lo necesario para el servicio que usted solicita.
 
 **Si visita el sitio de información**: ningún formulario recopila datos allí. El sitio usa cookies descritas en la sección 9.
 
-**Si completa la solicitud guiada**: su nombre, su correo electrónico, su teléfono si lo da, su idioma, su función (particular o profesional), el área del derecho y la región, sus respuestas a las preguntas, el resumen de su situación, el nombre de las otras partes que indica, sus datos sobre asistencia jurídica y su disponibilidad. Le pedimos **no** incluir documentos, números de identificación (seguro social, seguro de salud, permiso) ni datos de salud innecesarios. El texto exacto del consentimiento que usted da se conserva con su solicitud, en su versión.
+**Si completa la solicitud guiada**: su nombre, su correo electrónico, su teléfono si lo da, su idioma, su perfil (particular o profesional), el área del derecho y la región, sus respuestas a las preguntas de la solicitud guiada, el resumen de su situación, el nombre de las otras partes que indica, sus datos sobre asistencia jurídica y su disponibilidad. Le pedimos **no** incluir documentos, números de identificación (seguro social, seguro de salud, permiso de conducir) ni datos de salud innecesarios. El texto exacto del consentimiento que usted da se conserva con su solicitud, en la versión que usted aceptó.
 
 **Si crea un panel**: su nombre, su correo electrónico, el identificador de su cuenta TAKATAK, la fecha de creación y lo que pone en su expediente: título, referencia, área del derecho, resumen, documentos que sube, mensajes, plazos, citas.
 
-**Si es abogado**: su nombre, su correo profesional, su número de miembro del Barreau y su bufete si los da, sus áreas de práctica, las fechas de su prueba y de su suscripción, los expedientes que acepta o a los que se une.
+**Si es abogado**: su nombre, su correo profesional, su número de miembro del Colegio de Abogados (Barreau) y su bufete si los da, sus áreas de práctica, las fechas de su período de prueba y de su suscripción, los expedientes que acepta o a los que se une.
 
-**Cuando usa las llamadas y la videoconferencia**: los números llamados y llamantes, la hora, la duración y el número de minutos facturados de cada llamada; una llamada solo se graba si esta función está activada para el expediente y un aviso se lo anunció al inicio de la llamada (sección 7).
+**Cuando usa las llamadas y la videoconferencia**: los números de destino y de origen, la hora, la duración y el número de minutos facturados de cada llamada; la grabación de una llamada, solo si esta función está activada para el expediente y un aviso se lo anunció al inicio de la llamada (sección 7).
 
 **Para la seguridad**: los inicios de sesión, los códigos de un solo uso enviados por correo, las sesiones, las direcciones IP, el navegador y los registros de acceso (quién abrió qué y cuándo). Cada consulta de un expediente queda registrada.
 
@@ -54,7 +54,7 @@ Solo recopilamos lo necesario para el servicio que usted solicita.
 
 ## 5. Qué ve un abogado, y cuándo
 
-Mientras usted no haya declarado su expediente listo, **ningún abogado lo ve**. Cuando lo declara listo, los abogados inscritos cuyas áreas de práctica corresponden ven solamente: el título del expediente, el área del derecho, el resumen que usted escribió, el número de documentos y la fecha. No ven **ni sus documentos, ni sus mensajes, ni su identidad** antes de aceptar el expediente. Después de la aceptación, el abogado pasa a ser miembro del expediente y ve lo que usted puso en él; usted recibe un aviso por un mensaje en el expediente. Las condiciones del mandato (honorarios, alcance, duración) se acuerdan luego entre usted y el abogado; BesoinAvocat no participa en ellas y no cobra ninguna comisión.
+Mientras usted no haya declarado su expediente listo, **ningún abogado lo ve**. Cuando lo declara listo, los abogados inscritos cuyas áreas de práctica coinciden ven solamente: el título del expediente, el área del derecho, el resumen que usted escribió, el número de documentos y la fecha. No ven **ni sus documentos, ni sus mensajes, ni su identidad** antes de aceptar el expediente. Después de la aceptación, el abogado pasa a ser miembro del expediente y ve lo que usted puso en él; se le avisa mediante un mensaje en el expediente. Las condiciones del mandato (honorarios, alcance, duración) se acuerdan luego entre usted y el abogado; BesoinAvocat no participa en ellas y no cobra ninguna comisión.
 
 Puede en cualquier momento volver a poner un expediente listo «en preparación» mientras ningún abogado lo haya aceptado.
 
@@ -64,24 +64,24 @@ Nada garantiza que un abogado acepte su expediente, ni en qué plazo. BesoinAvoc
 
 Nunca vendemos datos personales. Solo los comunicamos:
 
-- **a los miembros de su expediente**: la persona responsable, el abogado que lo aceptó o al que usted invitó, y cualquier persona que usted agregue;
-- **al equipo de BesoinAvocat** encargado de tratar las solicitudes guiadas, según autorizaciones nominativas; cada acceso queda registrado;
+- **a los miembros de su expediente**: la persona responsable del expediente, el abogado que lo aceptó o al que usted invitó, y cualquier persona que usted agregue;
+- **al equipo de BesoinAvocat** encargado de tratar las solicitudes guiadas, con autorizaciones nominativas; cada acceso queda registrado;
 - **a nuestros proveedores de servicios**, que solo reciben lo necesario y están obligados por contrato a la confidencialidad y la seguridad:
   - TAKATAK (identificación de las cuentas y envío de los códigos de inicio de sesión; servicio de autenticación Supabase);
-  - nuestro servicio de correo transaccional: el servidor SMTP de besoinavocat.ca, en nuestro proveedor de correo MochaHost (correos de inicio de sesión y avisos; antes Resend y Maileroo);
+  - nuestro servicio de correo transaccional: el servidor SMTP de besoinavocat.ca, alojado por nuestro proveedor de correo, MochaHost (correos de inicio de sesión y avisos; antes Resend y Maileroo);
   - Google, solo si usted elige «Continuar con Google»: Google confirma su correo y su nombre al servicio TAKATAK;
   - Stripe (pago de los planes y suscripciones): Stripe recibe su nombre, su correo, su dirección de facturación y su tarjeta; BesoinAvocat nunca ve su tarjeta;
-  - Amazon, solo para las compras hechas en la aplicación BesoinAvocat de la Amazon Appstore (compras integradas);
+  - Amazon, solo para las compras hechas en la aplicación BesoinAvocat de Amazon Appstore (compras integradas);
   - nuestro proveedor de alojamiento de servidores privados (alojamiento y copias de seguridad); estos servidores pueden estar fuera de Quebec;
-  - MIMT (encaminamiento y facturación por minuto de las llamadas telefónicas; vea la sección 7 y el acuerdo de tratamiento firmado con MIMT);
+  - MIMT (encaminamiento y facturación por minuto de las llamadas telefónicas; véase la sección 7 y el acuerdo de tratamiento firmado con MIMT);
   - los servicios que **usted** elige conectar desde su panel (por ejemplo una agenda, una herramienta de firma, un programa de gestión de bufete): la conexión es facultativa, se hace con su propia cuenta en ese proveedor y puede retirarla en cualquier momento;
 - **a las autoridades** cuando la ley lo exige o para proteger nuestros derechos, a nuestros usuarios o al público.
 
-Algunos proveedores pueden tratar o conservar datos **fuera de Quebec**. Antes de confiarles datos personales, evaluamos los factores relativos a la privacidad y enmarcamos la transferencia por contrato. La lista actualizada de los proveedores y del lugar de tratamiento se mantiene en esta sección.
+Algunos proveedores pueden tratar o conservar datos **fuera de Quebec**. Antes de confiarles datos personales, realizamos una evaluación de impacto relativa a la privacidad y regulamos la transferencia mediante un contrato escrito. La lista actualizada de los proveedores y del lugar de tratamiento se mantiene en esta sección.
 
 ## 7. Llamadas telefónicas y grabación
 
-Las llamadas ofrecidas en un expediente pasan por el socio MIMT, desde el número público de BesoinAvocat, **(855) 3-AVOCAT** (855 328-6228). Se **facturan por minuto**; la tarifa aplicable se muestra antes de la llamada. MIMT solo recibe los números, las horas, las duraciones y los minutos facturados, nunca el contenido de las conversaciones en sus sistemas de informes.
+Las llamadas ofrecidas en un expediente pasan por el socio MIMT, desde el número público de BesoinAvocat, **(855) 3-AVOCAT** (855 328-6228). Se **facturan por minuto**; la tarifa aplicable se muestra antes de la llamada. MIMT solo recibe los números, las horas, las duraciones y los minutos facturados, y nunca, en sus sistemas de informes, el contenido de las conversaciones.
 
 Una llamada solo se graba si la función está activada para el expediente **y** un aviso lo anuncia a cada participante al inicio de la llamada; usted puede entonces colgar antes de continuar. Las grabaciones solo son accesibles para los miembros del expediente, mediante enlaces de duración limitada, y se eliminan según la sección 10. No se produce ninguna transcripción ni resumen automático.
 
@@ -97,13 +97,13 @@ Ningún sistema es perfectamente seguro. Proteja el acceso a su buzón de correo
 
 El portal usa cookies **estrictamente necesarias**: mantener su sesión y proteger contra solicitudes fraudulentas. No sirven para seguirle de un sitio a otro. El sitio de información muestra un aviso de cookies; el portal no usa ninguna cookie de medición de audiencia ni de publicidad, y ninguna herramienta de seguimiento se carga en sus páginas.
 
-El portal también guarda, solo en su navegador (almacenamiento local), dos **preferencias**: el idioma que usted elige (francés, inglés o español) y el hecho de que ya inició sesión, para no volver a mostrarle la oferta de inscripción. No contienen ni su nombre ni su dirección, no se envían al servidor y se borran con los datos de navegación de su navegador.
+El portal también guarda, solo en su navegador (almacenamiento local), dos **preferencias**: el idioma que usted elige (francés, inglés o español) y el hecho de que ya inició sesión, para no volver a mostrarle la oferta de inscripción. No contienen ni su nombre ni su dirección, no se envían al servidor y se borran cuando usted borra los datos de navegación de su navegador.
 
 ## 10. Cuánto tiempo conservamos sus datos
 
-- **Solicitudes guiadas**: 12 meses después del cierre de la solicitud, luego eliminación por la herramienta de purga; las solicitudes marcadas como no deseadas se eliminan antes.
+- **Solicitudes guiadas**: 12 meses después del cierre de la solicitud, luego eliminación por la herramienta de purga; las solicitudes marcadas como correo no deseado (spam) se eliminan antes.
 - **Expedientes y documentos**: mientras su cuenta esté activa y el expediente exista; usted puede eliminar documentos o cerrar un expediente. Después del cierre o de la solicitud de eliminación, 90 días para permitir la devolución de los documentos a las partes, luego eliminación o anonimización.
-- **Grabaciones de llamadas**: 90 días después de la llamada, salvo solicitud de eliminación anterior por un miembro del expediente.
+- **Grabaciones de llamadas**: 90 días después de la llamada, salvo que un miembro del expediente pida su eliminación antes.
 - **Registros de inicio de sesión y de acceso**: 24 meses, para la seguridad y como prueba en caso de incidente.
 - **Cuentas de abogados**: mientras la cuenta esté activa; los datos de facturación se conservan el tiempo exigido por las leyes fiscales.
 
@@ -117,7 +117,7 @@ Escribiendo a la persona responsable (sección 2), usted puede:
 - hacerlos **rectificar** si son inexactos o incompletos;
 - **retirar su consentimiento** a un uso facultativo (por ejemplo una conexión a un servicio de terceros); el retiro puede hacer inutilizables algunas funciones;
 - pedir el **cese de la difusión** o la **desindexación** cuando la ley lo prevé;
-- pedir la **eliminación** de su cuenta y de sus datos, sujeto a las conservaciones exigidas por la ley, la seguridad o la resolución de un litigio;
+- pedir la **eliminación** de su cuenta y de sus datos, salvo la conservación exigida por la ley, la seguridad o la resolución de un litigio;
 - obtener sus datos en un **formato tecnológico estructurado y de uso común** (portabilidad).
 
 Desde su panel (Ajustes), también puede **descargar una copia** de sus datos (archivo JSON) y **enviar una solicitud ya preparada** de acceso, rectificación o eliminación al servicio de atención al cliente. Los pasos de eliminación se describen en la página [Eliminar su cuenta o sus datos](/suppression-compte) (en francés).

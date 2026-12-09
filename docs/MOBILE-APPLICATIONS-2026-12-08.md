@@ -68,3 +68,10 @@ Aucun contenu client codé à la main n'a été touché; aucun fichier de `site/
 - Reconnexion de Google Drive (connecteur refusé) : notes non copiées sur Drive.
 - CI de la PR, revue, fusion (geste de Matt ou d'un autre fil).
 - Gestes Amazon B.2 à B.9, Google Play, Apple, décision logo, icône Apple d'archive.
+
+## Vérification du déploiement — 9 décembre 2026, 13 h 40 (heure de l'Est)
+
+- **PR #255 :** ouverte, non fusionnée. CI du commit 1f46beb : platform, chromium, validate, qa-sweep, storefront = succès.
+- **Production :** le correctif n'est PAS déployé. `/help-bubble.js` en ligne n'a pas la nouvelle logique et `/` ne charge pas ce script. Le déploiement Coolify part des fusions dans `main`; celui de `main` (6011fce) était en attente ou annulé à la lecture.
+- **Rejeu sur le site en ligne (lecture seule, aucun compte créé), 390×844 :** la bulle couvre encore des boutons ou champs sur `/` (accueil), `/avocat` (champs et boutons d'inscription et de connexion), `/demande` (domaines), `/conditions` et `/suppression-compte` (liens). `/aide` : aucun. À 360×640 : le rejeu a été interrompu par le délai d'attente, non revérifié.
+- **Décision pour Matt (ou le fil qui fusionne) :** fusionner la PR #255 déclenche un déploiement en production; je ne l'ai pas fait. Après le déploiement, relancer ce rejeu : résultat attendu, aucun bouton couvert.

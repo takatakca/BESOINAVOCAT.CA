@@ -1,8 +1,7 @@
 ## Reprise Amazon Appstore — 9 décembre 2026
 
-Audit et preuves : [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md). État : BLOQUÉ, aucune soumission. L'intégration IAP et le mode Amazon sont fusionnés; run 47489891318 et kit de signature valides. Aucune modification mobile après ce kit. Reprendre par les gestes de Matt dans la console Amazon/PC : relire les retours, résoudre la contradiction Premium mensuel vs semestriel, vérifier et soumettre les IAP, copie locale PEM, SIGNER.bat, Replace APK, réponse au rejet, Submit for review. Ne pas envoyer d'achat réel ni toucher au PEM. Aucun accès Amazon Console, Coolify ou PC du propriétaire dans la présente session.
+Audit : [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md). État BLOQUÉ, aucune soumission. L'intégration IAP et le mode Amazon sont fusionnés; run 47489891318 et kit de signature valides. Aucune modification mobile après ce kit. L'audit a trouvé que `app-mode.js` neutralisait les liens de politique EN/ES; [PR #263](https://github.com/takatakca/BESOINAVOCAT.CA/pull/263) ajoute les deux routes et tests, CI en cours. Les captures existantes viennent du mode démo et nécessitent comparaison à l'APK sur Fire. Reprendre après CI : fusionner/déployer #263, puis gestes de Matt dans console Amazon/PC (trancher Premium mensuel vs semestriel, soumettre les IAP, signature locale, remplacer l'APK, répondre au rejet, Submit for review). Ne pas toucher au PEM ni demander un mot de passe. Aucun accès Amazon Console, Coolify ou PC du propriétaire dans cette session.
 
-# AGENT_HANDOFF — BESOINAVOCAT.CA
 
 ## Corrections certification passe 1 — 8 décembre 2026 (PR 253, branche `certif-fixes-pass1`)
 

@@ -208,3 +208,12 @@ WordPress 0.2.1 installé; funnel désactivé. Reprendre le contrôle visuel fin
 - ☐ Mise en service MIMT (855) et Amazon IAP : gestes du propriétaire dans [GO-LIVE-PORTAIL-2026-12-05.md](GO-LIVE-PORTAIL-2026-12-05.md) (preuves : `/api/health` `publicLine`, `amazonBilling`, `amazonSandbox: false`).
 
 PR #265 aligne l'app et le catalogue Amazon sur la décision de Matt « Premium mensuel seulement »; les SKU Premium semestriel/annuel restent acceptés seulement pour d'anciens reçus, pas proposés. Le kit 47489891318 n'est plus à signer/soumettre; un nouveau build Amazon est requis après fusion de #265. Voir [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md).
+
+
+## Certification portail — tâche bloquante (9 décembre 2026)
+
+- [ ] **BA-CERT-PORTAL** — certification LIVE du portail : rapport et matrice dans [CERTIFICATION-PORTAIL-2026-12-09.md](CERTIFICATION-PORTAIL-2026-12-09.md).
+- Bloqué sur Auth visible « Connexion non activée », absence de session PC locale exploitable dans cette session et absence d'accès Coolify/coffre.
+- À faire par opérateur autorisé : vérifier déploiement/SHA/health en lecture seule; configurer lui-même les variables Auth si absentes; tester avec compte et dossier synthétiques (tenant, produit, refus jeton invalide, accès croisé, logout); exécuter parcours client/avocat réel et relecture SMTP; fournir preuves écran/horodatages; faire auditer indépendamment.
+- Compléter WCAG 2.2 AA, sécurité HTTP, résidence des données, performances, conformité Loi 25 et relecture juridique EN/ES. Aucun « certifié » avant fermeture des critères critiques.
+- Concurrent de référence : Dossio; écarts MFA, résidence Montréal, isolation tenant et audit consultable à vérifier/combler selon décision produit. Aucun achat ni nouveau fournisseur autorisé dans ce lot.

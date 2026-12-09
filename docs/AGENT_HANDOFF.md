@@ -267,3 +267,10 @@ WordPress 0.2.1 installé avec succès; contrôle visuel final du bloc prix ouve
 Liste exacte des gestes restants du propriétaire (ligne MIMT publique, abonnements Amazon, Submit IAP, copie du .pem) : [GO-LIVE-PORTAIL-2026-12-05.md](GO-LIVE-PORTAIL-2026-12-05.md). `/api/health` annonce maintenant `telephonyConfigured`, `publicLine`, `amazonBilling`, `amazonSandbox`; `deploy-readiness` vérifie le numéro public et la clé Amazon. Les PR 238 et 239 sont fusionnées; le portail doit être redéployé pour le mode `?app=amazon`.
 
 PR #265 aligne l'app et le catalogue Amazon sur la décision de Matt « Premium mensuel seulement »; les SKU Premium semestriel/annuel restent acceptés seulement pour d'anciens reçus, pas proposés. Le kit 47489891318 n'est plus à signer/soumettre; un nouveau build Amazon est requis après fusion de #265. Voir [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md).
+
+
+## Reprise certification portail — 9 décembre 2026
+
+**NO-GO / NON CERTIFIÉ.** Voir [CERTIFICATION-PORTAIL-2026-12-09.md](CERTIFICATION-PORTAIL-2026-12-09.md). La page publique charge le centre de commandement, mais affiche « Connexion non activée »; /api/health inaccessible par le lecteur web. Le navigateur PC local n'a pas pu être initialisé dans la session Chat; ne pas utiliser le navigateur cloud pour les essais authentifiés.
+
+Prochaine action exacte : Matt/opérateur ouvre Coolify et le coffre sur PC/Work autorisé, confirme le dernier déploiement et le SHA runtime, vérifie les variables Auth sans les partager, puis fait exécuter les tests TAKATAK avec un compte/tenant/dossier synthétique. Rejouer l'accès croisé, jeton invalide, invitations, pièces, logout, et capturer les résultats. Faire relire par une seconde personne. Ne pas toucher à PostgreSQL, secrets, données réelles, paiements ou appels sans ordre spécifique. Drive est DISABLED_BY_ADMIN; notes GitHub seulement.

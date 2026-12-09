@@ -1,15 +1,12 @@
-// Logique pure de l'achat Amazon (testée par test/logic.test.mjs). Les SKU doivent être ceux de la console Amazon et
-// de platform/lib/billing-amazon.mjs (AMAZON_SKUS) : un abonnement par forfait, une durée par SKU.
-// Amazon plafonne une période à 399,99 $ CAD : Premium à l'année (507 $) peut être remplacé par six mois (253,50 $). L'app
-// n'affiche que les durées qu'Amazon rend comme offertes (offeredTerms), donc la liste peut en contenir une de trop.
+// Logique pure de l'achat Amazon (testée par test/logic.test.mjs). Les durées proposées ici suivent la décision de Matt
+// du 1er décembre 2026 : Premium mensuel seulement; Membre mensuel et annuel. Les anciens SKU Premium semestriel/annuel
+// restent reconnus par le serveur pour les reçus déjà émis, mais l'application ne les demande ni ne les affiche.
 export type AmazonInterval = 'month' | 'halfyear' | 'year';
 export type AmazonTerm = { sku: string; plan: 'member' | 'premium'; interval: AmazonInterval };
 
 export const AMAZON_TERMS: readonly AmazonTerm[] = Object.freeze([
   { sku: 'ca.besoinavocat.membre.annuel', plan: 'member', interval: 'year' },
   { sku: 'ca.besoinavocat.membre.mensuel', plan: 'member', interval: 'month' },
-  { sku: 'ca.besoinavocat.premium.annuel', plan: 'premium', interval: 'year' },
-  { sku: 'ca.besoinavocat.premium.semestriel', plan: 'premium', interval: 'halfyear' },
   { sku: 'ca.besoinavocat.premium.mensuel', plan: 'premium', interval: 'month' },
 ]);
 

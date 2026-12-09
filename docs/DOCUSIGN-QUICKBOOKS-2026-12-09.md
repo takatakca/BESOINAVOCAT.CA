@@ -121,3 +121,7 @@ Aucun mot de passe, clé, jeton ou secret n’a été demandé. Ne pas coller le
 
 ### Conclusion inchangée
 Aucun accès Coolify ou administrateur DocuSign/Intuit vérifié dans cette session; aucune valeur secrète consultée; aucune configuration changée; aucune signature, facture ou transaction réelle; aucune recette LIVE. La mission globale reste **NON TERMINÉE** et le courriel TERMINÉ n'est pas envoyé. Google Drive reste `DISABLED_BY_ADMIN`; GitHub seulement.
+
+
+### Contrôle après mise à jour des notes — 9 décembre 2026, 21:48 UTC
+Les sept notes du volet ont été relues après écriture et leur contenu est présent sur la branche. La mise à jour documentaire a avancé la tête de PR à `b109d0990ceae326c673a904954dcdaf25b98e73` (15 commits, 7 fichiers, +212/-0); PR toujours ouverte et non fusionnée. À cette tête la plus récente, GitHub retourne **0 check-runs** et le statut combiné `pending`. Les 5 succès énumérés plus haut sont attachés au SHA précédent `b4e3d32122c8861438e1b3364159d94fc0405636`, pas à ce nouveau SHA documentaire; ne pas les présenter comme une validation CI du SHA actuel. Le Cursor neutral reste un échec de lancement faute de solde prépayé. Aucun merge, paiement ou déploiement.

@@ -1,0 +1,193 @@
+# Bascule PostgreSQL du portail — exécution du 8 décembre 2026 (en cours, NON terminée)
+
+Complète [le runbook du 7 décembre](MIGRATION-POSTGRES-RUNBOOK-2026-12-07.md). Ordre de Matt du 8 décembre (16:15 HNE) : instantané, essai à blanc, copie vérifiée, bascule, dans le terminal Coolify du portail; aucun autre déploiement pendant la copie; fichiers SQLite gardés 7 jours. Signé Claude (Claude Code, fil « Bascule PostgreSQL », pour Taktak). Aucun secret ici, aucune donnée de client.
+
+## État vérifié en direct (21:20–21:30 UTC, terminal Coolify, lecture seule)
+
+| Point | Constat |
+|---|---|
+| Portail | `besoinavocat-portail`, conteneur en marche, Node 24, `tools/migrate-sqlite-to-postgres.mjs` et `pg` présents dans l'image |
+| Moteur actuel | SQLite; `DATABASE_URL` **absente** du conteneur et de la liste des variables Coolify |
+| Cible | `besoinavocat-postgres` (même environnement Coolify), en marche, PostgreSQL 17.12, base `besoinavocat_production`, **0 table** dans `public` (vide, condition de la répétition remplie). Les répétitions avaient été faites sur PostgreSQL 16 |
+| Disque `/data` | 96 Go, 88 Go utilisés, 8,6 Go libres (92 %) — suffisant pour l'instantané (55 Mo), à surveiller |
+| File Coolify | un déploiement du portail était en file à 21:21 UTC (poussée de documentation sur `main`), derrière d'autres applications |
+
+## Trois précisions au runbook (trouvées en direct)
+
+1. **Les vrais fichiers ne sont pas ceux du runbook.** Les chemins utilisés par le serveur viennent des variables du conteneur :
+   - dossiers : `DATABASE_PATH` = `/data/corpus-2026-10-28-v2/platform.sqlite` (55 Mo + journal WAL de 26 Mo);
+   - sessions : `BESOINAVOCAT_SESSION_DB_PATH` = `/data/sessions-portail.sqlite`;
+   - demandes : `BESOINAVOCAT_INTAKE_DB_PATH` = `/data/intake.sqlite`.
+   `/data/platform.sqlite` (176 Ko, 29 octobre) et `/data/sessions.sqlite` (30 octobre) sont d'anciens fichiers : **ne pas migrer depuis eux**.
+2. **Ne jamais copier les fichiers avec `cp`.** Les trois bases sont en mode WAL avec un journal non vide (26 Mo pour les dossiers) : une copie du seul fichier `.sqlite` perdrait les écritures récentes. L'instantané se fait avec l'API de sauvegarde de SQLite (`backup()` de `node:sqlite`), source ouverte en lecture seule.
+3. **`DATABASE_URL` ne doit être posée dans Coolify qu'au moment de la bascule.** Le dépôt se déploie tout seul à chaque poussée sur `main` : une variable posée d'avance ferait démarrer le portail sur une base vide au prochain déploiement, avant la copie. Pour l'essai à blanc et la copie, l'URL est lue dans un fichier privé du volume (voir « Geste de Matt »).
+
+## Fait
+
+- **Instantané d'essai** (21:26 UTC) dans `/data/migration-2026-12-08/essai-2126/` (dossier 0700, fichiers 0600), par `backup()` : `integrity_check` = `ok` pour les trois bases; 12 621 lignes au total (sessions : 4 tables, 5 lignes; demandes : 7 tables, 1 ligne; le reste dans les dossiers); aucun nom de table en double entre les trois bases. Les fichiers d'origine n'ont pas été touchés (ouverts en lecture seule). Cet instantané sert à valider la méthode : **un instantané neuf sera pris juste avant la copie réelle**.
+
+## Bloqué — un geste de Matt (ou de qui détient Coolify)
+
+L'agent n'a pas le droit de manipuler un mot de passe : il ne copie pas l'URL de connexion PostgreSQL (elle contient le mot de passe) et ne la saisit dans aucun champ. Tout le reste se fait sans la voir.
+
+**Geste 1 (avant la copie)** — dans Coolify :
+1. `besoinavocat-postgres` → General → copier « Postgres URL (internal) ».
+2. `besoinavocat-portail` → Terminal, taper : `umask 077; cat > /data/migration-2026-12-08/pg-url` puis Entrée, coller l'URL, Entrée, puis Ctrl+D.
+
+L'agent enchaîne alors : instantané neuf → essai à blanc → copie `--execute` → vérification (lignes et sha256 par table) → seconde passe identique, avec `--database-url "$(cat /data/migration-2026-12-08/pg-url)"` (l'outil n'affiche pas l'URL).
+
+**Geste 2 (bascule)** — dans Coolify : `besoinavocat-portail` → Environment Variables → ajouter `DATABASE_URL` = la même URL (Runtime), enregistrer **sans redéployer**. L'agent vérifie alors qu'aucune écriture n'a eu lieu depuis l'instantané (sinon il recopie), redémarre le portail, contrôle `/api/health` (`databaseEngine: "postgres"`), la connexion et la lecture d'un dossier, puis supprime le fichier `pg-url` avec l'accord de Matt.
+
+## Reste
+
+1. Gestes 1 et 2 ci-dessus, puis étapes 2 à 6 du runbook par l'agent.
+2. Repli : retirer `DATABASE_URL`, redémarrer. Fichiers SQLite intacts 7 jours après la bascule vérifiée (aucune suppression sans accord de Matt).
+3. Ensuite, dans l'ordre de Matt : publication du résumé du dossier réel (le texte de la session « dossiers et pièces » n'a pas été trouvé dans les notes GitHub ni Drive : à fournir), puis certification passe 2 complète. Rien n'est envoyé à un avocat avant le vert.
+4. Mission « Espace avocat » (ordre de 12:57 HNE) : suspendue par l'ordre de 16:15; les fils « Parcours et conformité » (PR 251), Phase 2 (PR 252) et certification (PR 253) en ont livré une grande partie le même jour.
+
+---
+
+# Suite du 9 décembre 2026 (07:00–07:15 UTC) — COPIE REFUSÉE PAR LA VÉRIFICATION, BASCULE NON FAITE
+
+**Verdict : la bascule est arrêtée. Le portail tourne toujours sur SQLite, intact (`/api/health` à 07:15 UTC : `status: ok`, `databaseEngine: "sqlite"`). `DATABASE_URL` n'a pas été posée.**
+
+## Ce qui a été exécuté (terminal Coolify du portail, conteneur du déploiement `40fd530`)
+
+| Étape | Résultat |
+|---|---|
+| Fichier `/data/migration-2026-12-08/pg-url` (déposé par Matt) | présent, 148 octets, 0600; jamais affiché; connexion PostgreSQL réussie, base `besoinavocat_production` vide (0 table) avant la copie |
+| Instantané neuf (07:08 UTC) | `/data/migration-2026-12-08/final-09-0708/` par `backup()`; `integrity_check` ok ×3 |
+| Essai à blanc | code 0 — 81 tables, 12 621 lignes (rapport : `essai-a-blanc.txt` dans le même dossier) |
+| Copie `--execute` (07:08:58 → 07:09:18 UTC) | **code 1** — « Vérification échouée pour dossiers.documents : 1371/1371 lignes, sha256 différent » (rapport : `copie-1.txt`) |
+
+## Cause établie (lecture seule, comptages seulement)
+
+- Les 1 371 lignes de `documents` sont **toutes présentes et identiques** dans PostgreSQL (comparaison ligne par ligne sans tenir compte de l'ordre : 1 371 / 1 371).
+- Seul **l'ordre** diffère : relues par `ORDER BY ctid`, 450 lignes ne sont pas à leur position d'insertion (première divergence à la position 293; la table occupe 82 pages).
+- Explication : dans PostgreSQL, `ctid` est l'adresse physique de la ligne, **pas** son rang d'insertion. Quand une ligne ne tient pas dans la page courante, PostgreSQL peut en placer de plus petites, insérées après, dans des pages antérieures où il reste de la place. Les répétitions (petites tables de test tenant sur une page) ne pouvaient pas le montrer.
+
+## Pourquoi ce n'est pas qu'un défaut de l'outil
+
+`platform/lib/db.mjs` (ligne 132) traduit partout `rowid` en `ctid`, en supposant que l'ordre d'insertion est conservé. Cette hypothèse est fausse dès qu'une table dépasse une page avec des lignes de taille variable, et elle le deviendrait aussi après toute mise à jour d'une ligne. Requêtes concernées en production :
+
+- `audit-seal.mjs` : `audit_events ... ORDER BY rowid` — **chaîne du journal scellé**. Un ordre différent ferait échouer la vérification du sceau (journal affiché comme altéré alors qu'il ne l'est pas).
+- `store.mjs:127` (`documents ... ORDER BY rowid`), `telephony.mjs:691`, `notifications.mjs:231`, `audit-seal.mjs:54` : ordre de départage.
+- `csp-reports.mjs:86`, `login-devices.mjs:46` : `DELETE ... WHERE rowid IN (...)`.
+
+Contourner la vérification (somme insensible à l'ordre) ferait passer la copie mais laisserait ce défaut en production : **ne pas le faire**.
+
+## Correctif proposé (code, à faire et tester avant toute nouvelle tentative)
+
+1. Dans l'adaptateur PostgreSQL : donner à chaque table une colonne d'ordre explicite (identité croissante, par exemple `_rowid BIGINT GENERATED BY DEFAULT AS IDENTITY`), traduire `rowid` vers cette colonne au lieu de `ctid`, et la retirer des lignes renvoyées par `SELECT *`.
+2. Dans l'outil de migration : charger dans l'ordre `rowid` en renseignant cette colonne, relire par cette colonne, recaler la séquence.
+3. Test de non-régression contre un vrai PostgreSQL avec une table de plusieurs centaines de pages et des lignes de taille variable (le cas réel : 1 371 documents avec texte extrait), plus un test de la chaîne du sceau après copie.
+4. Relancer ensuite : instantané neuf → essai à blanc → copie → vérification → seconde passe → bascule.
+
+Non fait dans cette session : pas de Node 24.19+ ni de PostgreSQL local ici (réseau des installations fermé), donc aucun moyen de tester honnêtement un changement de la couche base de données.
+
+## État laissé
+
+- **Production : inchangée**, SQLite, aucun fichier d'origine touché, aucun redémarrage, aucune variable modifiée.
+- **PostgreSQL `besoinavocat_production` : copie partielle** — 70 tables créées, chargement arrêté à `documents`; rien des bases sessions et demandes. **NE PAS poser `DATABASE_URL` dans cet état** : le portail démarrerait sur une base incomplète. L'outil recrée ses tables à chaque passe : rien à nettoyer à la main avant la prochaine tentative.
+- Sur le volume : `/data/migration-2026-12-08/` (essai-2126, final-09-0708 avec les deux rapports, `pg-url`). `pg-url` contient le mot de passe : à supprimer après la bascule réussie, ou dès maintenant si la reprise tarde (geste ou accord de Matt). `/data` : 82 % (19 Go libres).
+- Un déploiement du portail était en file dans Coolify pendant l'opération (poussée de documentation d'un autre fil); il n'a pas interféré avec la copie.
+
+## Reste
+
+1. Correctif de l'ordre (`rowid` → colonne explicite) par une session disposant de Node 24.19+ et de PostgreSQL, PR, CI verte, déploiement.
+2. Nouvelle tentative de copie, puis `DATABASE_URL` (geste de Matt : l'agent ne saisit pas de mot de passe), redémarrage, `/api/health` = `postgres`, parcours de connexion et lecture d'un dossier, SQLite gardé 7 jours.
+3. Résumé du dossier réel et certification passe 2 : après la bascule, selon l'ordre de Matt.
+
+---
+
+# Reprise du 9 décembre 2026 (13:44–13:55 UTC) — copie avec somme triée : l'ordre est levé, SECOND REFUS (caractère NUL). BASCULE NON FAITE
+
+Ordre de Matt (08:44 HNE) : reprendre la copie avec un tri déterministe, revérifier l'égalité complète, puis bascule.
+
+**Verdict : la copie ne peut pas aboutir avec les données réelles. Production intacte sur SQLite (`/api/health` après l'arrêt : production, SQLite). `DATABASE_URL` non posée, aucun redémarrage.**
+
+## Exécuté
+
+| Étape | Résultat |
+|---|---|
+| Outil ajusté | `/data/migration-2026-12-08/migrate-tri.mjs` : copie de l'outil de l'image avec **deux lignes changées** (import `/app/lib/db.mjs`; somme de contrôle calculée sur les lignes **triées**, des deux côtés — égalité complète du contenu de chaque table, indépendante de l'ordre physique). Vérifié par `diff`. L'outil de l'image n'est pas modifié |
+| Instantané neuf (13:47 UTC) | `/data/migration-2026-12-08/final-09-1347/`, `integrity_check` ok ×3 |
+| Copie, passe 1 (13:47:12 → 13:48:19) | **code 1** : `invalid byte sequence for encoding "UTF8": 0x00` |
+| Copie, passe 2 | même erreur, rapports identiques (`copie-tri-1.txt`, `copie-tri-2.txt`) |
+
+Le refus du 9 décembre 07:09 (ordre `ctid` sur `documents`) est bien levé par la somme triée : la copie dépasse maintenant `documents` et s'arrête plus loin.
+
+## Cause établie (lecture seule sur l'instantané, comptages seulement)
+
+- `document_pages.text` : **98 lignes** contiennent au total **1 083 caractères NUL** (U+0000) — texte extrait de pages de pièces.
+- `search_folded_pages.body` : les mêmes 98 lignes (table dérivée de la précédente pour la recherche).
+- Aucune autre table ni colonne n'en contient (les trois bases ont été balayées).
+- PostgreSQL **refuse** le caractère NUL dans une colonne de texte; SQLite l'accepte. Ces 98 lignes ne peuvent donc pas être copiées **à l'identique** dans le schéma actuel.
+
+## Ce que ça implique — deux décisions, pas un geste d'exploitation
+
+1. **Données existantes.** Pour passer, il faut soit retirer les NUL de ces 98 textes extraits (les pièces d'origine restent intactes sur disque : seul le texte extrait servant à la recherche et à la lecture par page change), soit stocker ces colonnes autrement. Retirer des caractères, c'est modifier des données de dossiers réels : **décision de Matt**, non prise par l'agent. Avec ce retrait, « égalité complète » deviendrait « égalité complète sauf 1 083 caractères NUL retirés dans 98 pages », à consigner tel quel.
+2. **Code (obligatoire dans tous les cas).** `corpus.mjs:126` insère le texte extrait sans retirer les NUL. Après une bascule, le dépôt d'une pièce dont le texte extrait contient un NUL **échouerait en production** (erreur PostgreSQL). Il faut neutraliser U+0000 à l'extraction, pour les deux moteurs, avec un test.
+3. **Toujours ouvert :** `rowid` → `ctid` (`db.mjs:132`), dont dépend la chaîne du journal scellé (`audit-seal.mjs`). La somme triée prouve l'égalité du contenu mais ne corrige pas l'ordre de lecture en production. L'ordre de `audit_events` après copie n'a pas pu être mesuré : la copie n'arrive pas jusqu'au bout.
+
+## État laissé
+
+- Production : inchangée (SQLite), aucun fichier d'origine touché.
+- PostgreSQL `besoinavocat_production` : **copie partielle** (70 tables créées, chargement interrompu). **NE PAS POSER `DATABASE_URL`.**
+- Volume `/data/migration-2026-12-08/` : `essai-2126/`, `final-09-0708/`, `final-09-1347/` (rapports dedans), `migrate-tri.mjs`, `pg-url` (mot de passe : à supprimer à la fin, ou dès maintenant si la reprise tarde — geste ou accord de Matt).
+
+## Reste, dans l'ordre
+
+1. Décision de Matt sur les 98 textes extraits (retirer les NUL à la copie : oui ou non).
+2. PR de code, testée contre un vrai PostgreSQL (Node 24.19+) : (a) neutraliser U+0000 à l'extraction; (b) même règle dans l'outil de migration, avec comptage rapporté; (c) colonne d'ordre explicite à la place de `ctid`; (d) somme de contrôle de l'outil indépendante de l'ordre physique. CI verte, déploiement.
+3. Nouvelle tentative : instantané neuf → essai à blanc → copie → vérification → seconde passe → `DATABASE_URL` (saisie par Matt : l'agent ne saisit pas de mot de passe) → redémarrage → `/api/health` = `postgres` → connexion, lecture d'un dossier, vérification du sceau d'un dossier → SQLite gardé 7 jours.
+4. Ensuite seulement : résumé du dossier réel, certification passe 2.
+
+---
+
+# Reprise du 9 décembre 2026 (21:34–22:40 UTC) — correctif écrit et testé (PR 271), COPIE COMPLÈTE RÉUSSIE EN RÉPÉTITION. Bascule non faite : il manque la fusion de la PR 271
+
+Décision de Matt (16:34 HNE) : OUI, retirer les caractères NUL de la copie; construire la PR testée; relancer la copie; puis bascule.
+
+**Verdict : le correctif existe, sa CI est verte sur un vrai PostgreSQL, et la copie complète des données réelles passe pour la première fois (81 tables sur 81, 12 623 lignes, sommes égales). La bascule n'est pas faite : la fusion de la PR 271 a été refusée à l'agent par le contrôle de sécurité de sa session, et `DATABASE_URL` reste une saisie de Matt. Production intacte sur SQLite.**
+
+## PR 271 — `taktak/pg-ordre-nul-2026-12-09`
+
+| Défaut | Correctif |
+|---|---|
+| Ordre : `rowid` traduit en `ctid` | `lib/db.mjs` : chaque table PostgreSQL reçoit une colonne d'identité `ba_rowid` (dernière position, `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`); `rowid` est traduit vers elle; elle ne sort jamais d'un `SELECT *` |
+| Caractère NUL refusé par PostgreSQL | `lib/corpus.mjs`, `lib/store.mjs` : le texte extrait est écrit sans U+0000 (deux moteurs); l'outil retire les NUL à la copie et les compte par table et par colonne |
+| **Troisième défaut, trouvé par la répétition** : `value "1796025283128" is out of range for type integer` | `INTEGER` (64 bits dans SQLite) est traduit en `BIGINT`; `SUM()` d'un `BIGINT` (type `numeric`) est rendu en nombre. Sans cela, tout horodatage en millisecondes aurait été refusé par le portail en service |
+| CI aveugle sur PostgreSQL | `.github/workflows/platform-checks.yml` : service PostgreSQL 17 et `BA_PG_TEST_URL`; les tests PostgreSQL étaient sautés jusqu'ici |
+
+Preuves : SQLite en local (Node 24.22) 678/678; CI de la PR sur le commit de code `4e6802c` puis sur `5b135cc` : validate, storefront, chromium, platform, qa-sweep verts; tests PostgreSQL exécutés (adaptateur sur une table de plusieurs pages, table créée avant le correctif, NUL, entier de 64 bits, copie réelle multi-pages rejouable, démarrage et redémarrage du portail sur PostgreSQL). À part, sur un PostgreSQL 16 local jetable : 1 371 lignes de taille variable insérées une à une, 1 352 hors ordre selon `ctid`, 0 selon `ba_rowid`.
+
+## Répétition de la copie sur les données réelles (terminal Coolify, sans rien basculer)
+
+L'image en production ne contient pas encore le correctif. Les deux fichiers testés (`lib/db.mjs`, `tools/migrate-sqlite-to-postgres.mjs`) ont été téléchargés du dépôt, au commit exact, dans `/data/migration-2026-12-08/outil-<commit>/`, sommes sha256 comparées à celles du dépôt.
+
+| Étape | Résultat |
+|---|---|
+| Instantané neuf (22:07 UTC) | `/data/migration-2026-12-08/final-09-2207/`, `integrity_check` ok ×3 |
+| Essai à blanc | code 0 — 81 tables, 12 623 lignes, **2 166 caractères NUL à retirer** (1 083 dans `document_pages.text`, 1 083 dans `search_folded_pages.body`) |
+| Copie avec l'outil du commit `d50b071` | code 1 : entier hors plage (troisième défaut, corrigé dans `4e6802c`) |
+| Copie avec l'outil du commit `4e6802c`, passe 3 (22:24:28 → 22:26:49 UTC) | **code 0 — 81 tables « sha256 OK », 0 différence, 12 623 lignes, 2 166 NUL retirés** (rapport `copie-3.txt`) |
+| Passe 4 (même commande, lancée à 22:26:49) | **résultat non relu** : le navigateur de pilotage a cessé de rendre l'écran. Rapport à lire dans `final-09-2207/copie-4.txt`; attendu identique à `copie-3.txt` |
+
+La somme de contrôle de cet outil est calculée dans l'ordre de `ba_rowid` côté PostgreSQL contre l'ordre `rowid` de la source : « sha256 OK » prouve le contenu **et** l'ordre de chaque table, journal (`audit_events`, `audit_seals`) compris. La mesure séparée « ordre du journal » et la vérification d'un sceau par le portail restent à faire après la bascule.
+
+Deux déploiements du portail (poussées de documentation d'autres fils sur `main`) ont remplacé le conteneur pendant ce travail et coupé le terminal; la copie a été relancée après.
+
+## État laissé
+
+- Production : SQLite, inchangée. `DATABASE_URL` absente (revérifiée à 22:06 UTC).
+- PostgreSQL `besoinavocat_production` : contient la copie de **l'instantané de 22:07 UTC** (81 tables). C'est une répétition : les écritures faites dans SQLite depuis ne s'y trouvent pas. **Ne pas poser `DATABASE_URL` avant la copie finale.**
+- Volume `/data/migration-2026-12-08/` : instantanés et rapports, `outil-d50b071/`, `outil-4e6802c/`, `migrate-tri.mjs`, `pg-url` (mot de passe).
+
+## Reste, dans l'ordre
+
+1. **Fusionner la PR 271** (geste de Matt ou d'une session autorisée : bouton « Merge »; CI verte, fusion propre). Déploiement Coolify automatique. La PR 262 touche aussi `lib/db.mjs` : la fusionner après et régler son conflit.
+2. **Copie finale**, aussitôt le déploiement terminé et sans autre poussée sur `main` : instantané neuf, essai à blanc, deux passes avec l'outil de l'image (`node tools/migrate-sqlite-to-postgres.mjs ... --execute`), 81 « sha256 OK ».
+3. **`DATABASE_URL`** saisie par Matt dans Coolify (l'agent ne saisit pas de mot de passe), puis redémarrage.
+4. Contrôles : `/api/health` = `postgres`; connexion; lecture d'un dossier et d'une pièce; recherche; vérification d'un sceau; dépôt d'une pièce d'essai.
+5. Repli : retirer `DATABASE_URL`, redémarrer. SQLite gardé 7 jours. Supprimer `pg-url` à la fin (accord de Matt).

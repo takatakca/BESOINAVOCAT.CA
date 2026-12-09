@@ -108,6 +108,7 @@ Consigne de Taktak, reçue à 22:01 UTC : finir tout ce qui se vérifie sans tap
   - une session avec un compte avocat **déjà actif**, domaine « Affaires et entreprises » coché ou aucun domaine coché, pour lire la carte sans accepter le dossier;
   - une décision humaine d'ouvrir un essai avec carte, puis de l'annuler avant 14 jours.
 - Ce qui est déjà prouvé localement le 8 décembre : la carte montre le titre, le domaine, le résumé et le nombre de pièces, sans aucun nom de pièce avant l'acceptation.
+<<<<<<< HEAD
 
 ## Ordre de Matt du 9 décembre (22:39 UTC) : activer sans payer ni signer
 
@@ -140,3 +141,5 @@ Quatre demandes. Rien n'a été payé, signé ou accepté.
   - **Par produit, expéditeur « BesoinAvocat »** :
     - activer le *Send Email Hook* de Supabase : un point d'entrée de TAKATAK V1 choisit la marque et l'envoie par le SMTP du produit (pour BesoinAvocat, `avis@besoinavocat.ca`, déjà en service);
     - côté portail, ajouter à `/auth/v1/otp` un repère de produit (`redirect_to` vers le portail, ou `data.product`). Ce changement d'une ligne est à faire seulement quand le crochet existe, en accord avec le propriétaire de l'identité.
+=======
+>>>>>>> origin/pr271b

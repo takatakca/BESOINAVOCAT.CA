@@ -1,0 +1,110 @@
+# Resoumission Amazon Appstore — état au 9 décembre 2026
+
+## Décision de statut
+
+**BLOQUÉ — non resoumis, non approuvé, non LIVE dans Amazon Appstore.** Les corrections de code et un kit Android Amazon sont prêts, mais les gestes de console et de signature du propriétaire ne sont pas exécutés ni vérifiables dans cette session. Ne pas envoyer de courriel « TERMINÉ ».
+
+Google Drive n'est pas consultable ni modifiable dans cette session : le compte retourne `DISABLED_BY_ADMIN`. Conformément à l'instruction du propriétaire, cette reprise consigne ses notes dans GitHub seulement; aucune nouvelle tentative Drive.
+
+## Historique des retours Amazon
+
+1. **21 novembre 2026 — fiche anglaise mêlant anglais et français.** Le message de rejet exact consigné dans PR #131 était : « metadata lacks a description in a supported language for the provided locale ». La fiche en-US a été corrigée (anglais seulement, avec la mention que l'interface est en français), les instructions de test réécrites et la version renvoyée en examen (« Submitted ») le 30 novembre. La fiche courante dans la console n'a pas pu être relue ici : correction attestée par la note de dépôt, pas par une capture actuelle de console.
+2. **1er décembre 2026 — « Content Policy Validation ».** Le courriel Amazon du 1er décembre dit : « Your app makes digital content available for purchase inside the app or charges end users to use the app or its content without using Amazon IAP API. » Amazon exige Amazon IAP et interdit de faciliter ou diriger vers un autre moyen de paiement, y compris hyperliens ou QR codes. La correction a été choisie par le propriétaire : paiement Amazon et majoration de 30 %. PR #235 a intégré IAP natif et vérification RVS côté serveur; PR #238 a supprimé le lien vers le portail Web dans l'application Amazon et ajouté le mode `?app=amazon` aux pages d'aide/conditions/confidentialité/suppression; PR #239 a documenté les SKU et la procédure. Ces PR sont fusionnées.
+3. **Aucun retour postérieur vérifié.** La recherche Gmail ciblée des messages Amazon Appstore jusqu'au 9 décembre n'a trouvé aucun courriel Amazon après le refus du 1er décembre : aucun reçu de nouvelle soumission ni avis d'approbation/publication. Aucun numéro de resoumission, capture de console ou statut « In review/Approved/Live » n'est disponible.
+
+## Preuves techniques vérifiables
+
+- PR #235 : [paiement Amazon dans l'app native](https://github.com/takatakca/BESOINAVOCAT.CA/pull/235) — SDK Amazon, achat/restauration, contrôle RVS et abonnement enregistré côté serveur.
+- PR #238 : [mode Amazon sans lien de paiement Web](https://github.com/takatakca/BESOINAVOCAT.CA/pull/238) — tests mobile et Playwright consignés dans la PR.
+- PR #239 : [fiche SKU et checklist IAP](https://github.com/takatakca/BESOINAVOCAT.CA/pull/239).
+- PR #240 : [health et readiness Amazon](https://github.com/takatakca/BESOINAVOCAT.CA/pull/240).
+- PR #241 : [journal et état du kit](https://github.com/takatakca/BESOINAVOCAT.CA/pull/241).
+- Run Android/kit : [GitHub Actions 47489891318](https://github.com/takatakca/BESOINAVOCAT.CA/actions/runs/47489891318), commit `2739091022d6a277aeffdf91bce359b211ae6198`. Les jobs `check`, `android`, `ios`, `store-kit-windows` sont tous terminés avec conclusion `success`; la tâche Android confirme la construction de l'APK Amazon séparé et la validation du kit par clé jetable.
+- Artefact `besoinavocat-store-kit` : ID `15920801063`, 112 049 673 octets, SHA-256 déclaré par GitHub `82fe668aa31388e81f015f61c0c1fd8ff664713555055c1cba800937f71ce023`, non expiré, expiration 4 janvier 2027 06:57 UTC.
+- Artefact `besoinavocat-android` : ID `15920936055`, 157 292 124 octets, SHA-256 `6d2bad0bca9bfbc0108acd5ae33ff58e5e318ecd612c54f1b3682eb8d97bf23a`, non expiré, expiration 4 janvier 2027 06:57 UTC.
+- Comparaison du commit du kit à `main) : `main` est en avance de 69 commits; **aucun fichier `mobile/` n'a changé** dans cette comparaison. Le kit reste donc aligné avec le code mobile actuel. Le backend `platform/lib/billing-amazon.mjs` et ses tests ont changé depuis le kit; ces changements sont côté serveur, pas un motif de reconstruire le binaire mobile.
+- Dernier déploiement de production consigné : Coolify `35c901e`, terminé le 8 décembre à 20:49 UTC, app `running:healthy`; journal indique `/api/health` 200. Cela ne prouve pas à lui seul que l'API Amazon actuelle est correcte en direct.
+- Dernière lecture publique consignée dans `docs/GO-LIVE-PORTAIL-2026-12-05.md` (6 décembre) : `amazonBilling: true`, `amazonSandbox: false`, `telephonyConfigured: true`. **Contrôle non refait le 9 décembre** : le portail public n'est pas accessible par l'outil web de cette session et la résolution DNS depuis l'environnement d'exécution échoue.
+
+## Contradiction de décision à régler avant Submit IAP
+
+Deux notes ne concordent pas :
+- `docs/AMAZON-IAP-SETUP.md` et `docs/GO-LIVE-PORTAIL-2026-12-05.md` décrivent Premium mensuel **et semestriel**.
+- `docs/EN-ATTENTE-MATT-2026-12-01.md`, mise à jour du 5 décembre, indique explicitement que la décision de Matt reste **Premium mensuel seulement** sur Amazon et que rien d'autre ne doit être créé sans son avis.
+
+Par prudence, **ne pas créer/soumettre le terme Premium semestriel** tant que Matt n'a pas confirmé par écrit qu'il remplace sa décision « mensuel seulement ». Les termes Membre mensuel et annuel sont documentés. Les produits étaient indiqués « Ready to Submit » au 2 décembre, mais aucun reçu de soumission ni état actuel des produits n'est disponible.
+
+## Actions qui exigent le propriétaire — aucune n'est déclarée faite
+
+1. Ouvrir la console développeur Amazon et relire l'avis de rejet complet, la fiche localisée, les métadonnées, les captures, les liens de confidentialité/conditions, la version et les produits. Vérifier le statut actuel du brouillon de version `amzn1.devportal.apprelease.9f428eec803c450f9da025661b4a4751`.
+2. Confirmer la décision Premium mensuel seulement vs ajout du semestriel. Ne pas créer de produit à partir de la note contradictoire.
+3. Soumettre les articles IAP approuvés (Membre mensuel et annuel; Premium mensuel, sous réserve du contrôle de la console), puis vérifier leur statut « Live »/approuvé. Les essais App Tester sont sans argent réel; le mode RVS sandbox doit être retiré et le portail redéployé après essais.
+4. Sur le PC du propriétaire, copier manuellement `AppstoreAuthenticationKey.pem` dans `BESOINAVOCAT\\AMAZON` et exécuter `SIGNER.bat` sur le kit du run 47489891318. Le contenu PEM ne doit jamais être affiché, téléversé dans GitHub, collé dans un chat ou partagé. Aucun mot de passe ne doit être communiqué à l'agent.
+5. Dans le brouillon Amazon, remplacer l'ancien fichier par le nouvel APK signé (le dossier de décembre indique que l'ancien AAB, code 1, était encore attaché au brouillon); vérifier le code/version Amazon, le paquet `ca.besoinavocat.portail`, les notes de version et instructions aux testeurs en anglais cohérent.
+6. Répondre au motif IAP dans le fil Amazon et cliquer « Submit for review » après validation des articles et de la version. Conserver les identifiants et captures de soumission.
+7. Suivre les états jusqu'à approbation, publication et visibilité publique Amazon.ca. Après mise en ligne, vérifier la fiche publique, installer la version publiée et faire un parcours de test non payant jusqu'à l'écran d'achat/restauration. Un achat réel n'est pas requis pour la présente mission et ne doit pas être effectué sans accord explicite.
+
+## Contrôle de production et accès manquants dans cette session
+
+- Aucun onglet Amazon Developer Console ni App Tester n'est ouvert dans le navigateur connecté.
+- Aucun outil/connexion Coolify n'est disponible; la lecture live de `https://portail.besoinavocat.ca/api/health` et `/conditions?app=amazon` échoue depuis les outils de cette session. L'essai HTTP dans l'environnement d'exécution échoue aussi à la résolution DNS.
+- Aucun accès au PC du propriétaire pour le fichier PEM, la signature Windows, le remplacement APK ou les clics Submit.
+- Aucun identifiant de nouvelle soumission, statut Amazon actuel, capture, approbation ou URL publique BesoinAvocat Amazon n'est vérifié.
+
+## Analyse concurrentielle — Legal Fiber (Apple App Store Canada)
+
+Concurrent choisi : [Legal Fiber — fiche App Store Canada](https://apps.apple.com/ca/app/legal-fiber/id1570669185), offre mobile de mise en relation et de gestion d'échanges client-avocat, suffisamment proche du positionnement fonctionnel de BesoinAvocat. Cette analyse porte sur l'App Store Apple; elle ne prouve pas la présence de Legal Fiber dans Amazon Appstore.
+
+- **Fiche et positionnement :** « Legal Marketplace », anglais seulement, catégorie Business, gratuit, développeur LEGAL FIBER INC. La description promet soumission structurée de demandes juridiques, mise en correspondance, choix d'avocats, messagerie en temps réel, partage de documents et suivi du dossier.
+- **Fonctionnalités mises en avant :** inscription, demande structurée, matching intelligent, choix du professionnel, communications sécurisées, partage de pièces, suivi d'avancement. L'historique de version mentionne aussi centre de ressources pour avocats, IA qui interprète les demandes et suggère des avocats, liste de clients et amélioration du parcours/filtrage.
+- **Avis :** la fiche App Store Canada indique qu'il n'y a pas assez d'évaluations pour afficher une synthèse. La fiche américaine du même identifiant affiche 2 évaluations, moyenne 5,0/5 — échantillon trop petit pour conclure sur la satisfaction globale. L'App Store indique que les déclarations de confidentialité sont fournies par le développeur et ne sont pas vérifiées par Apple; la fiche américaine déclare « Data Not Collected ».
+- **Écarts de présentation à combler pour BesoinAvocat, sans inventer de fonctions :**
+  1. Fiche de magasin localisée et cohérente dans chaque langue réellement prise en charge; le précédent rejet Amazon pour mélange FR/EN impose une relecture de chaque champ localisé, pas seulement du texte principal.
+  2. Captures réelles, lisibles et ordonnées autour du parcours client (décrire le besoin → choisir/contacter un avocat → dossier et pièces → échanges), puis parcours professionnel, seulement pour les fonctions effectivement activées dans la version Amazon.
+  3. Mettre en avant la différenciation Québec et FR/EN/ES si ces langues sont présentes et testées dans la version soumise; ne pas promettre disponibilité immédiate, conseil juridique automatisé, vérification d'avocat ou sécurité non démontrée.
+  4. Déclarer la collecte et l'utilisation des données conformément au comportement réel du binaire et aux traitements serveur; ne pas copier la déclaration « Data Not Collected » du concurrent.
+  5. Les avis et notes ne se fabriquent pas : après publication, demander des avis authentiques sans incitation interdite.
+- **Limite de la comparaison :** aucun accès aux captures, à la fiche Amazon en brouillon ni à l'APK installé dans cette session. La parité exacte des captures, champs, permissions et déclarations de confidentialité ne peut donc pas être certifiée.
+
+## Conclusion
+
+Le code IAP, le mode Amazon et le kit de signature sont prêts et documentés; le kit existe encore et ses jobs CI sont verts. **La resoumission n'est pas faite et l'application n'est pas prouvée LIVE.** Les blocages sont les gestes et décisions de Matt dans la console Amazon et sur son PC, plus l'accès à la console/production pour obtenir les preuves de contrôle final. Aucun achat, paiement, secret, PEM ou mot de passe n'a été utilisé.
+
+## Correctif découvert pendant l'audit — liens de confidentialité localisés en mode Amazon
+
+L'inspection du code de `main` a révélé que `platform/public/app-mode.js` retirait les `href` vers `/privacy` et `/privacidad` dans le mode `?app=amazon`, car la liste blanche n'avait pas été mise à jour après l'ajout de ces traductions (PR 251). Les sélecteurs EN/ES devenaient donc inactifs depuis la politique française. Correctif ciblé soumis dans [PR #263](https://github.com/takatakca/BESOINAVOCAT.CA/pull/263) : les deux routes sont autorisées et le test `app-mode.test.mjs` couvre maintenant les liens localisés et le chargement du script sur les deux pages. Au moment de cette note, les contrôles GitHub Actions sont **queued** (pas encore réussis); PR non fusionnée, aucun déploiement effectué. Ne pas considérer ce correctif comme publié tant que CI, fusion et contrôle live ne sont pas terminés.
+
+## Métadonnées et médias — vérification dépôt, pas console
+
+- `docs/APPS-MAGASINS.md` contient un nom, sous-titre, descriptions courte/longue FR et EN, catégorie et avertissement « n'est pas un cabinet d'avocats ». La fiche Amazon antérieure consigne une fiche complète (App Setup vert), 18+, gratuit, confidentialité, classement de contenu, deux icônes et quatre captures 1280×800; les notes du 21 novembre indiquent que la fiche anglaise a été corrigée après le mélange FR/EN. Ces éléments sont des notes historiques, pas une lecture de la fiche actuelle.
+- Les médias existent dans `docs/store-assets/` : icônes Amazon 114/512, bannière et arrière-plan Fire TV; quatre captures tablette Android 10 pouces (`docs/store-assets/screenshots/android-tablet-10-{1..4}-*.png`) sont répertoriées comme captures pour Google Play et Amazon dans les notes du dépôt.
+- **Réserve à lever :** `docs/store-assets/README.md` précise que les captures sont générées à partir de l'aperçu fictif `/?demo=1`, non d'une capture de l'APK Amazon exécuté sur Fire. Avant resoumission, Matt doit les comparer au rendu réel sur tablette Fire et les remplacer par des captures réelles si l'interface, les menus ou les fonctions diffèrent. Aucune capture d'écran du rendu Fire réel n'est disponible dans cette session.
+
+## Alignement avec la décision Premium mensuel seulement — PR #265
+
+La note du propriétaire du 5 décembre confirme que **Premium est mensuel seulement** sur Amazon; la proposition semestrielle de `AMAZON-IAP-SETUP.md` était donc obsolète. L'audit a trouvé que le code client pouvait encore demander et afficher le SKU Premium semestriel si Amazon le rendait disponible. Correctif soumis dans [PR #265](https://github.com/takatakca/BESOINAVOCAT.CA/pull/265) : l'app et le catalogue serveur exposent seulement trois durées (Membre mensuel, Membre annuel, Premium mensuel). Les anciens SKU Premium semestriel/annuel restent reconnus côté serveur uniquement pour d'éventuels reçus déjà émis. Les notes IAP et GO-LIVE sont corrigées.
+
+**Conséquence importante :** le kit du run 47489891318 est maintenant obsolète pour la soumission, car il contient l'ancienne liste de durées. Après fusion de #265, produire un nouveau build APK Amazon/store kit, puis Matt doit signer le nouveau kit sur son PC. Au moment de cette mise à jour, PR #265 est ouverte et ses contrôles sont en file; rien n'est fusionné ni déployé.
+
+## Compte développeur Amazon
+
+Un courriel Amazon du 20 novembre demandait une vérification d'identité du compte développeur avant tout nouvel envoi. Aucun courriel de confirmation de vérification n'a été retrouvé. Toutefois, Amazon a ensuite confirmé que TAKATAK était LIVE le 23 novembre et MontrealHub LIVE le 27 novembre, et a accepté la soumission de BesoinAvocat en examen le 30 novembre : l'avis du 20 novembre n'empêchait donc plus ces soumissions/publications. Le statut d'identité exact reste à confirmer dans la console, mais ce n'est pas le blocage principal démontré pour BesoinAvocat.
+
+## État CI des correctifs au dernier contrôle
+
+- [PR #263](https://github.com/takatakca/BESOINAVOCAT.CA/pull/263) : contrôles `platform`, `validate`, `storefront` et `chromium` réussis; `qa-sweep` encore en cours. PR non fusionnée, déploiement non effectué.
+- [PR #265](https://github.com/takatakca/BESOINAVOCAT.CA/pull/265) : tous les contrôles de la tête courante encore en file d'attente; PR non fusionnée. Le workflow natif iOS/Android est aussi en file et doit produire le nouveau kit.
+- Aucun statut de fusion ni de déploiement n'est présumé; vérifier les checks sur les PR avant toute fusion.
+
+
+## Suivi Amazon Appstore — 2026-12-09 22:07 UTC (17:07 Montréal)
+
+Vérification GitHub en lecture seule des têtes PR (aucune fusion, aucun déploiement, aucune action Amazon) :
+
+- [PR #263 — confidentialité EN/ES](https://github.com/takatakca/BESOINAVOCAT.CA/pull/263), tête `74976d1c295b7cf74b571714002821605786a6af`, toujours ouverte et non fusionnée. Tous les contrôles de la PR sont maintenant terminés avec succès : `qa-sweep` (run [48369379108](https://github.com/takatakca/BESOINAVOCAT.CA/actions/runs/48369379108)), `chromium` (48369379375), `platform` (48369379368), `validate` (48369379097) et `storefront` (48369379109). Résultat vérifié : 5/5 jobs applicables réussis.
+- [PR #265 — Premium mensuel seulement](https://github.com/takatakca/BESOINAVOCAT.CA/pull/265), tête `c8962875ac3b70a54158a4b26a81a50a0dc19c80`, toujours ouverte et non fusionnée. `qa-sweep` (run [48370537454](https://github.com/takatakca/BESOINAVOCAT.CA/actions/runs/48370537454)), `chromium` (48370535796), `validate` (48370536088) et `storefront` (48370535971) réussis. Deux échecs bloquants identifiés dans les journaux :
+  1. Job `check`, run [48370536151](https://github.com/takatakca/BESOINAVOCAT.CA/actions/runs/48370536151), échoue au test mobile « Amazon: only owner-approved terms are requested and displayed » : import de `platform/lib/db.mjs` via le test mobile, puis `ERR_MODULE_NOT_FOUND: Cannot find package 'pg'` dans l'environnement mobile.
+  2. Job `platform`, run [48370537380](https://github.com/takatakca/BESOINAVOCAT.CA/actions/runs/48370537380), échoue dans `platform/test/deploy-readiness.test.mjs:115` : l'assertion de catalogue attend encore `ca.besoinavocat.premium.semestriel`, alors que la décision du propriétaire et le code de PR #265 excluent désormais ce terme du catalogue offert.
+  3. Les jobs `android`, `ios` et `store-kit-windows` du workflow natif [48370536151](https://github.com/takatakca/BESOINAVOCAT.CA/actions/runs/48370536151) ont été `skipped`; ils n'ont pas produit de nouveau kit. Ne pas considérer le build natif comme réussi.
+
+Suite : corriger ces deux incompatibilités de tests sur la branche PR #265, puis relancer/vérifier CI; attendre ensuite les builds natifs réellement exécutés. Le kit 47489891318 demeure obsolète et ne doit pas être signé ni soumis. Aucun PR n'a été fusionné; aucune resoumission Amazon, aucun paiement/achat, mot de passe, certificat ou PEM n'a été utilisé. Google Drive demeure `DISABLED_BY_ADMIN` et n'a pas été retenté. Mission toujours non terminée; courriel « TERMINÉ » non envoyé tant qu'Amazon n'a pas approuvé la resoumission.

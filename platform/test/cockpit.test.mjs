@@ -116,7 +116,7 @@ test('an instrument opens its content in the drawer under the bar, toggles, and 
   for (const name of ['bail-fictif.pdf', 'courriel-fictif.eml', 'photo-fictive.jpg']) assert.match(html, new RegExp(name.replace('.', '\\.'), 'u'));
   assert.match(chipOf(html, 'Pièces à vérifier'), /aria-expanded="true"/u);
   assert.ok(h.focused.includes('#cockpit-dials [data-panel="pieces"]'), 'focus stays on the instrument');
-  for (const [panel, expected] of [['temps', /Lecture fictive/u], ['rendezvous', /Rencontre fictive/u], ['messages', /Message fictif/u], ['dossiers', /cockpit-select-case" data-id="case-b"/u], ['etat', /Sauvegarde : inconnu/u], ['demandes', /réservées à l’équipe qui les examine/u]]) {
+  for (const [panel, expected] of [['temps', /Lecture fictive/u], ['rendezvous', /Rencontre fictive/u], ['messages', /Message fictif/u], ['dossiers', /cockpit-select-case" data-id="case-b"/u], ['etat', /Sauvegarde : non suivie ici/u], ['demandes', /réservées à l’équipe qui les examine/u]]) {
     h.click({ action: 'cockpit-drawer', panel });
     assert.match(h.main(), expected, panel);
   }
@@ -181,8 +181,8 @@ test('status lights never show green for what the portal cannot verify', () => {
   signedIn(h, { health: { status: 'ok', emailCodeConfigured: true } });
   const lights = Object.fromEntries(h.ui.statusLights().map(light => [light.id, light]));
   assert.equal(lights.connexion.tone, 'ok');
-  assert.equal(lights.courriel.tone, 'warn'); assert.match(lights.courriel.state, /non vérifiée/u);
-  assert.equal(lights.sauvegarde.tone, 'unknown'); assert.equal(lights.sauvegarde.state, 'inconnu');
+  assert.equal(lights.courriel.tone, 'warn'); assert.match(lights.courriel.state, /sans suivi de livraison/u);
+  assert.equal(lights.sauvegarde.tone, 'unknown'); assert.equal(lights.sauvegarde.state, 'non suivie ici');
   h.ui.state.health = {}; assert.equal(h.ui.statusLights()[1].state, 'inconnu');
   Object.assign(h.ui.state, { mode: 'signedout', health: null });
   assert.equal(h.ui.statusLights()[0].tone, 'bad');
@@ -199,10 +199,10 @@ test('calling and partner-lawyer tiles say « à raccorder » until MIMT Connect
   assert.doesNotMatch(html, /Appeler un avocat/u, 'the old placeholder tile is replaced by the MIMT card');
   assert.doesNotMatch(html, /href="tel:/u);
   assert.doesNotMatch(html, /Me [A-Z]|disponible maintenant|en ligne maintenant|★/u);
-  // No Academy address is documented: the link is a labelled placeholder, never an invented URL.
+  // No Academy address is documented: no link is shown anywhere, and none is invented.
   assert.equal(h.ui.ACADEMY_URL, '');
-  assert.doesNotMatch(html, /TAKATAK Academy/u, 'lot 9: the Academy placeholder left the home; it stays in the guided tour');
-  assert.match(source, /Formation TAKATAK Academy · lien à confirmer/u);
+  assert.doesNotMatch(html, /TAKATAK Academy/u, 'lot 9: the Academy placeholder left the home');
+  assert.doesNotMatch(source, /lien à confirmer/u, 'the Academy placeholder left the guided tour too');
   assert.doesNotMatch(html, /academy[^"]*\.(?:ca|com)/iu);
   assert.doesNotMatch(index, /bientôt/u, 'lot 106: no « bientôt » badge');
   assert.match(index, /class="ia-badge" id="ia-badge"[^>]* hidden>/u, 'the AI badge stays hidden until the server offers the assistant');
@@ -942,8 +942,11 @@ test('lot 13: the EN switch translates the page around the French form; the guid
   assert.match(en, /<h1>Your case file,<br>ready for your lawyer\.<\/h1>/u);
   assert.match(en, /data-action="front-lang" data-lang="en" aria-pressed="true"/u);
   assert.match(en, /<h2 id="login-title">Sign in<\/h2>/u);
-  assert.match(en, /id="email-code-request-form"/u, 'the form itself stays the French form');
-  assert.match(en, /<p class="front-form-note">The sign-in form is in French; help is available in both languages\.<\/p>/u);
+  assert.match(en, /id="email-code-request-form"/u, 'same form, same ids');
+  // 8 décembre 2026 : le formulaire de connexion lui-même est traduit (parcours essentiel); plus d'avis « en français ».
+  assert.match(en, /<label for="login-email">Your email address<\/label>/u);
+  assert.match(en, />Send me a code by email /u);
+  assert.doesNotMatch(en, /front-form-note|The sign-in form is in French/u);
   assert.match(en, /<span class="front-state live">Live<\/span>/u);
   assert.match(en, /<strong>Lawyers and firms<\/strong><span class="front-price small">14 free days with a card, then \$3,600 per year or \$450 per month\.<\/span>/u);
   assert.match(en, /<p class="front-legal">BesoinAvocat is a preparation tool, not a law firm nor a legal advice service\./u);

@@ -1986,3 +1986,17 @@ tr.is-revealed { outline-offset: -2px; }
 .front-privacy-officer a { color: inherit; }
 @media (max-width: 400px) { .front-nav .front-logo { padding: 0; } .front-nav .front-logo img { height: 20px; } .front-lang { padding: 3px 6px; } .front-nav .button.subtle.small { padding: 6px 9px; } }
 @media (max-width: 350px) { .front-nav { flex-wrap: wrap; row-gap: 6px; } }
+
+/* 8 décembre 2026 (mission « Parcours et conformité ») : bulle d'aide discrète en bas à droite. Sur téléphone, un seul
+   bouton rond (le guide reste dans le menu d'aide); partout, la bulle s'efface quand elle recouvrirait un bouton ou un champ
+   (classe posée par app.js, helpDockAvoid). */
+.help-dock { transition: opacity .18s ease; }
+.help-dock.is-tucked { opacity: 0; pointer-events: none; }
+@media (max-width: 640px) {
+  .help-dock .guide-avatar { display: none; }
+  .help-fab { width: 46px; height: 46px; padding: 0; justify-content: center; animation: none; }
+  .help-fab .fab-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .help-dock { transition: none; } }
+.auth-purpose { margin: 2px 0 10px; font-size: 12.5px; line-height: 1.45; color: #4a5468; }
+.auth-purpose a { color: inherit; text-decoration: underline; }

@@ -245,6 +245,21 @@ export function createStore({ dbPath, blobDir, blobKey = null, databaseUrl = nul
       await audit(user, caseId, 'case.read', caseId);
       return { case: publicCase(item), documents, messages, timeEntries, people: await people(user.tenantId, caseId) };
     },
+    // Certification passe 1 (lenteurs Chronologie ~10–15 s) : la chronologie n'a besoin
+    // que de quelques colonnes par pièce (nom, date, version, état, auteur). details()
+    // décore chaque pièce (même empreinte, métadonnées d'import) avec une requête par
+    // pièce, sérialisées par la file de l'adaptateur — 1 024 pièces = 1 024 requêtes
+    // supplémentaires avant même d'afficher la chronologie. Ce chemin léger lit les
+    // colonnes utiles en trois requêtes et laisse details() au centre de commandement.
+    async timelineData(user, caseId) {
+      const item = await access(user, caseId);
+      const args = [user.tenantId, caseId];
+      const documents = (await sql('SELECT id,name,createdAt,versionNumber,reviewStatus,createdBy FROM documents WHERE tenantId=? AND caseId=? ORDER BY createdAt,id').all(...args)).map(publicRow);
+      const messages = (await sql('SELECT * FROM messages WHERE tenantId=? AND caseId=? ORDER BY createdAt,id').all(...args)).map(publicRow);
+      const timeEntries = (await sql('SELECT * FROM time_entries WHERE tenantId=? AND caseId=? ORDER BY createdAt,id').all(...args)).map(publicRow);
+      await audit(user, caseId, 'case.read', caseId);
+      return { case: publicCase(item), documents, messages, timeEntries, people: await people(user.tenantId, caseId), role: item.role };
+    },
     async addDocument(user, caseId, value) {
       await access(user, caseId);
       checkFileName(value.name);

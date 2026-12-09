@@ -8,7 +8,7 @@ import vm from 'node:vm';
 import { publicAddonCatalog } from '../lib/addon-catalog.mjs';
 
 const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-const exported = ['state', 'start', 'render', 'api', 'communicationsView', 'usageView', 'safeZoomUrl', 'elapsed', 'rateLabel', 'submitCommunication', 'bindCommunicationForm', 'mutateCommunication', 'refreshCommunications', 'loadCase', 'clearSession'];
+const exported = ['state', 'start', 'render', 'api', 'communicationsView', 'usageView', 'safeZoomUrl', 'elapsed', 'rateLabel', 'submitCommunication', 'bindCommunicationForm', 'mutateCommunication', 'refreshCommunications', 'loadCase', 'clearSession', 'openCommunication'];
 assert.equal(source.split('  void start();').length, 2, 'The harness must replace exactly one bootstrap call.');
 
 function harness(demo = false) {
@@ -211,4 +211,41 @@ test('untrusted labels are escaped and long lists offer the older appointments',
   assert.ok(!h.main().includes('href="javascript:'));
   assert.ok(h.main().includes('data-action="more-communications"'));
   assert.ok(h.main().includes('Afficher les rendez-vous plus anciens'));
+});
+
+test('the telephony metric follows the real MIMT state instead of always saying to connect (certification passe 1)', () => {
+  const h = harness(); fixture(h);
+  const plain = h.ui.communicationsView();
+  assert.ok(plain.includes('<strong class="metric-value">à raccorder</strong>'), 'no connection, honest badge');
+  assert.ok(plain.includes('<span class="metric-foot">Aucun appel lancé depuis le portail</span>'));
+  h.ui.state.capabilities = { telephony: { configured: true } };
+  const connected = h.ui.communicationsView();
+  assert.ok(connected.includes('<strong class="metric-value">actif</strong>'));
+  assert.ok(connected.includes('<span class="metric-foot">Appels par MIMT Connect</span>'));
+});
+
+test('a phone appointment names the real phone service state (certification passe 1)', () => {
+  const h = harness(); fixture(h);
+  const phone = { id: 'session-phone', kind: 'phone', title: 'Appel planifié', scheduledAt: '2026-10-31T14:00:00Z', status: 'scheduled', joinUrl: null, ownTimer: null };
+  h.ui.state.detail.communications.sessions = [phone];
+  assert.ok(h.ui.communicationsView().includes('Service téléphonique non connecté · aucun appel lancé'));
+  h.ui.state.capabilities = { telephony: { configured: true } };
+  assert.ok(h.ui.communicationsView().includes('Service téléphonique raccordé · appels par MIMT Connect'));
+});
+
+test('the disabled schedule button explains itself to a client instead of pointing at a connection (certification passe 1)', () => {
+  const h = harness(); fixture(h, 'client');
+  const html = h.ui.communicationsView();
+  assert.ok(html.includes('title="La planification est réservée à l’avocat ou au responsable du dossier."'));
+  assert.ok(html.includes('data-action="new-communication" disabled'));
+  assert.ok(html.includes('Un avocat ou responsable habilité planifie les rendez-vous.'));
+});
+
+test('the appointment dialog names the phone service state instead of always saying disconnected (certification passe 1)', () => {
+  const h = harness(); fixture(h);
+  h.ui.openCommunication();
+  assert.ok(h.node('dialog-content').innerHTML.includes('Téléphone — service non connecté'));
+  h.ui.state.capabilities = { telephony: { configured: true } };
+  h.ui.openCommunication();
+  assert.ok(h.node('dialog-content').innerHTML.includes('Téléphone — service raccordé (MIMT)'));
 });

@@ -574,15 +574,21 @@
     finally { clearTimeout(timer); }
   }
   // The questionnaire is kept even while intake is closed, so the visitor can preview the whole path.
-  async function loadService(fetchImpl) {
+  // La vérification de la réception ne reste jamais bloquée sur « Chargement… » : passé le délai, on retombe
+  // sur l'état fermé, comme après une erreur réseau.
+  const LOAD_TIMEOUT_MS = 15000;
+  async function loadService(fetchImpl, options = {}) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? LOAD_TIMEOUT_MS);
     try {
-      const response = await fetchImpl(CATALOG, { credentials: 'omit', cache: 'no-store', redirect: 'error', headers: { Accept: 'application/json' } });
+      const response = await fetchImpl(CATALOG, { credentials: 'omit', cache: 'no-store', redirect: 'error', headers: { Accept: 'application/json' }, signal: controller.signal });
       if (response.status !== 200) return { open: false, requestMode: false };
       const catalog = await readSmallJson(response, 131072), service = serviceFrom(catalog);
       const schema = questionnaireFrom(catalog);
       if (service.requestMode && !schema) return { open: false, requestMode: false };
       return { ...service, ...(schema ? { questionnaireSchema: schema } : {}) };
     } catch (_) { return { open: false, requestMode: false }; }
+    finally { clearTimeout(timer); }
   }
 
   function mount(root) {

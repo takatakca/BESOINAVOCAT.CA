@@ -636,7 +636,15 @@
   let signOutArmed = false;
   async function paintSecurity(node) {
     if (bridge.isDemo()) { node.innerHTML = demo('Sécurité de mon compte'); return; }
-    const o = await api('/api/security/activity');
+    let o;
+    try { o = await api('/api/security/activity'); } catch (error) {
+      // Certification passe 1 : la section affichait « Action impossible » sans aucun
+      // moyen de réessayer, alors que l'utilisateur était connecté. La session reste
+      // ouverte : on propose de relancer la vérification.
+      node.innerHTML = `<div class="panel-heading"><div><h2>Sécurité de mon compte</h2><p>Les 30 derniers jours, tirés du journal du portail.</p></div><span class="badge outline">Journal</span></div>
+      <div class="panel-body">${errorBox(error)}<p class="table-subtext">Votre session reste ouverte : la vérification n’a pas abouti, réessayez.</p><div class="tile-actions"><button type="button" class="button small" data-live-action="security-retry">Réessayer</button></div></div>`;
+      return;
+    }
     const alerts = o.alerts.length ? `<div class="callout warning" role="status">${icon('info')}<p><strong>${o.alerts.length === 1 ? 'Un code d’appel faux a été saisi dans un de vos dossiers' : `${o.alerts.length} codes d’appel faux ont été saisis dans vos dossiers`}</strong>Quelqu’un a peut-être appelé en se faisant passer pour un membre du dossier. Parlez-en avec l’autre personne dans les Échanges, et signalez-le au service à la clientèle.</p></div>
       <ul class="security-list">${o.alerts.map(a => `<li><span class="security-dot" data-tone="late" aria-hidden="true"></span><span><strong>${esc(a.caseTitle)}</strong><small>${esc(a.who)} · ${esc(a.blocked ? 'vérification bloquée après 5 essais' : 'code invalide')} · ${esc(when(a.at))}</small></span></li>`).join('')}</ul>
       <div class="tile-actions"><button type="button" class="button small" data-live-action="support-report">${icon('info')}Signaler un appel suspect</button></div>` : `<p class="security-ok">${icon('check')}Aucune alerte dans vos dossiers depuis 30 jours.</p>`;
@@ -768,10 +776,17 @@
   async function paintBilling(node) {
     if (bridge.isDemo()) { node.innerHTML = demo('Mon forfait'); return; }
     const o = await api('/api/billing');
-    if (!o.billed) { node.hidden = true; node.innerHTML = ''; return; }
+    const head = `<div class="panel-heading"><div><h2>Mon forfait</h2><p>Payé chez Stripe; BesoinAvocat ne voit jamais votre carte. Prix en dollars canadiens, taxes en sus. <a href="/forfaits" target="_blank" rel="noopener">Voir les forfaits</a></p></div></div>`;
+    if (!o.billed) {
+      // Compte non facturé (responsable, équipe) : aucun forfait client ne s'y applique, et les limites des
+      // forfaits clients — dont Découverte, 1 dossier — ne le concernent pas. La section reste visible pour que
+      // le renvoi de /forfaits (« Mon forfait » dans Réglages) aboutisse, au lieu de disparaître.
+      node.hidden = false;
+      node.innerHTML = `${head}<div class="panel-body"><p>Ce compte n’est pas un compte client facturé : aucun forfait client ne s’y applique. Les limites des forfaits clients — dont Découverte, 1 dossier — ne concernent que les comptes clients ; elles ne s’appliquent pas ici. Les forfaits se gèrent depuis un compte client, dans Réglages, « Mon forfait ».</p><div class="tile-actions"><a class="button secondary small" href="/forfaits" target="_blank" rel="noopener">Voir les forfaits</a></div></div>`;
+      return;
+    }
     node.hidden = false;
     const p = o.pricing, plans = p.client.plans, byId = id => plans.find(x => x.id === id), canPay = o.configured;
-    const head = `<div class="panel-heading"><div><h2>Mon forfait</h2><p>Payé chez Stripe; BesoinAvocat ne voit jamais votre carte. Prix en dollars canadiens, taxes en sus. <a href="/forfaits" target="_blank" rel="noopener">Voir les forfaits</a></p></div></div>`;
     const soon = canPay ? '' : `<div class="callout">${icon('info')}<p><strong>Aucun paiement demandé pour l’instant</strong>Rien n’est limité pour l’instant : profitez de toutes les fonctions.</p></div>`;
     const test = o.mode === 'test' ? '<p class="table-subtext">Mode test de Stripe : aucun vrai paiement.</p>' : '';
     let plan = '';
@@ -1017,6 +1032,7 @@
     if (action === 'phone-remove') { cache.overview = await post('/api/telephony/phone/remove'); repaint('phone'); }
     else if (action === 'member-link') { cache.link = await post('/api/telephony/member/link'); repaint('phone'); }
     else if (action === 'member-refresh') { cache.overview = await post('/api/telephony/member/refresh'); if (cache.overview.member?.linked) cache.link = null; repaint('phone'); }
+    else if (action === 'security-retry') { repaint('security'); }
     else if (action === 'membership-checkout') { const { url } = await post('/api/membership/checkout', { plan: button.dataset.plan }); window.location.assign(url); }
     else if (action === 'membership-portal') { const { url } = await post('/api/membership/portal'); window.location.assign(url); }
     else if (action === 'billing-checkout') { const { url } = await post('/api/billing/checkout', { item: button.dataset.item, ...(button.dataset.interval ? { interval: button.dataset.interval } : {}), ...(button.dataset.plugin ? { plugin: button.dataset.plugin } : {}) }); window.location.assign(url); }

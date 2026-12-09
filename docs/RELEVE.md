@@ -128,3 +128,8 @@ Installation WordPress réussie et CI du code verte, y compris PHP; contrôle vi
 Le mode Amazon avait un défaut de navigation vers les politiques EN/ES; PR #263 ajoute `/privacy` et `/privacidad` à la liste blanche. CI en cours, non fusionnée/non déployée : après fusion, vérifier le déploiement Coolify et tester les trois liens avec `?app=amazon` avant resoumission. Voir [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md).
 
 PR #265 aligne l'app et le catalogue Amazon sur la décision de Matt « Premium mensuel seulement »; les SKU Premium semestriel/annuel restent acceptés seulement pour d'anciens reçus, pas proposés. Le kit 47489891318 n'est plus à signer/soumettre; un nouveau build Amazon est requis après fusion de #265. Voir [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md).
+
+
+## Certification portail — état au 9 décembre 2026
+
+Audit détaillé : [CERTIFICATION-PORTAIL-2026-12-09.md](CERTIFICATION-PORTAIL-2026-12-09.md). **NON CERTIFIÉ / NO-GO** : la page publique répond, mais affiche « Connexion non activée »; /api/health et le SHA courant ne sont pas confirmés par cette session. L'outil navigateur PC local n'a pas démarré; pas de navigateur cloud substitué. Auth TAKATAK, accès dossier, sécurité runtime, performance réelle et recette utilisateur restent à prouver. Comparaison Dossio ajoutée; écarts à évaluer : MFA, résidence Montréal, isolation multi-tenant vérifiée, audit consultable et export opérationnel. Accès opérateur Coolify/coffre et relecture indépendante requis. Drive DISABLED_BY_ADMIN; GitHub uniquement.

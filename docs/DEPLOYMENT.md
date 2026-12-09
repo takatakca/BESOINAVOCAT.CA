@@ -1,3 +1,8 @@
+## Ligne 855 — garde de déploiement / recontrôle 2026-12-09 21:55 UTC
+
+Ne pas déployer ni annoncer LIVE sur la base des résultats CI seuls. Les cinq contrôles sont verts uniquement sur le commit précédent `7d418b5`; le head actuel PR #268 `333e58d` n'a pas de résultats correspondants. La page du portail accessible en instantané affiche une connexion non activée; `/api/health` n'a pas fourni de corps lisible et `publicLine` n'a pas été revalidé. Dernière valeur documentée : `publicLine:false` à 16:25 UTC. La mise en service reste conditionnée à une lecture réelle `publicLine:true`, à un groupe MIMT accepté sur le DID et à la preuve des appels/transferts/voicemail; aucun appel de production autorisé dans la reprise courante.
+
+
 ## Ligne 855 MIMT — garde de mise en service (9 décembre 2026)
 
 Le déploiement du portail et la présence de `BESOINAVOCAT_MIMT_PUBLIC_NUMBER` ne suffisent pas à mettre la ligne en service. La vérification de production doit obtenir `/api/health` → `publicLine:true`, ce qui exige une clé/secret MIMT valides, le DID public valide, au moins un avocat d'équipe et un groupe MIMT accepté sur ce DID avec membre(s). L'avocat d'équipe doit synchroniser le groupe depuis Intégrations → Équipe · appel de groupe. Ne pas annoncer LIVE sur la seule base de `telephonyConfigured:true`. Tests d'appels entrants, fallback voicemail et webhooks signés obligatoires; rapport : [LIGNE-855-MIMT-2026-12-09](LIGNE-855-MIMT-2026-12-09.md).

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { createApp } from '../server.mjs';
 
 const users = { lawyer: { subject: 'lawyer-1', tenantId: 'tenant-a', product: 'besoinavocat', active: true }, client: { subject: 'client-1', tenantId: 'tenant-a', product: 'besoinavocat', active: true } };
-const ENV = { APP_ORIGIN: 'https://portail.example.test', BESOINAVOCAT_SMTP_HOST: 'mail.example.test', BESOINAVOCAT_SMTP_USER: 'avis@example.test', BESOINAVOCAT_SMTP_PASSWORD: 'synthetic-test-password', BESOINAVOCAT_SMTP_PORT: '465', BESOINAVOCAT_EMAIL_FROM: 'BesoinAvocat <avis@example.test>', BESOINAVOCAT_EMAIL_FROM: 'BesoinAvocat <avis@besoinavocat.example.test>' };
+const ENV = { APP_ORIGIN: 'https://portail.example.test', BESOINAVOCAT_SMTP_HOST: 'mail.example.test', BESOINAVOCAT_SMTP_USER: 'avis@example.test', BESOINAVOCAT_SMTP_PASSWORD: 'synthetic-test-password', BESOINAVOCAT_SMTP_PORT: '465', BESOINAVOCAT_EMAIL_FROM: 'BesoinAvocat <avis@besoinavocat.example.test>' };
 
 test('lot 93: notices carry a one-click stop; POST pauses, GET only asks; security emails carry none', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-stop-'));

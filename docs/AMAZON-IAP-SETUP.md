@@ -16,7 +16,7 @@ Tout le code est déjà en place; il ne manque que les articles dans la console 
 |---|---|---|
 | Module natif Expo | `mobile/modules/amazon-iap/` | Appstore SDK 3.0.9 (`com.amazon.device:amazon-appstore-sdk`). Deux variantes : `src/amazon` (SDK réel) seulement quand l'APK est construit avec `-PbesoinavocatStore=amazon`; `src/play` (répond « play ») pour Google Play. Récepteur du SDK et `<queries>` Appstore/App Tester déclarés dans `src/amazon/AndroidManifest.xml`. |
 | Pont d'achat | `mobile/src/lib/amazonStore.ts` | Prix (`getProductData`), achat (`purchase`), restauration (`getPurchaseUpdates`, paginé). Le reçu est envoyé au portail et n'est confirmé à Amazon (`notifyFulfillment(FULFILLED)`) **qu'après** la vérification du portail. |
-| SKU et messages | `mobile/src/lib/amazon.ts` | `AMAZON_TERMS` : les 5 durées ci-dessous, identiques au serveur (`AMAZON_SKUS`). Testé par `mobile/test/logic.test.mjs`. |
+| SKU et messages | `mobile/src/lib/amazon.ts` | `AMAZON_TERMS` : 3 durées offertes par l'app (Membre mensuel/annuel, Premium mensuel). Le serveur conserve les 5 SKU pour reconnaître d'anciens reçus. Testé par `mobile/test/logic.test.mjs`. |
 | Écran « Mon forfait » | `mobile/src/app/plans.tsx` | Version Amazon : boutons d'achat Amazon seulement, prix rendus par Amazon, bouton « Restaurer mes achats », **aucun lien ni bouton vers un paiement externe**. Autres versions : aucun achat dans l'app. Les erreurs « carte requise » du portail sont retraduites en renvoi vers l'achat Amazon (`amazonErrorMessage`, `mobile/src/lib/api.ts`). |
 | Vérification serveur | `platform/lib/billing-amazon.mjs` | `POST /api/billing/amazon` : le portail vérifie chaque reçu auprès du Receipt Verification Service (RVS) d'Amazon avec la clé partagée, lie le reçu à un seul compte client, et inscrit l'abonnement dans la même table que Stripe (`recordStoreSubscription`). L'app seule n'active jamais un forfait. Re-vérification automatique toutes les 12 h et aux renouvellements (`refresh`). Testé par `platform/test/billing-amazon.test.mjs`. |
 | Ouverture/fermeture | `GET /api/capabilities` → `billing.amazon` | Si la clé partagée est absente, le portail répond `STORE_NOT_CONFIGURED` et l'écran affiche « L'achat des forfaits par Amazon ouvre très bientôt » au lieu des boutons. |
@@ -42,11 +42,9 @@ Termes (Add New Term, un par ligne) :
 | Term SKU | Période | Prix (CAD, marché Canada) | Essai gratuit |
 |---|---|---|---|
 | `ca.besoinavocat.premium.mensuel` | Monthly | **63,70 $** | Oui — 14 jours |
-| `ca.besoinavocat.premium.semestriel` | Semi-Annually | **253,50 $** | Oui — 14 jours |
 
-**Ne pas créer `ca.besoinavocat.premium.annuel`** : 390,00 $ + 30 % = 507,00 $, au-dessus du plafond d'Amazon de
-399,99 $ CAD par période. Le semestriel (la moitié du prix annuel du site, + 30 %) donne le même revenu annuel en
-deux prélèvements. Le code reconnaît le SKU annuel au cas où, mais Amazon refusera son prix.
+
+**Décision du propriétaire (1er décembre 2026, confirmée dans EN-ATTENTE le 5 décembre) : Premium mensuel seulement sur Amazon.** Ne pas créer ni soumettre les SKU `ca.besoinavocat.premium.semestriel` ou `ca.besoinavocat.premium.annuel`. La proposition semestrielle antérieure est remplacée par cette décision. Le serveur conserve les anciens SKU dans `AMAZON_SKUS` uniquement pour pouvoir vérifier d'éventuels reçus déjà émis; l'app ne les demande ni ne les affiche.
 
 ### Abonnement 2 — Membre
 
@@ -76,7 +74,7 @@ jour, le portail cesse de vérifier (achats bloqués, erreur `STORE_NOT_CONFIGUR
    la console.
 2. Dans la console, sur la page des articles, télécharger le fichier JSON des articles
    (`amazon.sdktester.json`) et le placer à la racine du stockage de l'appareil (`/sdcard/amazon.sdktester.json`) :
-   l'App Tester sert alors les 4 durées ci-dessus sans argent réel.
+   l'App Tester sert alors les 3 durées approuvées ci-dessus sans argent réel.
 3. Construire l'APK Amazon (section 3) et l'installer sur l'appareil.
 4. Dans Coolify, poser **temporairement** `BESOINAVOCAT_AMAZON_RVS_SANDBOX=true` et redéployer le portail : les
    reçus de l'App Tester se vérifient au bac à sable du RVS (`/sandbox`), pas au serveur de production.

@@ -94,20 +94,18 @@ jour, le portail cesse de vérifier (achats bloqués, erreur `STORE_NOT_CONFIGUR
 
 ## 4. Resoumission — checklist (gestes du propriétaire seulement)
 
-1. ☐ Articles de la section 1 créés et **Submit IAP** fait pour les deux abonnements (4 termes).
+1. ☐ Articles de la section 1 créés et **Submit IAP** fait pour les deux abonnements (3 termes : Membre mensuel/annuel, Premium mensuel).
 2. ☐ Essais App Tester de la section 2 réussis; variable `BESOINAVOCAT_AMAZON_RVS_SANDBOX` retirée de Coolify.
 3. ☐ `AppstoreAuthenticationKey.pem` copié par le propriétaire dans le dossier `BESOINAVOCAT\AMAZON`
    (voir `docs/EN-ATTENTE-MATT-2026-12-01.md`, §3) — jamais par un agent, jamais dans le dépôt.
 4. ☐ Nouvel APK construit **avec** `-PbesoinavocatStore=amazon` et signé avec `SIGNER.bat`.
 5. ☐ APK téléversé dans la console (nouvelle version de l'app refusée du 1er décembre).
 6. ☐ Réponse à Amazon dans le fil du refus, texte suggéré : « The app now uses the Amazon In-App Purchasing API
-   for all digital subscriptions (Monthly and Semi-Annual Premium, Monthly and Annual Member). The Amazon build
+   for all digital subscriptions (Monthly Premium, Monthly and Annual Member). The Amazon build
    contains no external payment links or alternative payment methods for digital content; subscriptions are
    verified server-side through the Receipt Verification Service. »
 7. ☐ **Submit for review**.
 
-Après l'approbation : un achat réel d'essai (Premium mensuel, 63,70 $) doit activer le forfait dans le portail;
-l'annulation se fait par l'Appstore (Vos applis → Abonnements), et le portail ferme le forfait à la re-vérification
-suivante du reçu.
+Après l'approbation : vérifier l'installation et la fiche publique sur une tablette Fire, sans effectuer d'achat réel. Aucun achat ni paiement réel n'est requis ou autorisé dans cette mission. Les essais d'achat/restauration se font avec App Tester et ses reçus de test; si un contrôle de gestion d'abonnement exige un achat réel, le laisser au propriétaire avec son accord explicite.
 
 — Taktak, 2026-12-04. Voir aussi `docs/EN-ATTENTE-MATT-2026-12-01.md` (§2–§3) et `docs/MONETISATION.md`.

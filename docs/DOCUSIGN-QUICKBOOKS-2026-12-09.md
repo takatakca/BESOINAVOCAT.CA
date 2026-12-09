@@ -95,3 +95,29 @@ Aucun mot de passe, clé, jeton ou secret n’a été demandé. Ne pas coller le
 - Clio Help, signature électronique : https://help.clio.com/hc/en-us/articles/9207223181979-Get-Started-With-e-Signatures
 - DocuSign Canada, tarifs eSignature : https://ecom.docusign.com/fr-CA/plans-and-pricing/esignature
 - QuickBooks Canada, tarifs : https://quickbooks.intuit.com/ca/pricing/
+
+
+## Addendum de re-vérification — 2026-12-09 21:47 UTC
+
+### PR #269 et GitHub Actions
+- PR #269 toujours **OPEN**, non fusionnée, head `b4e3d32122c8861438e1b3364159d94fc0405636`, branche `chatgpt/docusign-quickbooks-audit-2026-12-09`; 8 commits, 7 fichiers modifiés, +144/-0 au dernier contrôle. Aucun merge ni déploiement déclenché.
+- Cinq checks du SHA de tête sont terminés avec succès : `platform` (run 48371376097), `qa-sweep` (48371376185), `storefront` (48371376009), `validate` (48371375914), `chromium` (48371375861).
+- `Cursor Approval Agent` est `completed / neutral`, pas un succès : son lancement a échoué parce que le solde prépayé de l'intégration Cursor est épuisé. Aucun paiement n'a été effectué ni demandé.
+- L'API de statut combiné de ce SHA répond encore `pending` avec une liste de statuts vide, malgré les cinq check-runs verts. Conclusion à annoncer précisément : 5/5 checks CI utiles verts; le contrôle Cursor est neutral; statut combiné pending. PR laissée ouverte.
+
+### Relecture de code — DocuSign
+- `platform/lib/signatures.mjs` (blob `e30d06110e5a4758ae0d4c8c82e5d8f9c5310c74`, 196 lignes) contient bien le flux d'enveloppe eSignature REST v2.1 : document choisi du dossier, destinataire, statut envoyé; actualisation; annulation; récupération `documents/combined?certificate=true`; dépôt du PDF comme nouvelle version avec état de révision `a_verifier`; historique append-only et audit.
+- L'envoi utilise le compte DocuSign du signataire OAuth courant; l'accès est limité aux responsables/avocats du dossier et seul l'expéditeur peut agir sur son enveloppe. Le code ne statue pas sur la suffisance juridique de la signature.
+- `platform/lib/integrations.mjs` vérifie Connect sur le **corps brut** : HMAC-SHA256, Base64, comparé en temps constant aux en-têtes `X-DocuSign-Signature-1` à `-5`; la clé provient de `BESOINAVOCAT_DOCUSIGN_CONNECT_HMAC_KEY`. L'événement validé est dédupliqué par SHA-256 du corps, puis transmis à `signatures.connectEvent`; les événements complétés peuvent déclencher une notification au dossier.
+- Le code exige `BESOINAVOCAT_DOCUSIGN_ENVIRONMENT=production` pour ne pas rester éteint; par défaut il choisit `demo`. Le lot 109 garde le sandbox fermé aux clients, sauf interrupteur de développement/test.
+- `platform/test/signatures.test.mjs` confirme ces comportements avec serveur DocuSign simulé local, compte et enveloppe synthétiques et clé HMAC de test. **Ce test n'est pas une preuve d'envoi/signature/Connect en production.**
+- Documentation à harmoniser : la table historique de `docs/INTEGRATIONS.md` dit encore « DocuSign — connexion seulement » et « envoi au prochain lot », ce qui ne reflète plus `platform/lib/signatures.mjs`. Le rapport de l'audit reste la note de statut de ce volet.
+
+### Relecture de code — QuickBooks Online
+- Catalogue `platform/lib/integrations.mjs` : QuickBooks demeure explicitement `status: 'connect_only'`, `actions: []`; commentaire indiquant que l'envoi des clients et factures viendra dans un lot futur.
+- OAuth Intuit demande uniquement `com.intuit.quickbooks.accounting`; l'entreprise `realmId` est exigée au callback, puis validée contre `CompanyInfo.Id` via `companyinfo`; nom d'entreprise conservé. Les jetons sont scellés dans le coffre d'intégrations et la révocation est définie.
+- Hôte par défaut : bac à sable; production uniquement avec `BESOINAVOCAT_QUICKBOOKS_ENVIRONMENT=production`. La règle lot 109 désactive les environnements sandbox devant les clients.
+- La poignée `integrations.quickbooks` ne donne que `ready`, `host`, `realm`, `connected` et un appel API générique; aucun flux métier QBO de création client/facture, paiement, écriture, rapprochement ou webhook QBO n'a été trouvé dans le code relu. Le scope accounting autorise l'API mais ne prouve pas l'implémentation des opérations.
+
+### Conclusion inchangée
+Aucun accès Coolify ou administrateur DocuSign/Intuit vérifié dans cette session; aucune valeur secrète consultée; aucune configuration changée; aucune signature, facture ou transaction réelle; aucune recette LIVE. La mission globale reste **NON TERMINÉE** et le courriel TERMINÉ n'est pas envoyé. Google Drive reste `DISABLED_BY_ADMIN`; GitHub seulement.

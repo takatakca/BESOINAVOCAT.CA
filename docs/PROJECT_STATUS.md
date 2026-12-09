@@ -1,3 +1,7 @@
+## Resoumission Amazon Appstore — 9 décembre 2026
+
+**BLOQUÉ — pas resoumis, pas approuvé, pas LIVE vérifié.** L'audit des motifs de rejet, du kit, de la CI et du concurrent est consigné dans [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md). Le code IAP/mode Amazon est fusionné (PR 235, 238, 239, 240); run 47489891318 vert et artefact `besoinavocat-store-kit` ID `15920801063` encore disponible jusqu'au 4 janvier 2027. Aucun fichier `mobile/` n'a changé depuis le commit du kit. Restent exclusivement les contrôles de console Amazon, la confirmation écrite du conflit Premium mensuel/semestriel, les IAP à soumettre, le PEM et la signature par Matt sur son PC, le remplacement APK, la réponse au rejet et « Submit for review », puis la vérification publique après approbation. La production et la console Amazon n'ont pas pu être relues en direct dans cette session; dernier état Amazon de santé documenté le 6 décembre : `amazonBilling:true`, `amazonSandbox:false`. Google Drive `DISABLED_BY_ADMIN`; notes GitHub uniquement. Aucun achat, secret ou mot de passe.
+
 # PROJECT_STATUS — BESOINAVOCAT.CA
 
 ## Parcours et conformité — 8 décembre 2026 (PR 251, branche `claude/parcours-conformite-2026-12-08`, D-059)

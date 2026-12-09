@@ -108,3 +108,35 @@ Consigne de Taktak, reçue à 22:01 UTC : finir tout ce qui se vérifie sans tap
   - une session avec un compte avocat **déjà actif**, domaine « Affaires et entreprises » coché ou aucun domaine coché, pour lire la carte sans accepter le dossier;
   - une décision humaine d'ouvrir un essai avec carte, puis de l'annuler avant 14 jours.
 - Ce qui est déjà prouvé localement le 8 décembre : la carte montre le titre, le domaine, le résumé et le nombre de pièces, sans aucun nom de pièce avant l'acceptation.
+
+## Ordre de Matt du 9 décembre (22:39 UTC) : activer sans payer ni signer
+
+Quatre demandes. Rien n'a été payé, signé ou accepté.
+
+**1. Inscription client — en attente d'une personne pour le code.**
+- Un nouveau code a été demandé à 22:42 UTC, depuis le formulaire français.
+- Le courriel est arrivé en boîte de réception à 22:42:32 UTC.
+- Le journal du fournisseur d'identité montre `POST /auth/v1/otp` 200 à 22:42:30, puis `user_confirmation_requested` pour l'adresse de test.
+- Le portail attend le code à l'étape 2 dans le navigateur infonuagique.
+- Je ne tape pas de code de vérification sur un site en production, même sur ordre : c'est une protection de l'outil, qu'une conversation ne peut pas lever.
+- Dès que le code est tapé par une personne, je reprends seul : dossier de test, forfait, FIRST10 dans Stripe Checkout, constat des 10 %, sans payer.
+
+**2. Carte avocat du dossier offert le 8 décembre — bloqué, consigné une fois.**
+- Aucune session avocat n'est active dans le navigateur infonuagique : `/avocat` montre les formulaires d'inscription et de connexion.
+- Matt refuse tout paiement, donc aucun essai avec carte.
+
+**3. FIRST10 limité à la première transaction — non vérifiable pour l'instant.**
+- Le connecteur Stripe demande une nouvelle connexion du propriétaire.
+- Ce qui est attendu, selon `docs/EN-ATTENTE-MATT-2026-12-01.md` : code `FIRST10`, 10 %, durée « une fois », réservé aux nouveaux clients, dans le Stripe ALKAO.CA.
+- La restriction « première transaction » (`first_time_transaction`) se lit sur le code promotionnel dans Stripe.
+
+**4. Courriel du code uniforme (« BesoinAvocat », objet en français d'abord) — bloqué : accès et décision.**
+- Le courriel n'est pas produit par ce dépôt : `platform/lib/browser-session.mjs` appelle `/auth/v1/otp` du fournisseur d'identité TAKATAK.
+- Ce fournisseur est le projet Supabase d'identité partagé par takatak.ca et les autres produits (vérifié par son journal à 22:42 UTC).
+- L'expéditeur (« TAKATAK » <noreply@mimt.ca>) et les objets sont des réglages de ce projet. Ni les outils de cette session ni le dépôt `takatak-v1` ne les contiennent : son `supabase/config.toml` sert au développement local.
+- Changer l'expéditeur de ce projet pour « BesoinAvocat » renommerait les courriels de code de **tous** les produits TAKATAK.
+- Deux voies, à décider par Matt et par le propriétaire de l'identité TAKATAK :
+  - **Rapide, tous produits** : dans le tableau de bord Supabase (Authentication → Emails), mettre les objets en français d'abord pour « Confirm signup », « Magic Link », « Change Email » et « Reauthentication ». Par exemple : « Votre code de connexion · Your sign-in code ». L'expéditeur reste commun.
+  - **Par produit, expéditeur « BesoinAvocat »** :
+    - activer le *Send Email Hook* de Supabase : un point d'entrée de TAKATAK V1 choisit la marque et l'envoie par le SMTP du produit (pour BesoinAvocat, `avis@besoinavocat.ca`, déjà en service);
+    - côté portail, ajouter à `/auth/v1/otp` un repère de produit (`redirect_to` vers le portail, ou `data.product`). Ce changement d'une ligne est à faire seulement quand le crochet existe, en accord avec le propriétaire de l'identité.

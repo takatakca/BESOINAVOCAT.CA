@@ -6,7 +6,7 @@ boîte (la version PWABuilder actuelle des magasins). Une seule base de code don
 
 - Nom de paquet Android et identifiant iOS : `ca.besoinavocat.portail` (le même que la version des magasins, pour la
   remplacer par une mise à jour).
-- Version : `2.0.0`, code de version Android `100` (plus haut que celui de PWABuilder).
+- Version Expo : `2.1.0`, code de version Android `101`; identifiant iOS `ca.besoinavocat.portail` (build iOS `1` dans `app.json`).
 - Aucune mention de TAKATAK dans l'app (règle de séparation des marques).
 
 ## Ce que fait l'app
@@ -55,7 +55,7 @@ Drive. Il faut la même clé que la version PWABuilder pour que Google accepte l
 
 - Java 17 (gratuit, Temurin) est requis ; s'il manque, la page de téléchargement s'ouvre.
 - Le flux vérifie les commandes de signature avec une clé jetable, sur Linux et sur Windows (`store-kit-windows`).
-- Version `2.0.0`, code `100` : plus élevé que la version PWABuilder, donc accepté comme mise à jour.
+- Version actuelle du code natif : `2.1.0`, code Android `101`. La signature et la mise à jour d'une app déjà publiée doivent être vérifiées dans la console de chaque magasin avant téléversement.
 
 ## Apple (en dernier)
 

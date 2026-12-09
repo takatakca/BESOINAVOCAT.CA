@@ -170,3 +170,31 @@ test('the portal help dock is one small round button on phones and steps aside f
   assert.match(app, /dock\.classList\.toggle\('is-tucked', covered\)/u);
   assert.match(app, /window\.addEventListener\?\.\('scroll', scheduleDockAvoid, \{ passive: true \}\)/u);
 });
+
+test('the English and Spanish policies follow the French one section by section (same bullets, emphases and figures)', async () => {
+  // Relecture du 9 décembre 2026 : une traduction ne doit ni perdre ni ajouter une puce, un passage en gras ou un chiffre
+  // (délais, numéros, dates) par rapport à la version française, qui fait foi.
+  const shape = text => text.split('\n## ').slice(1).map(section => ({
+    title: section.split('\n')[0].slice(0, 3),
+    bullets: (section.match(/\n {0,2}- /gu) ?? []).length,
+    bold: (section.match(/\*\*/gu) ?? []).length / 2,
+    figures: (section.match(/\d+/gu) ?? []).join(' '),
+  }));
+  const fr = shape(await read('../../docs/legal/POLITIQUE-DE-CONFIDENTIALITE.md'));
+  for (const file of ['PRIVACY-POLICY.md', 'POLITICA-DE-PRIVACIDAD.md']) {
+    const other = shape(await read(`../../docs/legal/${file}`));
+    assert.equal(other.length, fr.length, `${file}: same number of sections`);
+    fr.forEach((section, index) => {
+      assert.equal(other[index].title, section.title, `${file} section ${section.title}`);
+      assert.equal(other[index].bullets, section.bullets, `${file} section ${section.title}: bullets`);
+      assert.equal(other[index].bold, section.bold, `${file} section ${section.title}: emphases`);
+      assert.equal(other[index].figures, section.figures, `${file} section ${section.title}: figures`);
+    });
+  }
+  const english = await read('../../docs/legal/PRIVACY-POLICY.md');
+  assert.match(english, /Updated December 7, 2026: name of the person in charge \(section 2\)\. Updated December 8, 2026:/u, 'both updates are dated, as in French');
+  assert.match(english, /privacy impact assessment/u);
+  const spanish = await read('../../docs/legal/POLITICA-DE-PRIVACIDAD.md');
+  assert.match(spanish, /Actualizada el 7 de diciembre de 2026: nombre de la persona responsable \(sección 2\)\. Actualizada el 8 de diciembre de 2026:/u);
+  assert.match(spanish, /\*Loi sur la protection des renseignements personnels dans le secteur privé\* de Quebec/u, 'the official French title of the Québec act is kept');
+});

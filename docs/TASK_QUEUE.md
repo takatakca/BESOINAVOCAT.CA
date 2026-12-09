@@ -1,3 +1,7 @@
+## Ligne 855 BesoinAvocat/MIMT — 9 décembre 2026
+
+**Priorité / BLOQUÉ avant certification LIVE.** Le numéro et sa variable Coolify sont en place, mais le dernier état de production rapporté est `publicLine:false`. Un avocat d'équipe authentifié et consentant doit relier son compte MIMT, confirmer sa ligne et sa disponibilité, puis exécuter « Synchroniser le groupe »; vérifier ensuite `publicLine:true`, le DID `+18553286228` et au moins un membre. Tester depuis un téléphone externe l'accueil, la sonnerie/transfert, le scénario sans réponse/voicemail et les événements signés. Heures, message IVR et tarif exact/minute restent à décider/valider par Matt. Rapport : [LIGNE-855-MIMT-2026-12-09](LIGNE-855-MIMT-2026-12-09.md). Aucun achat ni appel de production exécuté.
+
 ## Resoumission Amazon Appstore — 9 décembre 2026
 
 **Bloqué au propriétaire.** Suivre [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md). Kit valide (run 47489891318, artefact 15920801063), aucun changement `mobile/` depuis le commit du kit; code IAP fusionné. Matt doit relire la console et les deux motifs, trancher le SKU Premium semestriel contradictoire avec la décision « mensuel seulement », soumettre les articles, copier le PEM localement, signer le kit, remplacer l'APK du brouillon et soumettre l'app. Attendre ensuite l'approbation et vérifier l'URL publique. Aucune resoumission ou publication prouvée. Correctif navigation confidentialité EN/ES soumis en PR #263 (CI en cours, pas déployé); captures disponibles issues du mode démo à comparer à l'APK Fire avant envoi.

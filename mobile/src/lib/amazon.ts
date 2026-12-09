@@ -15,7 +15,7 @@ export const termsFor = (plan: string) => AMAZON_TERMS.filter(t => t.plan === pl
 export const intervalLabel = (interval: AmazonInterval) => (interval === 'year' ? 'par année' : interval === 'halfyear' ? 'tous les 6 mois' : 'par mois');
 
 type ProductLike = { sku: string; price?: string | null };
-/** Durées d'un forfait qu'Amazon offre vraiment (produit rendu, avec un prix), dans l'ordre année, six mois, mois. */
+/** Durées autorisées d'un forfait qu'Amazon offre vraiment (produit rendu, avec un prix), dans l'ordre défini ci-dessus. */
 export function offeredTerms<P extends ProductLike>(plan: string, products: readonly P[]): (AmazonTerm & { price: string })[] {
   const bySku = new Map(products.filter(p => typeof p.price === 'string' && p.price).map(p => [p.sku, p.price as string]));
   return termsFor(plan).flatMap(t => (bySku.has(t.sku) ? [{ ...t, price: bySku.get(t.sku)! }] : []));

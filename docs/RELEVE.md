@@ -1,3 +1,8 @@
+## Ligne 855 — état 2026-12-09 21:55 UTC
+
+**Toujours non terminée / non certifiée LIVE.** Cinq contrôles CI verts sur commit antérieur `7d418b5`; head PR #268 `333e58d` sans résultats validate/qa-sweep/platform/storefront/chromium à cette heure. Portail récupérable en instantané, connexion affichée inactive; endpoint `/api/health` inaccessible par l'outil, aucune valeur actuelle de `publicLine`. Dernière mesure de projet : `publicLine:false` à 16:25 UTC (non revalidée). Pas d'appel, transfert, voicemail, paiement ou changement d'accès. Aucun courriel TERMINÉ.
+
+
 ## Ligne 855 BesoinAvocat/MIMT — 9 décembre 2026
 
 **Non terminée / `publicLine:false` au dernier contrôle rapporté.** Portage du (855) 328-6228 et variable Coolify déjà documentés; groupe MIMT et membre d'équipe actif non certifiés. Aucun appel entrant, transfert, voicemail ou journal réel testé dans cette reprise. Heures/IVR/tarif exact à décider. Suite et blocages : [LIGNE-855-MIMT-2026-12-09](LIGNE-855-MIMT-2026-12-09.md).

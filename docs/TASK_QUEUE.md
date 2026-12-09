@@ -206,3 +206,5 @@ Les lignes historiques décrivent le site d'orientation. Les décisions de prix 
 
 WordPress 0.2.1 installé; funnel désactivé. Reprendre le contrôle visuel final du bloc prix puis la priorité backend : v1 `identityConfigured: false`, v2 bloquée par antivirus, sans contournement. Les trois suites PHP de la CI sont réussies; aucun accès réel au corpus n'est validé. Voir [INTAKE_QA.md](INTAKE_QA.md).
 - ☐ Mise en service MIMT (855) et Amazon IAP : gestes du propriétaire dans [GO-LIVE-PORTAIL-2026-12-05.md](GO-LIVE-PORTAIL-2026-12-05.md) (preuves : `/api/health` `publicLine`, `amazonBilling`, `amazonSandbox: false`).
+
+PR #265 aligne l'app et le catalogue Amazon sur la décision de Matt « Premium mensuel seulement »; les SKU Premium semestriel/annuel restent acceptés seulement pour d'anciens reçus, pas proposés. Le kit 47489891318 n'est plus à signer/soumettre; un nouveau build Amazon est requis après fusion de #265. Voir [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md).

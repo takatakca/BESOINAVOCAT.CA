@@ -13,12 +13,22 @@
 // quand un module a besoin de l'adaptateur (transactions, `engine`).
 import { DatabaseSync } from 'node:sqlite';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import pg from 'pg';
+import { createRequire } from 'node:module';
 
-const { Pool, types } = pg;
-// COUNT(*) et SUM() reviennent en int8 (chaîne) sans ce parseur ; les totaux du portail
-// font de l'arithmétique dessus.
-types.setTypeParser(20, value => Number.parseInt(value, 10));
+// Chargement paresseux de `pg` : le module n'est requis que lorsqu'une base PostgreSQL
+// est effectivement ouverte (DATABASE_URL posée). Sur MochaHost, le portail démarre en
+// SQLite sans node_modules : un import statique de `pg` y ferait échouer le démarrage.
+let pgPool = null;
+function loadPgPool() {
+  if (!pgPool) {
+    const { Pool, types } = createRequire(import.meta.url)('pg');
+    // COUNT(*) et SUM() reviennent en int8 (chaîne) sans ce parseur ; les totaux du portail
+    // font de l'arithmétique dessus.
+    types.setTypeParser(20, value => Number.parseInt(value, 10));
+    pgPool = Pool;
+  }
+  return pgPool;
+}
 
 // Remplace les `?` hors chaînes littérales et identifiants guillemetés par $1, $2, ...
 // Les paramètres numérotés SQLite (`?1`, `?2`) gardent leur numéro.
@@ -386,6 +396,7 @@ export class Database {
 // `sqliteDb` permet d'envelopper un DatabaseSync existant (tests, `:memory:`).
 export function createDatabase({ databaseUrl, dbPath, sqliteDb = null } = {}) {
   if (typeof databaseUrl === 'string' && databaseUrl) {
+    const Pool = loadPgPool();
     const pool = new Pool({ connectionString: databaseUrl, max: 10 });
     return new Database({ engine: 'postgres', pool });
   }

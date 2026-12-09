@@ -18,7 +18,7 @@ test('lot 75: verified and rejected Barreau checks notify the lawyer by email; a
   const notificationSmtpSend = async message => { sent.push(message); return { ok: true, detail: 'synthetic accepted' }; };
   let time = Date.parse('2026-12-01T04:00:00Z');
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), clock: () => time, notificationSmtpSend, authenticate: async t => USERS[t] ?? null,
-    env: { APP_ORIGIN: 'https://portail.example.test', BESOINAVOCAT_EMAIL_PROVIDER: 'resend', BESOINAVOCAT_EMAIL_API_KEY: 're_synthetic', BESOINAVOCAT_EMAIL_FROM: 'BesoinAvocat <avis@example.test>', BESOINAVOCAT_SUPPORT_AGENTS: JSON.stringify(['agent-fictif']), BESOINAVOCAT_LAWYER_ACCESS_FREE: 'true' } });
+    env: { APP_ORIGIN: 'https://portail.example.test', BESOINAVOCAT_SMTP_HOST: 'mail.example.test', BESOINAVOCAT_SMTP_USER: 'avis@example.test', BESOINAVOCAT_SMTP_PASSWORD: 'synthetic-test-password', BESOINAVOCAT_SMTP_PORT: '465', BESOINAVOCAT_EMAIL_FROM: 'BesoinAvocat <avis@example.test>', BESOINAVOCAT_SUPPORT_AGENTS: JSON.stringify(['agent-fictif']), BESOINAVOCAT_LAWYER_ACCESS_FREE: 'true' } });
   await app.listen(0, '127.0.0.1'); await once(app, 'listening');
   try {
     const base = `http://127.0.0.1:${(await app.address()).port}`;

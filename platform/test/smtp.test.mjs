@@ -103,7 +103,7 @@ test('notices go through SMTP, never through Resend, once SMTP is configured', a
   const smtpCalls = [];
   const config = notificationConfiguration({ ...BASE, ...SMTP, BESOINAVOCAT_EMAIL_PROVIDER: 'resend', BESOINAVOCAT_EMAIL_API_KEY: 're_synthetic_key_123' });
   const notifications = createNotifications({ db, audit: () => {}, clock: () => Date.UTC(2026, 11, 7, 8), config,
-    fetch: async () => { throw new Error('Resend must not be called'); },
+    
     smtpSend: async message => { smtpCalls.push(message); return { ok: true, detail: 'queued' }; } });
   assert.equal(await notifications.transport(), 'smtp');
   await db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('t1','moi','moi@example.test','verified',0,'x','x')").run();

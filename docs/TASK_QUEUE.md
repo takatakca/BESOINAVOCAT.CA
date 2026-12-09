@@ -226,3 +226,6 @@ PR #265 aligne l'app et le catalogue Amazon sur la décision de Matt « Premium 
 - Page publique relue : centre de commandement chargé, « Connexion non activée » / « Non connecté ».
 - `/api/health` inaccessible via outil web; ne pas déduire de code HTTP ou d'état du serveur.
 - Reste bloquant : accès opérateur autorisé Coolify/coffre, SHA/runtime/health en lecture seule, tests Auth et tenant avec compte/dossier synthétiques, parcours réel, sécurité, performance, WCAG 2.2 AA, conformité et relecture indépendante. Verdict NON CERTIFIÉ / NO-GO. Aucun déploiement, secret, mot de passe, achat, paiement ou donnée client.
+
+
+Mise à jour documentaire postérieure : les notes de recontrôle ont elles-mêmes ajouté des commits à la branche; le HEAD de PR a donc avancé après les résultats CI cités plus haut. Ces cinq workflows SUCCESS appartiennent au commit `f2228b1e6d9fb74b526ac2758386c3460912b697`, et non nécessairement au HEAD courant. Le dernier recontrôle de PR/Actions doit faire foi pour le HEAD courant; une absence de run sur un commit de documentation ne constitue pas un échec fonctionnel, mais aucune CI n'est revendiquée pour ce nouveau SHA.

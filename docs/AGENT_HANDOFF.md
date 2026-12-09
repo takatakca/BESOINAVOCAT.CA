@@ -283,3 +283,6 @@ PR #270 est toujours OPEN / DRAFT / NOT MERGED; HEAD `f2228b1e6d9fb74b526ac27583
 La racine publique a été relue : le centre de commandement s'affiche, avec « Connexion non activée » et « Non connecté ». `/api/health` ne peut pas être lu par l'outil web; aucun statut HTTP ou JSON n'est connu. Maintenir **NON CERTIFIÉ / NO-GO**.
 
 Prochaine action : opérateur autorisé utilise PC/Work pour inspecter Coolify/coffre sans partager de secrets, confirmer SHA et health en lecture seule, puis tester l'identité TAKATAK et les droits avec données synthétiques. Relecture indépendante et approbation sécurité/vie privée nécessaires. Ne pas déployer, ne pas basculer PostgreSQL, ne pas manipuler secrets, paiements ou données réelles. Drive DISABLED_BY_ADMIN; notes GitHub seulement.
+
+
+Mise à jour documentaire postérieure : les notes de recontrôle ont elles-mêmes ajouté des commits à la branche; le HEAD de PR a donc avancé après les résultats CI cités plus haut. Ces cinq workflows SUCCESS appartiennent au commit `f2228b1e6d9fb74b526ac2758386c3460912b697`, et non nécessairement au HEAD courant. Le dernier recontrôle de PR/Actions doit faire foi pour le HEAD courant; une absence de run sur un commit de documentation ne constitue pas un échec fonctionnel, mais aucune CI n'est revendiquée pour ce nouveau SHA.

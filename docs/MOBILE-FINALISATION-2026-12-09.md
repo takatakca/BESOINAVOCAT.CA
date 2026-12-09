@@ -84,3 +84,31 @@ Incohérence documentaire corrigée dans ce lot : `mobile/README.md` indiquait e
 - Vérifié la présence de PR #255 ouverte (bulle d'aide du portail, non fusionnée dans les résultats consultés).
 - Créé cette note de finalisation et corrigé la version obsolète du README sur une branche dédiée. Aucun binaire modifié, aucun déploiement, aucune signature, aucun achat, aucune soumission de magasin, aucune donnée de production modifiée.
 - Courriel de clôture non envoyé : la mission reste bloquée et non terminée.
+
+
+## Recontrôle GitHub — 2026-12-09 16:58 EST (21:58 UTC)
+
+### PR #264 et contrôles
+- PR #264 reste **ouverte, brouillon, non fusionnée** : https://github.com/takatakca/BESOINAVOCAT.CA/pull/264 ; branche `chatgpt/mobile-finalisation-2026-12-09`.
+- Commit de tête connu au contrôle : `d0f204afef6ba378b5ac01a97f29d17bad090f35`. `get_commit_combined_status` retourne une liste de statuts vide pour ce commit; `fetch_commit_workflow_runs` ne retourne aucun workflow `pull_request` ou `push` associé. Les listes de revues et de fils de revue sont vides. **Aucun contrôle de PR ne peut être déclaré vert : aucun statut n'est enregistré/retourné.**
+- Le diff de PR est documentaire (rapport, statut, journal, README) et ne modifie pas `mobile/**`; le filtre de `.github/workflows/mobile.yml` déclenche sur `mobile/**` ou le workflow lui-même. L'absence de run natif sur #264 est cohérente avec ce filtre.
+
+### Dernier workflow mobile.yml identifié
+- Dernier run natif identifié dans les runs consultés : **48036140550**, workflow « Application native (iOS + Android) », branche `claude/gifted-franklin-dm8mk4`, commit `ddf2a720fb54bdbd23ee1dc7fe707057333c09a0`, terminé avec conclusion `success`.
+- Jobs vérifiés par lecture de GitHub : `check`, `ios`, `android`, `store-kit-windows` tous `completed/success`.
+- Artefacts toujours non expirés au contrôle : iOS simulateur ID `16158129491` (SHA-256 `a98df74760a65e220deeec1144a3d7378df1ba209b83aac26d8205831bb28216`); Android ID `16156574102` (SHA-256 `250f189041c6dfa10e6a93e411d707dd19ab1fb490a31d87edc79c154943a20c`); store-kit ID `16156628951` (SHA-256 `cbfa5ae6878f4076d36b489ef303fe1e98e5dba2fd3c5d5a87bfeeebf201a5e9`). Les trois expirent le 7 janvier 2027 vers 10:25–10:43 UTC.
+- Ancien run natif de main `47489891318` : jobs `check`, `android`, `ios`, `store-kit-windows` tous succès; artefacts du 4 janvier 2027. Aucun run mobile.yml plus récent que 48036140550 n'a été identifié dans les commits mobiles récents consultés. Un run vert confirme la compilation/les contrôles CI, pas une installation physique, signature de production ou publication.
+
+### Code mobile et Amazon IAP relus sur main
+- `mobile/app.json` : `version=2.1.0`, iOS `bundleIdentifier=ca.besoinavocat.portail`, `buildNumber=1`; Android `package=ca.besoinavocat.portail`, `versionCode=101`. `mobile/package.json` : version `2.1.0`, Expo `~57.0.33`.
+- `mobile/modules/amazon-iap/expo-module.config.json` ne déclare que la plateforme Android. `android/build.gradle` inclut Amazon Appstore SDK `3.0.9` et le source set `src/amazon` uniquement avec `-PbesoinavocatStore=amazon`; sinon le source set `src/play` est utilisé et n'inclut pas le SDK Amazon. Le bridge Play renvoie `store() == "play"` et refuse les opérations IAP Amazon.
+- `.github/workflows/mobile.yml` construit un APK Amazon séparé avec `-PbesoinavocatStore=amazon`; le contrôle vérifie le receiver et la permission Amazon dans cet APK et l'absence de composants/clé Amazon dans le build Google Play. Le kit ajoute la clé publique Amazon seulement sur le PC du propriétaire au moment de signer; aucun PEM ni secret n'a été lu ou utilisé.
+- `mobile/src/lib/amazonStore.ts` envoie le reçu au portail (`POST /api/billing/amazon`) et n'appelle `fulfill` qu'après vérification serveur; la restauration relit les reçus Amazon. Le serveur `platform/lib/billing-amazon.mjs` conserve les SKU historiques mais `AMAZON_OFFERED_SKUS` limite les offres actuelles à Membre mensuel/annuel et Premium mensuel.
+- **Écart confirmé entre main et la décision du propriétaire :** `mobile/src/lib/amazon.ts` sur `main` demande encore cinq SKU, dont Premium annuel et semestriel; `mobile/test/logic.test.mjs` sur `main` vérifie encore l'ancien ensemble. La branche de PR #265 `codex/amazon-premium-monthly-only-2026-12-09` contient la correction mobile à trois SKU (Membre mensuel/annuel, Premium mensuel) et le test mis à jour. PR #265 est ouverte et non fusionnée; elle est la correction attendue avant un nouveau kit Amazon. Ne pas signer ni soumettre le kit 48036140550 ou 47489891318 pour Amazon tant que #265 n'est pas fusionnée et qu'un nouveau build natif vert n'a pas été produit.
+- PR #263 (liens de confidentialité localisés en mode Amazon) est également ouverte/non fusionnée dans le résultat consulté; pas de changement de publication présumé.
+
+### Conclusion et limites
+- Aucun contrôle de PR #264 disponible; dernier build natif identifié vert (run 48036140550), mais le changement IAP mensuel-seulement n'est pas sur `main` et nécessite un nouveau run après fusion #265.
+- Aucun test iOS/Android sur appareil réel, aucune signature de production, aucune fiche App Store/Google Play confirmée LIVE dans cette vérification. Amazon Appstore non resoumis/ni LIVE selon les notes projet relues.
+- Aucun déploiement, merge, publication, achat, paiement, accès console, mot de passe, certificat ou secret utilisé. Courriel « TERMINÉ » non envoyé.
+- Google Drive `DISABLED_BY_ADMIN` : aucune tentative; notes mises à jour dans GitHub seulement.

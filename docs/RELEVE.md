@@ -133,3 +133,8 @@ PR #265 aligne l'app et le catalogue Amazon sur la décision de Matt « Premium 
 ## Certification portail — état au 9 décembre 2026
 
 Audit détaillé : [CERTIFICATION-PORTAIL-2026-12-09.md](CERTIFICATION-PORTAIL-2026-12-09.md). **NON CERTIFIÉ / NO-GO** : la page publique répond, mais affiche « Connexion non activée »; /api/health et le SHA courant ne sont pas confirmés par cette session. L'outil navigateur PC local n'a pas démarré; pas de navigateur cloud substitué. Auth TAKATAK, accès dossier, sécurité runtime, performance réelle et recette utilisateur restent à prouver. Comparaison Dossio ajoutée; écarts à évaluer : MFA, résidence Montréal, isolation multi-tenant vérifiée, audit consultable et export opérationnel. Accès opérateur Coolify/coffre et relecture indépendante requis. Drive DISABLED_BY_ADMIN; GitHub uniquement.
+
+
+## Certification portail — état vérifié 9 décembre 2026, 16:44 Montréal
+
+PR #270 : ouverte, brouillon, non fusionnée; HEAD `f2228b1e6d9fb74b526ac2758386c3460912b697`, 10 commits, 7 fichiers. Cinq workflows Actions associés SUCCESS (Browser QA, Storefront checks, Platform pilot checks, Quality checks, Portal QA sweep; IDs dans PROJECT_STATUS et le rapport). La racine publique s'affiche mais indique « Connexion non activée » / « Non connecté ». `/api/health` est inaccessible via l'outil web, sans code HTTP/JSON vérifiable. Runtime Coolify non confirmé. Verdict NON CERTIFIÉ / NO-GO; authentification, accès dossier, tests de sécurité/performance/accessibilité/conformité et relecture indépendante restent ouverts. Aucun changement production ni secret/paiement/achat. Drive DISABLED_BY_ADMIN; GitHub uniquement.

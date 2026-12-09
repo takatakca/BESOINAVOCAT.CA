@@ -89,3 +89,9 @@ La note du propriétaire du 5 décembre confirme que **Premium est mensuel seule
 ## Compte développeur Amazon
 
 Un courriel Amazon du 20 novembre demandait une vérification d'identité du compte développeur avant tout nouvel envoi. Aucun courriel de confirmation de vérification n'a été retrouvé. Toutefois, Amazon a ensuite confirmé que TAKATAK était LIVE le 23 novembre et MontrealHub LIVE le 27 novembre, et a accepté la soumission de BesoinAvocat en examen le 30 novembre : l'avis du 20 novembre n'empêchait donc plus ces soumissions/publications. Le statut d'identité exact reste à confirmer dans la console, mais ce n'est pas le blocage principal démontré pour BesoinAvocat.
+
+## État CI des correctifs au dernier contrôle
+
+- [PR #263](https://github.com/takatakca/BESOINAVOCAT.CA/pull/263) : contrôles `platform`, `validate`, `storefront` et `chromium` réussis; `qa-sweep` encore en cours. PR non fusionnée, déploiement non effectué.
+- [PR #265](https://github.com/takatakca/BESOINAVOCAT.CA/pull/265) : tous les contrôles de la tête courante encore en file d'attente; PR non fusionnée. Le workflow natif iOS/Android est aussi en file et doit produire le nouveau kit.
+- Aucun statut de fusion ni de déploiement n'est présumé; vérifier les checks sur les PR avant toute fusion.

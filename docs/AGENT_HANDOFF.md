@@ -1,3 +1,7 @@
+## Reprise Amazon Appstore — 9 décembre 2026
+
+Audit et preuves : [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md). État : BLOQUÉ, aucune soumission. L'intégration IAP et le mode Amazon sont fusionnés; run 47489891318 et kit de signature valides. Aucune modification mobile après ce kit. Reprendre par les gestes de Matt dans la console Amazon/PC : relire les retours, résoudre la contradiction Premium mensuel vs semestriel, vérifier et soumettre les IAP, copie locale PEM, SIGNER.bat, Replace APK, réponse au rejet, Submit for review. Ne pas envoyer d'achat réel ni toucher au PEM. Aucun accès Amazon Console, Coolify ou PC du propriétaire dans la présente session.
+
 # AGENT_HANDOFF — BESOINAVOCAT.CA
 
 ## Corrections certification passe 1 — 8 décembre 2026 (PR 253, branche `certif-fixes-pass1`)

@@ -15,9 +15,9 @@ const USERS = {
 test('lot 75: verified and rejected Barreau checks notify the lawyer by email; a reset sends nothing', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-bar-notice-'));
   const sent = [];
-  const notificationFetch = async (url, init) => { sent.push(JSON.parse(init.body)); return new Response(JSON.stringify({ id: `m${sent.length}` }), { status: 200, headers: { 'content-type': 'application/json' } }); };
+  const notificationSmtpSend = async message => { sent.push(message); return { ok: true, detail: 'synthetic accepted' }; };
   let time = Date.parse('2026-12-01T04:00:00Z');
-  const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), clock: () => time, notificationFetch, authenticate: async t => USERS[t] ?? null,
+  const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), clock: () => time, notificationSmtpSend, authenticate: async t => USERS[t] ?? null,
     env: { APP_ORIGIN: 'https://portail.example.test', BESOINAVOCAT_EMAIL_PROVIDER: 'resend', BESOINAVOCAT_EMAIL_API_KEY: 're_synthetic', BESOINAVOCAT_EMAIL_FROM: 'BesoinAvocat <avis@example.test>', BESOINAVOCAT_SUPPORT_AGENTS: JSON.stringify(['agent-fictif']), BESOINAVOCAT_LAWYER_ACCESS_FREE: 'true' } });
   await app.listen(0, '127.0.0.1'); await once(app, 'listening');
   try {
@@ -32,7 +32,7 @@ test('lot 75: verified and rejected Barreau checks notify the lawyer by email; a
 
     await req('/api/support/lawyers/avocate-fictive/bar', 'agent', 'POST', { result: 'verified' });
     await settle(2);
-    assert.equal(sent[1].to[0], 'avocate@example.test');
+    assert.equal(sent[1].to, 'avocate@example.test');
     assert.equal(sent[1].subject, 'BesoinAvocat · Votre numéro du Barreau est vérifié');
     assert.doesNotMatch(sent[1].text, /123456/u, 'the number itself is not written in the email');
 

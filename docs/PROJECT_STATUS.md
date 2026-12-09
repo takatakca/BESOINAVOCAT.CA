@@ -1,3 +1,8 @@
+## Ligne 855 BesoinAvocat/MIMT — recontrôle 2026-12-09 21:55 UTC
+
+**Toujours BLOQUÉ / non certifiée LIVE.** PR #268 : cinq contrôles verts (`validate`, `qa-sweep`, `platform`, `storefront`, `chromium`) sur le commit antérieur `7d418b5`; le head actuel `333e58d` n'a pas ces cinq contrôles (Cursor `neutral`, statut combiné `pending`, zéro statut publié). Page portail consultable via un instantané web, mais elle indique « Connexion non activée » / « Non connecté »; cet instantané n'est pas un test d'accès authentifié. `/api/health` est inaccessible via l'outil de consultation, aucun JSON ni valeur actuelle de `publicLine` obtenu. Dernière mesure documentée : 16:25 UTC, HTTP 200, `telephonyConfigured:true`, `publicLine:false` (non revalidée). Aucun appel réel ou mutation. Détails : [rapport Ligne 855](LIGNE-855-MIMT-2026-12-09.md). Ne pas annoncer LIVE ni envoyer le courriel TERMINÉ.
+
+
 ## Ligne 855 BesoinAvocat/MIMT — 9 décembre 2026
 
 **BLOQUÉ — non certifiée LIVE.** Le numéro (855) 328-6228 est porté vers Twilio et la variable `BESOINAVOCAT_MIMT_PUBLIC_NUMBER=+18553286228` a été configurée dans Coolify (preuves historiques : run 47062157409 et déploiement du 3 décembre). Dernier état de production rapporté dans le journal du 9 décembre à 16:25 UTC : `/api/health` 200, `telephonyConfigured:true`, `publicLine:false`. Aucun appel entrant, transfert, message vocal ni journal d'appel réel n'a été testé dans cette reprise. Voir [audit et blocages](LIGNE-855-MIMT-2026-12-09.md). Drive `DISABLED_BY_ADMIN`; GitHub seulement.

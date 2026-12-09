@@ -1,3 +1,7 @@
+## Ligne 855 BesoinAvocat/MIMT — 9 décembre 2026
+
+**Non terminée / `publicLine:false` au dernier contrôle rapporté.** Portage du (855) 328-6228 et variable Coolify déjà documentés; groupe MIMT et membre d'équipe actif non certifiés. Aucun appel entrant, transfert, voicemail ou journal réel testé dans cette reprise. Heures/IVR/tarif exact à décider. Suite et blocages : [LIGNE-855-MIMT-2026-12-09](LIGNE-855-MIMT-2026-12-09.md).
+
 ## Resoumission Amazon Appstore — 9 décembre 2026
 
 **Pas terminée.** L'intégration IAP et le kit sont prêts; le run 47489891318 a ses jobs verts et l'artefact `besoinavocat-store-kit` est encore disponible. Les actions de console Amazon, de signature sur le PC de Matt, de resoumission et d'approbation restent à faire. Une contradiction documentaire subsiste sur Premium semestriel vs la décision « Premium mensuel seulement ». Aucun statut LIVE ne doit être annoncé. Voir [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md).

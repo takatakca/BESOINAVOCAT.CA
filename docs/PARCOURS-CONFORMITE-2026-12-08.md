@@ -55,3 +55,23 @@
 - **Code courriel réel** : un essai d'inscription avec une vraie boîte pour confirmer l'arrivée du code par SMTP.
 - **FIRST10 dans Stripe** : confirmer que le code promotionnel existe dans le compte Stripe de production et qu'il est limité à la première transaction.
 - **Relecture juridique** des versions anglaise et espagnole de la politique (traductions; la version française fait foi).
+
+## Reprise du 9 décembre 2026
+
+Décisions de Matt reçues : **mode invité tel quel** (l'avocat prévisualise sans compte et crée son espace avocat pour ouvrir les pièces); **bascule PostgreSQL** lancée par la session construction, hors de ce fil.
+
+**Revérifié en production publique, sans session (06:23–06:32 UTC)** :
+- `/privacy` et `/privacidad` en ligne (200); les pages servies étaient identiques octet pour octet aux fichiers de `main` avant cette relecture.
+- Sélecteur FR/EN/ES présent sur les 15 pages publiques, au bureau (1440 px) et au téléphone (390 px); aucune requête vers un tiers, aucun témoin et aucun stockage avant une action.
+- Fenêtre FIRST10 pour un visiteur non inscrit : s'ouvre vers 16 s (jamais avant 10 s), en français (fr-CA), anglais (en-US) et espagnol (es-MX) selon le navigateur, annonce « 10 % » et le code FIRST10; « Créer mon dossier » ouvre le formulaire d'inscription; une fois fermée, elle ne revient pas pendant la même visite; rien n'est stocké à la fermeture.
+- Détail relevé, hors de ce fil : `/favicon.ico` répond 404 (le navigateur le demande sur les pages sans icône déclarée, comme `/aide`).
+
+**Relecture des versions anglaise et espagnole de la politique** (fidélité au français qui fait foi, orthographe) — 20 corrections en anglais, 20 en espagnol :
+- les deux mises à jour datées (7 et 8 décembre) et leur objet, comme en français, au lieu d'une seule date;
+- « la personne responsable » des membres du dossier (§6) traduite par « responsable du dossier », pour ne pas la confondre avec la personne responsable de la protection des renseignements personnels (§2);
+- termes de la Loi 25 : *privacy impact assessment* / *evaluación de impacto relativa a la privacidad* pour l'évaluation des facteurs relatifs à la vie privée; titre officiel français de la loi québécoise gardé en espagnol, avec sa traduction;
+- la collecte de « l'enregistrement d'un appel » (§3) rendue comme une donnée recueillie, comme en français; « permis » = permis de conduire; « demandes indésirables » = pourriel (spam); « réponses aux questions du parcours »;
+- orthographe canadienne en anglais (*analyze*, *practising*, *licence*); tournures espagnoles corrigées (*coinciden*, *véase*, *se le avisa*, *salvo la conservación exigida*).
+- Contrôles : vérification orthographique automatique (dictionnaires Hunspell en_CA et es) sans faute restante, hors noms propres, termes français et mots techniques valides; même structure que le français section par section (puces, passages en gras, chiffres), garantie par un nouveau test.
+
+**Reste aux sessions qui ont l'accès authentifié** (je ne tape ni mot de passe ni code reçu par courriel en production) : voir, avec une session d'avocat en production, le dossier réel offert le 8 décembre (Affaires et entreprises : titre, résumé, nombre de pièces, aucune pièce avant acceptation); un essai d'inscription réelle de bout en bout (code reçu par SMTP).

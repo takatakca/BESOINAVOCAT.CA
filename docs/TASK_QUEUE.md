@@ -1,3 +1,8 @@
+## Ligne 855 BesoinAvocat/MIMT — contrôle 2026-12-09 21:55 UTC
+
+**BLOQUÉ avant certification.** Les cinq contrôles CI ont réussi sur le commit précédent `7d418b5`, mais pas encore sur le head PR actuel `333e58d` (statut pending, aucun des cinq contrôles présent sur ce SHA). La page publique du portail consultable affiche « Connexion non activée » / « Non connecté »; endpoint `/api/health` non lisible depuis le service web, aucune valeur actuelle de `publicLine`. Dernière valeur connue, non revalidée : `publicLine:false` (16:25 UTC). Prochaine étape : attendre les contrôles du dernier commit, puis obtenir une lecture directe de santé depuis un réseau autorisé et une confirmation de groupe MIMT par un membre autorisé; appels de test restent interdits par la consigne courante. Aucun paiement, secret, mot de passe ou appel. Rapport : [LIGNE-855-MIMT-2026-12-09](LIGNE-855-MIMT-2026-12-09.md).
+
+
 ## Ligne 855 BesoinAvocat/MIMT — 9 décembre 2026
 
 **Priorité / BLOQUÉ avant certification LIVE.** Le numéro et sa variable Coolify sont en place, mais le dernier état de production rapporté est `publicLine:false`. Un avocat d'équipe authentifié et consentant doit relier son compte MIMT, confirmer sa ligne et sa disponibilité, puis exécuter « Synchroniser le groupe »; vérifier ensuite `publicLine:true`, le DID `+18553286228` et au moins un membre. Tester depuis un téléphone externe l'accueil, la sonnerie/transfert, le scénario sans réponse/voicemail et les événements signés. Heures, message IVR et tarif exact/minute restent à décider/valider par Matt. Rapport : [LIGNE-855-MIMT-2026-12-09](LIGNE-855-MIMT-2026-12-09.md). Aucun achat ni appel de production exécuté.

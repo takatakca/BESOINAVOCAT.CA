@@ -274,3 +274,12 @@ PR #265 aligne l'app et le catalogue Amazon sur la décision de Matt « Premium 
 **NO-GO / NON CERTIFIÉ.** Voir [CERTIFICATION-PORTAIL-2026-12-09.md](CERTIFICATION-PORTAIL-2026-12-09.md). La page publique charge le centre de commandement, mais affiche « Connexion non activée »; /api/health inaccessible par le lecteur web. Le navigateur PC local n'a pas pu être initialisé dans la session Chat; ne pas utiliser le navigateur cloud pour les essais authentifiés.
 
 Prochaine action exacte : Matt/opérateur ouvre Coolify et le coffre sur PC/Work autorisé, confirme le dernier déploiement et le SHA runtime, vérifie les variables Auth sans les partager, puis fait exécuter les tests TAKATAK avec un compte/tenant/dossier synthétique. Rejouer l'accès croisé, jeton invalide, invitations, pièces, logout, et capturer les résultats. Faire relire par une seconde personne. Ne pas toucher à PostgreSQL, secrets, données réelles, paiements ou appels sans ordre spécifique. Drive est DISABLED_BY_ADMIN; notes GitHub seulement.
+
+
+## Certification portail — recontrôle 9 décembre 2026, 16:44 Montréal
+
+PR #270 est toujours OPEN / DRAFT / NOT MERGED; HEAD `f2228b1e6d9fb74b526ac2758386c3460912b697` (10 commits, 7 fichiers). Cinq workflows associés sont SUCCESS : Browser QA 48372135374, Storefront 48372135246, Platform pilot 48372135328, Quality 48372135284 et Portal QA sweep 48372135460. Ces résultats CI ne démontrent pas l'état de production.
+
+La racine publique a été relue : le centre de commandement s'affiche, avec « Connexion non activée » et « Non connecté ». `/api/health` ne peut pas être lu par l'outil web; aucun statut HTTP ou JSON n'est connu. Maintenir **NON CERTIFIÉ / NO-GO**.
+
+Prochaine action : opérateur autorisé utilise PC/Work pour inspecter Coolify/coffre sans partager de secrets, confirmer SHA et health en lecture seule, puis tester l'identité TAKATAK et les droits avec données synthétiques. Relecture indépendante et approbation sécurité/vie privée nécessaires. Ne pas déployer, ne pas basculer PostgreSQL, ne pas manipuler secrets, paiements ou données réelles. Drive DISABLED_BY_ADMIN; notes GitHub seulement.

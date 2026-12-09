@@ -234,3 +234,10 @@ PR #265 aligne l'app et le catalogue Amazon sur la décision de Matt « Premium 
 Le rapport [CERTIFICATION-PORTAIL-2026-12-09.md](CERTIFICATION-PORTAIL-2026-12-09.md) conclut **NON CERTIFIÉ / NO-GO**. L'accueil public https://portail.besoinavocat.ca/ répond et affiche « Connexion non activée ». Le endpoint /api/health n'a pas pu être lu par le navigateur web; le SHA runtime et l'état Coolify actuel ne sont pas confirmés. Le navigateur PC local n'était pas accessible dans cette session; aucun essai authentifié ni navigateur cloud utilisé.
 
 Ne pas redéployer pour cette seule observation. Prochaine étape : opérateur autorisé vérifie Coolify, le coffre et les variables TAKATAK sans transmettre de secret; test en production sur identité et données synthétiques; confirmer santé, refus anonyme, refus jeton invalide, isolation tenant, déconnexion, en-têtes de sécurité et sauvegarde. Ne pas modifier DATABASE_URL ni basculer PostgreSQL dans ce lot.
+
+
+## Recontrôle runtime portail — 9 décembre 2026, 16:44 Montréal
+
+Aucune opération de déploiement effectuée. PR documentaire #270 toujours brouillon et non fusionnée (HEAD `f2228b1e6d9fb74b526ac2758386c3460912b697`). Cinq workflows Actions du HEAD sont SUCCESS; cela ne prouve pas l'état de l'image Coolify ou du runtime.
+
+La racine https://portail.besoinavocat.ca/ charge le centre de commandement, mais affiche « Connexion non activée » et « Non connecté ». L'ouverture de `/api/health` via l'outil web échoue; code HTTP, JSON, SHA servi et statut Coolify demeurent inconnus. Maintenir NO-GO. Étape opérateur autorisé : vérifier Coolify et coffre sur PC/Work, lire SHA/runtime/health, contrôler la configuration Auth sans divulguer de secrets; essais ultérieurs uniquement avec comptes et dossiers synthétiques. Ne pas redéployer ni modifier DATABASE_URL/PostgreSQL dans cette tâche.

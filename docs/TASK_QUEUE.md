@@ -1,3 +1,11 @@
+## Re-vérification DocuSign / QuickBooks — 9 décembre 2026, 21:47 UTC
+
+PR #269 (`chatgpt/docusign-quickbooks-audit-2026-12-09`, SHA `b4e3d32122c8861438e1b3364159d94fc0405636`) reste ouverte et non fusionnée. Checks GitHub : platform, qa-sweep, storefront, validate et chromium = **5/5 success**; Cursor Approval Agent = neutral (ne démarre pas : solde prépayé Cursor épuisé); statut combiné = `pending`. Aucun paiement/merge/deploy.
+
+Relecture code confirmée : DocuSign dispose du flux enveloppe/suivi/void/PDF signé + certificat, Connect HMAC-SHA256 Base64 sur corps brut (headers 1–5), déduplication et mise à jour du dossier; tests locaux simulés uniquement. La doc historique `docs/INTEGRATIONS.md` est en retard et décrit encore DocuSign « connexion seulement ». QuickBooks reste `connect_only`, actions vides; OAuth Intuit `com.intuit.quickbooks.accounting`, realmId + CompanyInfo vérifiés, jetons chiffrés/révocation, mais aucune opération métier client/facture/paiement/écriture/rapprochement implémentée dans le code consulté. Environnements sandbox par défaut, production explicitement requise (lot 109).
+
+Production DocuSign/QuickBooks non vérifiée; aucun secret consulté, aucun fournisseur/Coolify modifié, aucune signature/facture/paiement réel. Google Drive `DISABLED_BY_ADMIN`, GitHub seulement. Mission NON TERMINÉE; courriel TERMINÉ non envoyé. Rapport complet : `docs/DOCUSIGN-QUICKBOOKS-2026-12-09.md`.
+
 ## Resoumission Amazon Appstore — 9 décembre 2026
 
 **Bloqué au propriétaire.** Suivre [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md). Kit valide (run 47489891318, artefact 15920801063), aucun changement `mobile/` depuis le commit du kit; code IAP fusionné. Matt doit relire la console et les deux motifs, trancher le SKU Premium semestriel contradictoire avec la décision « mensuel seulement », soumettre les articles, copier le PEM localement, signer le kit, remplacer l'APK du brouillon et soumettre l'app. Attendre ensuite l'approbation et vérifier l'URL publique. Aucune resoumission ou publication prouvée. Correctif navigation confidentialité EN/ES soumis en PR #263 (CI en cours, pas déployé); captures disponibles issues du mode démo à comparer à l'APK Fire avant envoi.

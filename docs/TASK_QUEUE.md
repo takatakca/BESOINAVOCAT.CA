@@ -208,3 +208,13 @@ WordPress 0.2.1 installé; funnel désactivé. Reprendre le contrôle visuel fin
 - ☐ Mise en service MIMT (855) et Amazon IAP : gestes du propriétaire dans [GO-LIVE-PORTAIL-2026-12-05.md](GO-LIVE-PORTAIL-2026-12-05.md) (preuves : `/api/health` `publicLine`, `amazonBilling`, `amazonSandbox: false`).
 
 PR #265 aligne l'app et le catalogue Amazon sur la décision de Matt « Premium mensuel seulement »; les SKU Premium semestriel/annuel restent acceptés seulement pour d'anciens reçus, pas proposés. Le kit 47489891318 n'est plus à signer/soumettre; un nouveau build Amazon est requis après fusion de #265. Voir [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md).
+
+
+## DocuSign / QuickBooks — audit de finalisation du 9 décembre 2026
+
+**NON TERMINÉ — aucun flux fournisseur certifié LIVE.** Rapport complet : [DOCUSIGN-QUICKBOOKS-2026-12-09](DOCUSIGN-QUICKBOOKS-2026-12-09.md). Audit du code et des notes : DocuSign possède l’envoi d’enveloppe, le suivi, Connect HMAC et le retour PDF + certificat, mais les preuves de production (Go-Live, clés, HMAC, signature réelle, retour au dossier) manquent. QuickBooks est `connect_only` : OAuth/realmId seulement; clients, factures, paiements, écritures et rapprochement ne sont pas implémentés dans le code courant consulté. Le bac à sable doit rester éteint côté clients (lot 109). L’endpoint public `/api/health` n’a pas été lisible par l’outil de cette session; aucun état LIVE ne peut être affirmé.
+
+Comparatif concurrent direct Clio Manage Canada : e-signature incluse (3/15/illimitée selon forfait), facturation/paiements/comptabilité fiduciaire et synchronisation QuickBooks sur Core+; prix de départ affiché 69 $ CA/utilisateur/mois. Les écarts fonctionnels et les sources officielles figurent dans le rapport.
+
+Blocages : accès opérateur Coolify, Go-Live et clés de production DocuSign/Intuit posées uniquement dans Coolify, comptes/entreprise de recette et signataire consentant, approbation du modèle de mandat, règles TPS/TVQ/fidéicommis par avocat/comptable, durées D-030 et revue PRP. Aucun secret, paiement, signature, facture ou écriture réelle manipulé. Aucun code runtime modifié. Google Drive `DISABLED_BY_ADMIN`; GitHub seulement. Courriel « TERMINÉ » non envoyé.
+

@@ -227,3 +227,10 @@ Installation WordPress 0.2.1 réussie, funnel désactivé, contrôle visuel fina
 Le mode Amazon avait un défaut de navigation vers les politiques EN/ES; PR #263 ajoute `/privacy` et `/privacidad` à la liste blanche. CI en cours, non fusionnée/non déployée : après fusion, vérifier le déploiement Coolify et tester les trois liens avec `?app=amazon` avant resoumission. Voir [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md).
 
 PR #265 aligne l'app et le catalogue Amazon sur la décision de Matt « Premium mensuel seulement »; les SKU Premium semestriel/annuel restent acceptés seulement pour d'anciens reçus, pas proposés. Le kit 47489891318 n'est plus à signer/soumettre; un nouveau build Amazon est requis après fusion de #265. Voir [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md).
+
+
+## Certification portail — contrôle de reprise 9 décembre 2026
+
+Le rapport [CERTIFICATION-PORTAIL-2026-12-09.md](CERTIFICATION-PORTAIL-2026-12-09.md) conclut **NON CERTIFIÉ / NO-GO**. L'accueil public https://portail.besoinavocat.ca/ répond et affiche « Connexion non activée ». Le endpoint /api/health n'a pas pu être lu par le navigateur web; le SHA runtime et l'état Coolify actuel ne sont pas confirmés. Le navigateur PC local n'était pas accessible dans cette session; aucun essai authentifié ni navigateur cloud utilisé.
+
+Ne pas redéployer pour cette seule observation. Prochaine étape : opérateur autorisé vérifie Coolify, le coffre et les variables TAKATAK sans transmettre de secret; test en production sur identité et données synthétiques; confirmer santé, refus anonyme, refus jeton invalide, isolation tenant, déconnexion, en-têtes de sécurité et sauvegarde. Ne pas modifier DATABASE_URL ni basculer PostgreSQL dans ce lot.

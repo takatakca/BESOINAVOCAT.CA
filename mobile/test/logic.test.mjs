@@ -34,6 +34,7 @@ test('Amazon: only owner-approved terms are requested and displayed', async () =
   const { AMAZON_TERMS, offeredTerms, intervalLabel, isKnownSku } = await import('../src/lib/amazon.ts');
   // L'app ne propose que les durées autorisées par Matt; le serveur garde les anciens SKU pour vérifier d'anciens reçus.
   const server = await import('../../platform/lib/billing-amazon.mjs');
+  assert.deepEqual(AMAZON_TERMS.map(t => t.sku), server.AMAZON_OFFERED_SKUS);
   assert.deepEqual(AMAZON_TERMS.map(t => t.sku).sort(), [
     'ca.besoinavocat.membre.annuel', 'ca.besoinavocat.membre.mensuel', 'ca.besoinavocat.premium.mensuel',
   ].sort());

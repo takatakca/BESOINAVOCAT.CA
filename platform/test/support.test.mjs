@@ -95,12 +95,12 @@ test('lot 55: a team answer notifies the person; a « sécurité » request noti
   const { createNotifications } = await import('../lib/notifications.mjs');
   const sent = [];
   const notifications = createNotifications({ db, audit: () => {}, clock: () => Date.UTC(2026, 10, 30, 22),
-    config: { configured: true, provider: 'resend', apiKey: 'k', from: 'BesoinAvocat <avis@example.test>', origin: 'https://portail.example.test', missing: [] },
-    fetch: async (url, init) => { sent.push(JSON.parse(init.body)); return new Response(JSON.stringify({ id: 'x' }), { status: 200 }); } });
+    config: { configured: true, provider: 'smtp', smtp: { host: 'mail.example.test', port: 465, secure: true, user: 'avis@example.test', password: 'synthetic-test-password' }, from: 'BesoinAvocat <avis@example.test>', origin: 'https://portail.example.test', missing: [] },
+    smtpSend: async message => { sent.push(message); return { ok: true, detail: 'synthetic accepted' }; } });
   await db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('t1','personne','p@example.test','verified',0,'x','x')").run();
   await db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('t1','agent','a@example.test','verified',0,'x','x')").run();
   assert.deepEqual(await notifications.direct(agent, ['personne', 'agent'], 'support_answered'), { sent: 1 });
-  assert.deepEqual(sent.map(m => m.to[0]), ['p@example.test']);
+  assert.deepEqual(sent.map(m => m.to), ['p@example.test']);
   assert.match(sent[0].subject, /service à la clientèle vous a répondu/u);
   assert.deepEqual(await notifications.direct(agent, ['personne'], 'support_answered'), { sent: 0 }, 'deduplicated for 10 minutes');
   assert.deepEqual(await notifications.direct(agent, ['personne'], 'message_posted'), { sent: 0 }, 'only direct kinds go through direct()');

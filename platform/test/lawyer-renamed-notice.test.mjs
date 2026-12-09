@@ -13,7 +13,7 @@ const USERS = {
   avocate: { subject: 'avocate-fictive', tenantId: 'takatak', product: 'besoinavocat', active: true },
   client: { subject: 'client-fictif', tenantId: 'takatak', product: 'besoinavocat', active: true },
 };
-const ENV = { APP_ORIGIN: 'https://portail.example.test', BESOINAVOCAT_SMTP_HOST: 'mail.example.test', BESOINAVOCAT_SMTP_USER: 'avis@example.test', BESOINAVOCAT_SMTP_PASSWORD: 'synthetic-test-password', BESOINAVOCAT_SMTP_PORT: '465', BESOINAVOCAT_EMAIL_FROM: 'BesoinAvocat <avis@example.test>', BESOINAVOCAT_EMAIL_FROM: 'BesoinAvocat <avis@besoinavocat.example.test>', BESOINAVOCAT_LAWYER_ACCESS_FREE: 'true' };
+const ENV = { APP_ORIGIN: 'https://portail.example.test', BESOINAVOCAT_SMTP_HOST: 'mail.example.test', BESOINAVOCAT_SMTP_USER: 'avis@example.test', BESOINAVOCAT_SMTP_PASSWORD: 'synthetic-test-password', BESOINAVOCAT_SMTP_PORT: '465', BESOINAVOCAT_EMAIL_FROM: 'BesoinAvocat <avis@besoinavocat.example.test>', BESOINAVOCAT_LAWYER_ACCESS_FREE: 'true' };
 
 test('lot 103: a real rename of the case lawyer notifies the other members, never the lawyer; a cosmetic fix does not', async t => {
   assert.equal(NOTICE_KINDS.lawyer_renamed.audience, 'others');

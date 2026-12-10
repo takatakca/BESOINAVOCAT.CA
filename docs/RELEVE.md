@@ -1,3 +1,7 @@
+## Ligne 855 — blocage confirmé (2026-12-10 01:24 UTC)
+
+Aucun accès opérationnel authentifié MIMT/Coolify ou terminal de test disponible dans cette session. PR #268 head `63d1be7` pending, Cursor neutral (crédit prépayé épuisé), zéro run Actions. `/api/health` non lisible, `publicLine:true` non prouvé; groupe, appels entrants et voicemail non testés. Ne pas payer, ne pas exposer de secrets, ne pas annoncer LIVE, ne pas envoyer le courriel de clôture. Drive `DISABLED_BY_ADMIN`; GitHub seul.
+
 ## Ligne 855 — état 2026-12-09 21:55 UTC
 
 **Toujours non terminée / non certifiée LIVE.** Cinq contrôles CI verts sur commit antérieur `7d418b5`; head PR #268 `333e58d` sans résultats validate/qa-sweep/platform/storefront/chromium à cette heure. Portail récupérable en instantané, connexion affichée inactive; endpoint `/api/health` inaccessible par l'outil, aucune valeur actuelle de `publicLine`. Dernière mesure de projet : `publicLine:false` à 16:25 UTC (non revalidée). Pas d'appel, transfert, voicemail, paiement ou changement d'accès. Aucun courriel TERMINÉ.

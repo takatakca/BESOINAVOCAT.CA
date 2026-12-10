@@ -132,7 +132,8 @@ export function translateQuery(sql) {
   if (/sqlite_master/i.test(text)) {
     for (const [pattern, build] of PG_INTROSPECTION) {
       const match = text.match(pattern);
-      if (match) return { sql: build(...match) };
+      // Les `?` de la requête d'origine deviennent $1, $2... comme pour toute autre requête.
+      if (match) return { sql: translatePlaceholders(build(...match)) };
     }
     throw new Error(`Requête sqlite_master non traduisible vers PostgreSQL : ${text}`);
   }

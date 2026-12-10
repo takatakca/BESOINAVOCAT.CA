@@ -277,6 +277,9 @@ for (const { name, make } of engines()) {
     await db.exec('CREATE TABLE IF NOT EXISTS t_exists (id TEXT PRIMARY KEY) STRICT;');
     assert.ok(await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='t_exists'").get());
     assert.equal(await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='t_absente'").get() ?? null, null);
+    // Avec un paramètre (lib/personal-export.mjs) : le `?` doit être traduit, sinon PostgreSQL refuse la requête.
+    assert.ok(await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get('t_exists'));
+    assert.equal(await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get('t_absente') ?? null, null);
     await db.exec('DROP TABLE IF EXISTS t_exists');
     await db.close();
   });

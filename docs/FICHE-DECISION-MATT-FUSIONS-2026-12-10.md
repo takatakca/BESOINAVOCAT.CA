@@ -144,3 +144,20 @@ Attendre le déploiement Coolify (succès), relire `/api/health` (`status: ok`, 
 
 ### Rappel de l'ordre (une PR à la fois, oui de Matt pour chacune)
 #265 → #263 → #262 → **#277** → *(#285 si publiée)* → #280 → #282 → #281 → docs #278, #268, #269. Pas de fusion de #279, #283, #270, #264. #284 seulement si Matt préfère #282 avant #277.
+
+---
+## Mise à jour n° 5 — 10 décembre 2026, 18 h 30 UTC : relecture, rien n'a changé — **feuille de réponses de Matt**
+`main` = `ce19c590`, 19 PR ouvertes, toutes les têtes identiques à la mise à jour n° 4. Une seule PR à la fois; **aucune fusion sans le oui de Matt pour cette PR précise**.
+
+| Ordre | PR | Tête | Fusionnable aujourd'hui ? | CI | Réponse de Matt |
+|---|---|---|---|---|---|
+| 1 | #265 Amazon : Premium mensuel seulement | `50f1d40` | oui (`clean`) | 11 réussies | ☐ oui ☐ non |
+| 2 | #263 liens de confidentialité EN/ES | `74976d1` | oui (`clean`) | 7 réussies | ☐ oui ☐ non |
+| 3 | #262 chargement paresseux de `pg` | `a63b8ad` | oui (`clean`) | 5 réussies | ☐ oui ☐ non |
+| 4 | **#277** courriel du code (inactif sans secret) | `d2cab30` | **oui (`clean`)** | **5/5 réussies**, Cursor neutre | ☐ oui ☐ non |
+| 5 | #285 invitations atomiques | `9d95597` | techniquement oui (`clean`), mais **brouillon** : l'auteur doit la publier | **5/5 réussies** | ☐ oui (après publication) ☐ non |
+| 6 | #256 finances (via #281 rafraîchie) | `8ba8f03` | **non** (en conflit, journal) | pas de CI de fusion | ☐ oui, rafraîchir (« suivant ») ☐ non — montants à relire |
+| 7 | #268 audit ligne 855 (docs) | `0e00de1` | **non** (en conflit) | pas de CI de fusion | ☐ oui, rafraîchir ☐ non |
+| — | #270 audit NO-GO (docs, brouillon) | `6549216` | **non** (en conflit) | storefront/platform sur sa tête seule | ne pas fusionner |
+
+Les lignes « non fusionnables » (#256, #268, #270) le sont à cause du journal et des documents de statut modifiés par d'autres fusions : ce n'est pas un défaut de code. Dès qu'un oui est donné aux lignes 1 à 4, je rafraîchis la suivante en brouillon sur le nouveau `main` (sans toucher aux branches d'autrui) et je relis sa CI avant de la présenter.

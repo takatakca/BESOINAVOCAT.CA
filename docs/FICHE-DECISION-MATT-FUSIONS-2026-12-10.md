@@ -237,3 +237,14 @@ Fusion en chaîne 265 → 263 → 262 → 277 sur `main` actuel : sans conflit. 
 - Clé Amazon : jamais lue ni affichée. Sa présence reste prouvée seulement par `amazonBilling: true` en production.
 - **Prochain lot sûr sans Matt :** aucun nouveau brouillon utile. Les brouillons #280–#285 couvrent déjà les réconciliations; en ouvrir un autre ne ferait qu'ajouter des conflits de journal. Le lot suivant dépend d'un « oui » de Matt (#265 d'abord, car le kit Amazon à signer doit sortir de la CI de `main` après #265).
 - Rien fusionné, rien déployé, rien envoyé à Amazon, aucun secret, contenu client/DNS/hébergement/WordPress intacts.
+
+## Mise à jour n°12 — 2026-12-10 ~17:35 UTC (preuve de la chaîne complète, lecture seule)
+
+`main` = `ce9b6505` inchangé; têtes #265 `50f1d40`, #263 `74976d1`, #262 `a63b8ad`, #277 `d2cab30` inchangées.
+
+**Essai de la chaîne entière dans une copie jetable** (rien poussé, rien fusionné sur GitHub; copie supprimée ensuite) : `main` + #265 + #263 + #262 + #277 fusionnés dans cet ordre, **sans aucun conflit**, puis, avec Node 24.19.0 :
+- `node --check site/app.js` et `site/guide.mjs` : OK;
+- `node --test tests/*.test.mjs` : **12/12**;
+- `node --test platform/test/*.test.mjs` : **686/686**, 0 échec, 0 ignoré (les tests PostgreSQL sont exécutés ici avec le même module; la CI GitHub reste l'autorité).
+
+Conséquence pour Matt : le résultat des quatre fusions successives a été éprouvé ensemble, pas seulement chaque PR séparément. Les « oui » restent à donner un par un (#265 → #263 → #262 → #277); revérifier tête/`main`/CI avant chaque clic. Rien déployé, aucun secret, contenu client/DNS/hébergement/WordPress intacts; clé Amazon jamais lue (présence prouvée seulement par `amazonBilling: true`).

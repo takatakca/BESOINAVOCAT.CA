@@ -6,7 +6,7 @@
   let amazon = false;
   try { amazon = new URLSearchParams(location.search).get('app') === 'amazon'; } catch { amazon = false; }
   if (!amazon) return;
-  const KEEP = new Set(['/aide', '/aide/', '/aide/zoom', '/conditions', '/confidentialite', '/suppression-compte']);
+  const KEEP = new Set(['/aide', '/aide/', '/aide/zoom', '/conditions', '/confidentialite', '/privacy', '/privacidad', '/suppression-compte']);
   document.documentElement.dataset.app = 'amazon';
   for (const link of document.querySelectorAll('a[href]')) {
     if (link.getAttribute('href').startsWith('#')) continue; // ancre dans la même page

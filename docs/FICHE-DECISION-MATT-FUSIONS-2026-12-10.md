@@ -357,3 +357,10 @@ Rien fusionné/déployé/signé/soumis/payé par moi; aucun secret; contenu clie
 **Build natif (run « Application native (iOS + Android) » sur `e188170`)** : jobs `check` success, `android` success, `store-kit-windows` success; `ios` (simulateur, sans compte Apple, sans lien avec Amazon) encore en cours. **Artefacts publiés (non expirés)** : `besoinavocat-store-kit` (~112 Mo) et `besoinavocat-android` (~157 Mo) → le **kit Amazon non signé est prêt** à télécharger depuis l'onglet Actions (run 48652948963). Rien téléchargé ni signé par moi.
 **Pour Matt** : télécharger `besoinavocat-store-kit`, copier lui-même le `.pem`, lancer `SIGNER.bat`, resoumettre (étapes B.2–B.9 de `docs/AMAZON-PREUVE-LECTURE-SEULE-2026-12-10.md`) avant **2027-01-04**. **(855)** : variable seulement après portage prouvé.
 Rien fusionné/déployé/signé/soumis/payé par moi; aucun secret; contenu client/DNS/hébergement/WordPress intacts.
+
+## Mise à jour n°24 — 2026-12-10 22:45 UTC (lecture seule, Claude)
+- **#263 est fusionnée** (par takatakca, 22:06:51 UTC) → main `e617f5d`; puis commit de journal d'un autre agent → main `80a727d` (docs seulement). Chaînes restantes : **#262 `a63b8ad` → #277 `d2cab30`** (+ #285 `9af6b03` brouillon) : fusion d'essai sur main = **0 conflit**; CI verte.
+- **Production** : un 503 (« Service Unavailable ») a été vu vers 22:38 UTC sur `portail.besoinavocat.ca/api/health` pendant le redéploiement qui a suivi #263; relu ensuite : **200**, `status ok`, postgres, `publicLine` false, `amazonSandbox` false, FIRST10 10 %. Coupure transitoire, rétablie d'elle-même (aucune action de ma part). Les exécutions Coolify suivantes sur main sont « skipped » (commits sans redéploiement).
+- Nouveaux : #286 (brouillon de takatakca, vitrine #243) et #261 (tête `70c102e`) — non touchées.
+- Ordre inchangé, un à la fois, oui de Matt PR par PR : **#262 → #277** (+ #285 après publication). Amazon : kit non signé prêt (run 48652948963), Matt signe et resoumet avant 2027-01-04. (855) : variable seulement après port prouvé.
+Rien fusionné/déployé/signé/soumis/payé par moi; aucun secret; contenu client/DNS/hébergement/WordPress intacts.

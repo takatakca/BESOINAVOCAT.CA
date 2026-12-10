@@ -1,6 +1,8 @@
 # Migration PostgreSQL — répétition locale et gestes restants (8 décembre 2026)
 
 Complète [le runbook du 7 décembre](MIGRATION-POSTGRES-RUNBOOK-2026-12-07.md). Ordre du propriétaire : OUI à 100 %. Aucun secret ici, aucune donnée réelle.
+> **Mise à jour du 10 décembre :** la bascule a été faite par le fil de Taktak (PR 271 puis 275 fusionnées); `/api/health` annonce `databaseEngine: "postgres"` (relu en direct). Ce fichier reste comme trace de la répétition; la preuve de la bascule est dans [BASCULE-POSTGRES-2026-12-08](BASCULE-POSTGRES-2026-12-08.md).
+
 
 ## Ce qui a été répété (PostgreSQL 16 jetable, hors production, supprimé ensuite)
 - `BA_PG_TEST_URL=… node --test platform/test/migrate-sqlite-to-postgres.test.mjs platform/test/db-adapter.test.mjs` : 9/9 réussis contre un vrai PostgreSQL.

@@ -10,14 +10,14 @@ import {buildImportPlan,parseArgs,main,assertPrivateStorage} from '../tools/exec
 import {fileURLToPath} from 'node:url';
 import {createStore} from '../lib/store.mjs';
 const hash=v=>createHash('sha256').update(v).digest('hex');
-async function fixture(t,{large=false}={}) {
+async function fixture(t,{large=false,pageText='Réparation retrouvée. <script>no execution</script>'}={}) {
   const dir=await mkdtemp(path.join(tmpdir(),'ba-corpus-import-'));
   const stores=[];
   t.after(async()=>{for(const store of stores)await store.close();assert.equal(path.dirname(dir),path.resolve(tmpdir()));assert.ok(path.basename(dir).startsWith('ba-corpus-import-'));await rm(dir,{recursive:true,force:true});});
   const sourceRoot=path.join(dir,'source');await mkdir(sourceRoot);await mkdir(path.join(sourceRoot,'category'));
   const bytes=large?Buffer.alloc(6*1024*1024,65):Buffer.from('Synthetic original');
   await writeFile(path.join(sourceRoot,'category','original.pdf'),bytes);
-  const doc={id:'DOC-SYNTHETIC',title:'original.pdf',path:'category/original.pdf',sha256:hash(bytes),bytes:bytes.length,case:'Synthetic case',cases:['Synthetic case'],aliases:[],source_nature_code:'document_source_ou_copie',source_nature:'Source ou copie synthétique',extraction_status:'partiel',missing_text_pages_unresolved:[2],ocr_pages_to_verify:[1],visual_sample_checks:[{page:1,findings:'Synthetic visual note'}],text:'FULL DOCUMENT',pages:[{page:1,text:'Réparation retrouvée. <script>no execution</script>',method:'ocr_Windows_local_a_controler',visual_review_note:'Compare with original',source_ocr_sha256:hash('ocr')},{page:2,text:'',method:'image_sans_texte_natif'}]};
+  const doc={id:'DOC-SYNTHETIC',title:'original.pdf',path:'category/original.pdf',sha256:hash(bytes),bytes:bytes.length,case:'Synthetic case',cases:['Synthetic case'],aliases:[],source_nature_code:'document_source_ou_copie',source_nature:'Source ou copie synthétique',extraction_status:'partiel',missing_text_pages_unresolved:[2],ocr_pages_to_verify:[1],visual_sample_checks:[{page:1,findings:'Synthetic visual note'}],text:'FULL DOCUMENT',pages:[{page:1,text:pageText,method:'ocr_Windows_local_a_controler',visual_review_note:'Compare with original',source_ocr_sha256:hash('ocr')},{page:2,text:'',method:'image_sans_texte_natif'}]};
   const corpusPath=path.join(dir,'corpus.json');await writeFile(corpusPath,JSON.stringify({schema_version:1,documents:[doc]}));
   const manifest=await buildManifest({sourceRoot,corpusPath,caseName:'Synthetic case'});
   const manifestPath=path.join(dir,'manifest.json');const raw=JSON.stringify(manifest);await writeFile(manifestPath,raw);
@@ -38,6 +38,20 @@ test('real import preserves source bytes, pages, references and missing/OCR stat
   const result=(await store.search(f.user,f.options.caseId,'reparation'))[0];assert.equal(result.citation.page,1);assert.equal(result.citation.ocrToVerify,true);assert.equal(result.citation.sourceDocumentId,f.doc.id);
   await assert.rejects(async ()=>await store.db.prepare('UPDATE document_pages SET text=?').run('changed'),/immutable/);
   await assert.rejects(async ()=>await store.db.prepare('DELETE FROM document_imports').run(),/immutable/);
+});
+test('extracted page text is stored without NUL characters; the original file is untouched',async t=>{
+  // Constat du 9 décembre 2026 : 98 pages réelles contenaient des caractères NUL, que PostgreSQL refuse dans du texte.
+  const raw='Répa\u0000ration retrouvée\u0000\u0000 en page un.';
+  const f=await fixture(t,{pageText:raw});const plan=await buildImportPlan(f.options);
+  const store=await f.openStore();
+  const imported=await store.importCorpus(f.user,f.options.caseId,plan,{createCase:{title:'Synthetic case'}});
+  assert.equal(imported.imported,1);assert.equal(imported.pages,2);
+  const doc=(await store.details(f.user,f.options.caseId)).documents[0];
+  const page=await store.documentPages(f.user,f.options.caseId,doc.id,{offset:0,limit:1});
+  assert.equal(page.pages[0].text,'Réparation retrouvée en page un.');
+  assert.equal((await store.db.prepare('SELECT COUNT(*) AS n FROM document_pages WHERE instr(text, char(0)) > 0').get()).n,0);
+  assert.equal((await store.download(f.user,f.options.caseId,doc.id)).content.compare(f.bytes),0);
+  assert.equal((await store.search(f.user,f.options.caseId,'reparation'))[0].citation.page,1);
 });
 test('page and search access remain isolated by membership and tenant',async t=>{
   const f=await fixture(t);const plan=await buildImportPlan(f.options);const store=await f.openStore();await store.importCorpus(f.user,f.options.caseId,plan,{createCase:{title:'Synthetic'}});

@@ -322,3 +322,14 @@ Rien fusionné, rien déployé, rien posé, rien envoyé; aucun secret; contenu 
 - **Échéance Amazon : 2027-01-04, soit 25 jours** à partir du 2026-12-10.
 
 **Séquence côté Matt (inchangée) :** oui à #265 → déploiement Coolify success + `/api/health` ok → la CI de `main` produit le kit non signé → Matt copie lui-même le `.pem`, lance `SIGNER.bat` → soumission Amazon (console, étapes B.2–B.9 de `docs/AMAZON-PREUVE-LECTURE-SEULE-2026-12-10.md`). Rien signé, rien soumis, rien fusionné, rien déployé par moi; aucun secret; contenu client/DNS/hébergement/WordPress intacts.
+
+## Mise à jour n°19 — 2026-12-10 18:35 UTC (revérification datée; Amazon et (855) en préparation seulement)
+
+`main` = `1cc63acd` inchangé à 18:33 UTC. Têtes : #265 `50f1d40`, #263 `74976d1`, #262 `a63b8ad`, #277 `d2cab30` inchangées; aucun conflit avec `main` (test local `merge-tree`), état « clean », CI verte (neutre ×1 + succès 11 / 7 / 5 / 5). Les deux derniers déploiements Coolify de `main` : success (18:14 et 18:15 UTC, déclenchés par d'autres agents).
+
+**Production (`portail.besoinavocat.ca/api/health`, lecture seule)** : status ok, postgres, `amazonBilling` true, `amazonSandbox` false, `telephonyConfigured` true, **`publicLine` false** → la ligne publique (855) n'est pas encore annoncée : le numéro n'est pas encore configuré (`BESOINAVOCAT_MIMT_PUBLIC_NUMBER`) ou le groupe n'est pas encore synchronisé. Attendu tant que le portage n'est pas terminé.
+
+**Amazon** : inchangé (kit non signé via la CI après #265; Matt copie lui-même le `.pem`, lance `SIGNER.bat`, soumet; échéance 2027-01-04, 25 jours).
+**(855)** : après le portage, Matt confirme/pose la variable dans Coolify, redéploie, un avocat de l'équipe clique « Synchroniser le groupe », on vérifie `publicLine` true, puis appel d'essai. Tous ces gestes sont à Matt.
+
+Rien fusionné, déployé, signé, soumis ni payé par moi; aucune variable posée; aucun secret; contenu client, DNS, hébergement et WordPress intacts.

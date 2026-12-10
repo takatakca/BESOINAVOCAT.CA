@@ -291,8 +291,9 @@ test('invitations are tenant-bound, revocable, rate-limited, and the page is ser
 });
 
 
-test('one invitation grants access to at most one of two concurrent lawyers', async t => {
-  const f = await fixture(t);
+for (const engine of ['sqlite', 'postgres']) test(`one invitation grants access to at most one of two concurrent lawyers (${engine})`, { skip: engine === 'postgres' && !process.env.BA_PG_TEST_URL }, async t => {
+  const f = await fixture(t, { env: engine === 'postgres' ? { DATABASE_URL: process.env.BA_PG_TEST_URL } : {} });
+  assert.equal(f.app.store.db.engine, engine);
   const first = await f.signup();
   const second = await f.signup('inconnu@example.test', { name: 'Me Second', barNumber: '654321-7', firm: 'Cabinet Second' });
   const created = await f.request('/api/cases', { method: 'POST', token: 'client', body: { title: 'Synthetic race', reference: 'RACE' } });

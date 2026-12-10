@@ -1,3 +1,7 @@
+## Ligne 855 — relève finale (2026-12-10 06:27 UTC)
+
+Head PR #268 `b32e7eff` : check Cursor neutral, Actions zéro run, statut pending; aucun check vert requis. Portail accessible en instantané aujourd'hui, connexion non activée/non connecté; `/api/health` inaccessible, `publicLine:true` non obtenu (dernier état documenté `false`). Pas d'accès Coolify/MIMT/Twilio ni de moyen téléphonique. Groupe et tests entrants/transfert/voicemail non faits. Drive `DISABLED_BY_ADMIN`; aucun accès aux notes Drive. Aucun secret, mot de passe, paiement, appel simulé ou courriel. NON LIVE.
+
 ## Ligne 855 — contrôle (2026-12-10 01:24 UTC)
 
 Matt autorise l'activation sans frais. PR #268 head `63d1be7` : Cursor neutral (solde prépayé épuisé), aucun run Actions, statut pending. Santé API inaccessible; aucune preuve `publicLine:true`; dernière valeur documentée `false`. Pas d'accès MIMT/Coolify authentifié, donc pas de sync groupe ni tests réels. Aucun paiement, secret, mot de passe, appel ou courriel TERMINÉ. Drive toujours désactivé par admin.

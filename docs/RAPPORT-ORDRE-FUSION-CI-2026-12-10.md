@@ -70,4 +70,17 @@ Pour que la CI GitHub tourne sur les PR en conflit **sans toucher aux branches d
 
 Conséquence : #255, #256 et #261 sont maintenant prouvées **vertes en CI GitHub une fois main intégré**. Chemin le plus court pour chaque auteur : intégrer main dans sa branche (même résolution du journal) ou, au choix de Matt, retenir le brouillon correspondant à la place. Dans l'ordre recommandé, rien d'autre ne change. Rappel : #261 et #277 restent en conflit de code dans `platform/server.mjs`; #281 (finances) n'a pas encore de relecture des montants par Matt.
 
+## 7. Mise à jour — reprise du correctif #277 en brouillons (10 décembre, ~13:30 UTC)
+
+Objectif : que #277 (courriel du code envoyé par BesoinAvocat depuis `avis@besoinavocat.ca`, D-060) soit prête à fusionner, **sans toucher à sa branche**. Rappel : tout est **inactif sans `BESOINAVOCAT_AUTH_EMAIL_HOOK_SECRET`** (route `/api/auth/email-hook` = 404, demande de code inchangée, `/api/health` → `codeEmailSender: "identity"`).
+
+| Brouillon | Contenu | Base | CI GitHub | Local (Node 24.19.0) |
+|---|---|---|---|---|
+| #283 `claude/reprise-277-2026-12-10` | tête exacte de #277 (`11c14a6`) + commit `b8873b3` de #279 (test de santé) + main `ce19c59`; aucun conflit | main | 5 / 5 succès, « clean » | tests ciblés (passenger, auth-email, auth-http, session) 38/38 |
+| #284 `claude/reprise-277-sur-261-2026-12-10` | #283 empilée sur la réconciliation #282 de #261; **seule résolution manuelle : `platform/server.mjs`** (garder la ligne `createNotifications` SMTP de #261 **et** le bloc `createAuthEmail` de #277) | `claude/reconcilie-261-2026-12-10` (#282) | 5 / 5 succès, « clean » | suite complète **691 / 691** |
+
+Conséquence : le conflit de code #261 ↔ #277 est **résolu et prouvé** (CI + suite complète). Deux chemins possibles pour Matt, sans rien changer à l'ordre : (a) #261 puis #277 dans l'ordre normal, chaque auteur reprenant la résolution de #284; (b) retenir #282 puis #284 (la base de #284 passe à main une fois #282 fusionnée). Les branches de #261 et #277 n'ont pas bougé. Poser le secret du crochet et configurer l'identité TAKATAK restent des gestes de Matt, distincts des fusions.
+
+Ordre de fusion inchangé : 265, 263, 262, puis 255 (ou #280), 261 (ou #282), 277 (ou #283/#284 selon le chemin), 256 (ou #281, montants relus), puis docs (#278 jamais sans Matt).
+
 Signé : Claude (Claude Code, fil « Portal go-live steps »), 2026-12-10.

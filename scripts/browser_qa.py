@@ -17,6 +17,7 @@ import time
 from urllib.request import urlopen
 
 from playwright.sync_api import sync_playwright
+from storefront_qa import check_storefront
 
 ROOT = Path(__file__).resolve().parent.parent
 ARTIFACTS = ROOT / "qa-artifacts"
@@ -135,6 +136,7 @@ def run_suite() -> None:
                     check(reply is not None and reply.ok, f"Page {path} disponible")
                     check(legal.locator("main").count() == 1, f"Page {path} possède un contenu principal")
                 context.close()
+                check_storefront(browser, check, ARTIFACTS)
             finally:
                 browser.close()
     finally:

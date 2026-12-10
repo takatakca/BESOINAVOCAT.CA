@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { runInNewContext } from 'node:vm';
 import { domainsOf } from '../routing.mjs';
 const read = path => readFileSync(new URL('../site/' + path, import.meta.url), 'utf8');
-const portal = createRequire(import.meta.url)('../../platform/public/demande.js');
+// The portal package declares type=module. Evaluate its browser script using its explicit test export.
+const scope = { module: { exports: {} }, URLSearchParams };
+runInNewContext(readFileSync(new URL('../../platform/public/demande.js', import.meta.url), 'utf8'), scope);
+const portal = scope.module.exports;
 const routes = domainsOf(read('index.html'));
 
 test('D-056: all sixteen nested headings use the exact identifiers understood by the portal', () => {

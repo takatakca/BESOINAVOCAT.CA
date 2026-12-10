@@ -188,7 +188,7 @@ test('the original theme remains the default with metadata, accessible links and
   const { publicPage } = await import('../public-page.mjs');
   assert.match(source, /const EXACT = !LEGAL;/);
   assert.match(source, /EXACT \? html : wireButtons\(/);
-  assert.match(source, /repairKnownReferences\(html\)/);
+  assert.match(source, /repairKnownReferences\(withoutWordPressEndpoints\(html\)\)/);
   assert.match(source, /return prepareLegacyForms\(html\)/);
   const root = 'https://portail.besoinavocat.ca/';
   for (const path of ['/', '/demande/', '/faq/', '/logement/', '/professionnels/', '/recrutement/', '/lawyer-tenancy-law/']) {
@@ -228,4 +228,16 @@ test('D-056: the request and dashboard links open the portal, in both styles, wo
   const html = '<a class="b" href="/demande">PRÉPARER MON DOSSIER</a><a href="/demande/">Décrire mon besoin ↗</a><a href="/tableau-de-bord/">Tableau de bord ↗</a><a href="/demande-provision-frais/">Demande provision frais</a>';
   assert.equal(toPortal(html), '<a class="b" href="https://portail.besoinavocat.ca/demande">PRÉPARER MON DOSSIER</a><a href="https://portail.besoinavocat.ca/demande">Décrire mon besoin ↗</a><a href="https://portail.besoinavocat.ca/?signup=1">Tableau de bord ↗</a><a href="/demande-provision-frais/">Demande provision frais</a>');
   assert.match(toPortal('<a href="/demande/">x</a>', 'family'), /href="https:\/\/portail\.besoinavocat\.ca\/demande\?domaine=family"/);
+});
+
+test('archive and 404 navigation never collects search terms or loads external avatars', async () => {
+  const { publicPage } = await import('../public-page.mjs');
+  for (const path of ['/404.html', '/author/admin/', '/category/uncategorized/']) {
+    const page = publicPage(read('site' + path + (path.endsWith('/') ? 'index.html' : '')), path, 'https://portail.besoinavocat.ca/');
+    assert.ok(!page.includes('role="search"') && !page.includes('secure.gravatar.com/'), path);
+    assert.ok(page.includes('aria-label="Liens utiles"'), path);
+    if (path === '/404.html') assert.ok(page.includes('Page introuvable'));
+  }
+  const en = publicPage(read('site/terms-and-conditions/index.html'), '/terms-and-conditions/', 'https://portail.besoinavocat.ca/');
+  assert.ok(en.includes('<html lang="en-CA">'));
 });

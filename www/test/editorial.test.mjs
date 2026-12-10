@@ -66,3 +66,11 @@ test('the domain chooser keeps its 16 destinations and accurate labels', () => {
   assert.equal(editorial("<h2>Besoin d'un avocat en droits et liberté?</h2>", '/droits-et-libertes/'),
     '<h2>Besoin d’un avocat en droits et libertés ?</h2>');
 });
+
+test('about and housing pages make no unsupported volume, affiliation or speed claims', () => {
+  const about = render('/a-propos/');
+  assert.ok(about.includes('Les limites du service') && about.includes('Une demande ne garantit aucune prise en charge'));
+  assert.ok(!/Juripop|100 000|fondée en 2019/.test(about));
+  assert.ok(!render('/logement/').includes('gratuitement et rapidement!'));
+  assert.ok(!render('/lawyer-tenancy-law/').includes('Besoinavocat.ca will connect'));
+});

@@ -106,7 +106,42 @@
   if (!window.cookieadmin_policy || typeof window.cookieadmin_restore_cookies !== 'function') return;
   window.cookieadmin_policy.preload = [];
   hydrate();
-  document.addEventListener('DOMContentLoaded', apply, { once: true });
+  document.addEventListener('DOMContentLoaded', function () {
+    apply();
+    const dialog = document.querySelectorAll('.cookieadmin_cookie_modal')[0];
+    if (!dialog) return;
+    const close = dialog.querySelector('.cookieadmin_close_pref');
+    const again = document.querySelector('.cookieadmin_re_consent');
+    document.querySelectorAll('.cookieadmin_re_consent, .cookieadmin_customize_btn').forEach((opener) => {
+      opener.addEventListener('click', () => {
+        if (close && close.getClientRects().length) close.focus();
+        else dialog.focus();
+      });
+    });
+    dialog.addEventListener('click', (event) => {
+      const trigger = event.target.closest('.cookieadmin_show_pref_cookies');
+      if (trigger) trigger.setAttribute('aria-expanded', String(trigger.classList.contains('dwn')));
+      if (!dialog.getClientRects().length && again?.getClientRects().length) again.focus();
+    });
+    dialog.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && close) {
+        event.preventDefault();
+        close.click();
+      } else if (event.key === 'Tab') {
+        const items = Array.from(dialog.querySelectorAll('a[href], button:enabled, input:enabled, [tabindex="0"]'))
+          .filter(el => el.getClientRects().length && el.tabIndex >= 0);
+        if (!items.length) return;
+        const first = items[0], last = items[items.length - 1];
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    });
+  }, { once: true });
   window.addEventListener('pageshow', function (event) {
     if (event.persisted) { hydrate(); apply(); }
   });

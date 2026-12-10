@@ -154,7 +154,7 @@ function prepareLegacyForms(html) {
 
 // The defensive submit handler never transfers values from the archived forms.
 function bridge(html) {
-  if (!/metform|elementor-login|elementor-form|lostpasswordform/i.test(html)) return html;
+  if (!/mf-form-wrapper|elementor-login|elementor-form[\s"']|lostpasswordform/i.test(html)) return html;
   const tag = '<script src="/assets/static-bridge.js" defer></script>';
   return prepareLegacyForms(html).replace(/<\/body>/i, `${tag}\n</body>`);
 }
@@ -201,7 +201,7 @@ for (const { file, path } of files) {
   let html = publicPage(readFileSync(file, 'utf8'), pagePath, PORTAL);
   html = localFonts(relativeLinks(html));
   // D-033: even in the exact copy, the two dead jurigo.ca images and the dead /contact/ link work (they are broken on WordPress too).
-  html = EXACT ? repairKnownReferences(html) : repairKnownReferences(withoutWordPressEndpoints(html));
+  html = repairKnownReferences(withoutWordPressEndpoints(html));
   html = withoutAdminTraces(html);
   html = toPortal(html, domains.get(pagePath));
   html = withPaletteFixes(bridge(recolourHtml(repositionCta(EXACT ? html : wireButtons(html, domains.get(pagePath), pagePath)))));
@@ -210,10 +210,19 @@ for (const { file, path } of files) {
   report.pages++;
 }
 const today = new Date().toISOString().slice(0, 10);
-const pages = manifest.pages.filter((p) => p.status === 200).map((p) => p.path).sort();
+const indexed = (path) => !/^\/(?:metform-form|author|category|log-in|tableau-de-bord|demande|find-a-lawyer|consultations)(?:\/|$)/.test(path);
+const pages = manifest.pages.filter((p) => p.status === 200 && indexed(p.path)).map((p) => p.path).sort();
 if (EXACT) {
-  // WordPress's own robots.txt, sitemaps and feeds, as served at besoinavocat.ca (parity/, refreshed by tools/mirror-parity.mjs).
+  // Retain each article's archived date and remove retired forms and account pages from the sitemap.
   if (existsSync(join(ROOT, 'parity'))) cpSync(join(ROOT, 'parity'), DIST, { recursive: true });
+  const listing = join(DIST, 'wp-sitemap-posts-page-1.xml');
+  const index = join(DIST, 'wp-sitemap.xml');
+  if (existsSync(listing) && existsSync(index)) {
+    const urls = readFileSync(listing, 'utf8').replace(/<url><loc>([^<]+)<\/loc>[\s\S]*?<\/url>/g,
+      (tag, href) => indexed(new URL(href).pathname) ? tag : '');
+    writeFileSync(listing, urls);
+    writeFileSync(index, readFileSync(index, 'utf8').replace(/<sitemap><loc>[^<]*wp-sitemap-(?:posts-metform-form|users)-1\.xml<\/loc><\/sitemap>/g, ''));
+  }
 } else {
   writeFileSync(join(DIST, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map((p) => `<url><loc>${ORIGIN}${p}</loc><lastmod>${today}</lastmod></url>`).join('\n')}\n</urlset>\n`);
   writeFileSync(join(DIST, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.xml\n`);

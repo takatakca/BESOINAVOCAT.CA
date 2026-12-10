@@ -142,7 +142,23 @@ const copy = {
     ["Immobiler", "Immobilier"],
     ["Autre/Ne sais pas", "Autre ou je ne sais pas"],
   ],
+  '/a-propos/': [
+    ["Notre mission", "À quoi sert BesoinAvocat ?"],
+    ["Nous croyons qu’avec le bon avocat…", "Un avis, une lettre ou un contrat soulève une question ? BesoinAvocat vous aide à décrire le problème et à préparer votre premier échange avec un avocat."],
+    ["La mission de Besoinavocat.ca…", "Le questionnaire vous invite à préciser les faits, les dates, les personnes concernées et le résultat recherché."],
+    ["Nos valeurs", "Les limites du service"],
+    ["Notre équipe est guidée…", "Les guides présentent de l’information générale. Seul un professionnel qui connaît les détails de votre dossier peut vous donner un avis adapté à votre situation."],
+    ["Notre histoire", "Avant le rendez-vous"],
+    ["Besoinavocat.ca a été fondée…", "Faites une courte chronologie. Pour chaque événement, notez la date et le document qui permet de le vérifier. Préparez ensuite les deux ou trois questions les plus importantes pour vous."],
+    ["Nos contrib", "Le choix du"],
+    ["utions", "professionnel"],
+    ["Au-delà de son activité principale…", "Vérifiez directement avec le cabinet son domaine de pratique, ses disponibilités et ses honoraires. Une demande ne garantit aucune prise en charge. Si une échéance approche, contactez un professionnel sans attendre."],
+  ],
+  '/lawyer-tenancy-law/': [
+    ["Answer a few questions and Besoinavocat.ca will connect…", "Organize the facts, dates and questions you want to discuss with a lawyer."],
+  ],
   '/logement/': [
+    ["Souhaitez-vous trouver un avocat en droit du logement?…", "Pour préparer votre entretien, gardez votre bail et les avis reçus à portée de main. Vérifiez les disponibilités et les honoraires directement auprès du cabinet."],
     ["Besoin d'un avocat spécialisé en propriété intellectuelle?", "Besoin d’un avocat en droit du logement ?"],
     ["Avocat droit du logement – Défendez vos droits de locataire!", "Droit du logement au Québec et droits des locataires"],
   ],

@@ -25,7 +25,7 @@ const plain = (html) => decode(html.replace(/<(script|style|noscript|template|sv
 // The page's own content, between the Elementor header and footer templates.
 function contentOf(html) {
   const start = html.search(/data-elementor-type="(?:wp-page|wp-post|single-post|single-page|single)"/);
-  if (start < 0) return '';
+  if (start < 0) return (html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i) || [])[1] || '';
   const footer = html.indexOf('data-elementor-type="footer"', start);
   return html.slice(start, footer < 0 ? undefined : footer);
 }
@@ -62,7 +62,7 @@ export function withMainHeading(html) {
   if (/<h1\b/i.test(html)) return html;
   const start = html.search(/data-elementor-type="(?:wp-page|wp-post|single-post|single-page|single)"/);
   if (start < 0) return html;
-  const rest = html.slice(start);
+  const rest = html.slice(start).split(/<footer\b|data-elementor-type="footer"/i, 1)[0];
   const match = /<h2(\s[^>]*\belementor-heading-title\b[^>]*)>([\s\S]*?)<\/h2>/i.exec(rest);
   if (!match || !plain(match[2])) return html;
   const at = start + match.index;

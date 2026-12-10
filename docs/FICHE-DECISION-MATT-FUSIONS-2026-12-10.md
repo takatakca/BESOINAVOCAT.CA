@@ -208,3 +208,10 @@ Lecture : la mention « unknown » de GitHub est un recalcul transitoire provoqu
 | #255 | `9a1e1aa0` | **conflit** (`docs/JOURNAL-AGENTS.md`) | 5 succès + 1 neutre | ne pas fusionner; branche de l'auteur, intouchée |
 
 Fusion en chaîne 265 → 263 → 262 → 277 sur `main` actuel : sans conflit. Les « unknown » de GitHub sont un recalcul transitoire. Ordre inchangé; revérifier tête, `main` et CI juste avant chaque « oui ». Rien fusionné, rien déployé, contenu client/DNS/hébergement/WordPress intacts.
+
+## Mise à jour n°8 — 2026-12-10 ~16:35 UTC (relecture seule, `main` = `ce9b6505`, inchangé)
+
+- `main` toujours `ce9b6505` (0 commit d'avance); 19 PR ouvertes. #265 `50f1d40`, #263 `74976d1`, #262 `a63b8ad`, #277 `d2cab30` : têtes inchangées, fusion propre vs `main` (test local, aucun conflit). Ordre inchangé : **#265 → #263 → #262 → #277**, un « oui » de Matt par PR.
+- **#255 a changé** : nouvelle tête `5f64693` (son auteur). Fusion locale vs `main` : propre (plus de conflit de journal); CI de la tête : 4 succès + 1 neutre + 1 en cours au moment de la lecture; GitHub : mergeable, état « unstable » (CI en cours). Branche de l'auteur, **non touchée, non fusionnée**; à revoir quand sa CI sera terminée. #268 (`0e00de1`) reste en conflit; #256 (`8ba8f03`) et #270 restent à part. Ne pas fusionner sans le « oui » de Matt.
+- **Production (lecture seule)** `portail.besoinavocat.ca/api/health` : status ok, mode production, postgres, amazonBilling true, amazonSandbox false, telephonyConfigured true, **publicLine false**, FIRST10 10 %, emailTransport smtp : identique aux relevés précédents. (`besoinavocat.ca/api/health` renvoie le 404 de WordPress : normal, l'API est sur le sous-domaine portail; WordPress/Elementor toujours en service, intact.)
+- Priorités du propriétaire (inchangées) : 1) conversion GitHub identique, sans rien effacer ni modifier; 2) résoumission Amazon (dossier prêt; signature, `.pem` et soumission restent à Matt); 3) `BESOINAVOCAT_MIMT_PUBLIC_NUMBER` après le portage (855) (à confirmer dans Coolify par Matt; `publicLine` reste false tant que la synchronisation du groupe n'est pas faite).

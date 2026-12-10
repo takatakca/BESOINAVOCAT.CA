@@ -98,3 +98,13 @@ Aucun contenu client codé à la main n'a été touché; aucun fichier de `site/
 - **Production :** inchangée. PR #255 ouverte, non fusionnée; CI verte sur 56f1c8b; `main` à ce jour ce19c59; `/help-bubble.js` en ligne sans « ACTIONS », accueil sans le script. Le correctif n'est PAS en production; rejeu en ligne non fait (il ne prouverait rien avant la fusion).
 - **Barrière :** fusion par Matt, puis rejeu sur portail.besoinavocat.ca à 390×844 et 360×640.
 - **Concurrent :** analyse de JuriGo.ca dans [CONCURRENT-JURIGO-2026-12-10.md](CONCURRENT-JURIGO-2026-12-10.md).
+
+## Mise à jour de la branche, 10 décembre 2026, 12 h (heure de l'Est) — PR #255 prête pour Matt
+
+- **Fusion de main dans la branche :** `main` (ce19c59, puis ce9b650) fusionné deux fois dans `claude/mobile-bulle-aide-2026-12-08`. Seul conflit : `docs/JOURNAL-AGENTS.md` (les agents y ajoutent en continu), résolu en gardant les deux côtés, sans rien retirer. Aucun fichier de la zone bulle d'aide n'a été touché par `main`. Différence finale avec `main` : `help-bubble.js`, une ligne de script dans `index.html`, `help-bubble-yield.test.mjs` et trois fichiers de notes.
+- **CI sur 5f64693 :** platform, chromium, validate, qa-sweep, storefront = succès (routeur « Cursor Approval Agent » neutre). GitHub : PR mergeable, état « clean ». Sur 9a1e1aa (même code) : 5/5 aussi.
+- **Tests locaux (bac à sable) :** 678 sur 679 réussis; un échec dans `migrate-sqlite-to-postgres.test.mjs` (« caractères NUL » comptés 0 au lieu de 72), fichier de la migration PostgreSQL d'un autre fil que je n'ai pas modifié. La CI `platform` du même code est verte; l'écart vient probablement de l'environnement local. À surveiller par le fil PostgreSQL, non corrigé ici.
+- **Rejeu local à 360×640 et 390×844 (code identique à 5f64693) :** 26 étapes par format, y compris acceptation, cockpit avocat, retour de la cliente et pages statiques : zéro élément couvert, aucun échec.
+- **Production :** correctif NON en ligne (`/help-bubble.js` sans « ACTIONS »). PR ouverte, non fusionnée, non déployée par moi.
+- **Coordination (registre = journal des agents) :** entrées ajoutées; je n'ai touché ni `mobile/`, ni la PR #265 (signature, Amazon), ni PostgreSQL. Aucune valeur de console Amazon ni de variable Coolify inventée : non vérifiées, pas d'accès.
+- **Barrière :** fusion par Matt (déclenche le déploiement), puis rejeu en ligne à 390×844 et 360×640. Si `main` avance avant la fusion, il suffit de refusionner le journal.

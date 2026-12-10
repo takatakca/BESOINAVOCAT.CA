@@ -112,3 +112,29 @@ Incohérence documentaire corrigée dans ce lot : `mobile/README.md` indiquait e
 - Aucun test iOS/Android sur appareil réel, aucune signature de production, aucune fiche App Store/Google Play confirmée LIVE dans cette vérification. Amazon Appstore non resoumis/ni LIVE selon les notes projet relues.
 - Aucun déploiement, merge, publication, achat, paiement, accès console, mot de passe, certificat ou secret utilisé. Courriel « TERMINÉ » non envoyé.
 - Google Drive `DISABLED_BY_ADMIN` : aucune tentative; notes mises à jour dans GitHub seulement.
+
+
+## Recontrôle LIVE — 2026-12-10 01:50 EST (06:50 UTC)
+
+### PR et CI
+- PR #264 (chatgpt/mobile-finalisation-2026-12-09, tête 37fc5074899c4be8a977770eba381173339cf1fc) : ouverte, brouillon, non fusionnée. Statuts combinés vides, aucun workflow push/pull_request associé, aucune revue ni fil de revue. La PR reste documentaire; ne pas présenter ses contrôles comme verts.
+- PR #263 (codex/amazon-privacy-locales-2026-12-09, tête 74976d1c295b7cf74b571714002821605786a6af) : ouverte, non fusionnée. Les cinq exécutions pull_request (Quality, Storefront, Platform pilot, Portal QA sweep, Browser QA) sont terminées avec conclusion success; les exécutions push Storefront et Platform sont également success. Le statut combiné GitHub ne renvoie pas de statuts séparés, mais les runs sont verts.
+- PR #265 (codex/amazon-premium-monthly-only-2026-12-09) : ouverte, non fusionnée. Le commit 0fcc83328253ccb908c1b4015c0568ee07d767de avait corrigé le test platform/test/deploy-readiness.test.mjs : il ne réclame plus le SKU Premium semestriel, et conserve les trois offres autorisées (Membre mensuel/annuel, Premium mensuel). Le commentaire précédent de CI rouge (663/664) est donc dépassé sur ce point, mais les contrôles complets restent à réussir.
+- Le run natif #50 48487154549 sur 0fcc833… a confirmé check=success, mais Android=failure à l'étape « Name the files » : le build Gradle a réussi, puis le script n'a pas trouvé le chemin fixe app-release.apk; aucun artefact n'a été produit. iOS était encore en cours au dernier relevé; kit Windows ignoré.
+- Correctif de workflow poussé sans merge : .github/workflows/mobile.yml utilise désormais une découverte contrôlée des fichiers APK/AAB produits, vérifie leur présence et affiche les sorties disponibles si absents; même garde pour l'APK Amazon. Commit de PR #265 : 50f1d40d26a4ccee01de99fe4d08b385853e8c54. Le workflow mobile du nouveau commit a démarré sous le run #51 48489865408; au dernier relevé, le run est in_progress, seul le job check avait commencé et aucun artefact n'était encore publié. Les autres contrôles de PR #265 étaient également en cours. Ne pas fusionner tant que le run natif #51 et les autres contrôles ne sont pas tous verts.
+- Les statuts combinés GitHub pour les têtes #263 et #265 retournent des listes vides; les conclusions ci-dessus proviennent des exécutions de workflow elles-mêmes.
+
+### CI native et artefacts existants
+- Run natif complet précédent 48036140550, commit ddf2a720fb54bdbd23ee1dc7fe707057333c09a0 : les quatre jobs check, ios, android, store-kit-windows sont completed/success. Artefacts non expirés au recontrôle : iOS simulateur ID 16158129491, SHA-256 a98df74760a65e220deeec1144a3d7378df1ba209b83aac26d8205831bb28216; Android ID 16156574102, SHA-256 250f189041c6dfa10e6a93e411d707dd19ab1fb490a31d87edc79c154943a20c; kit ID 16156628951, SHA-256 cbfa5ae6878f4076d36b489ef303fe1e98e5dba2fd3c5d5a87bfeeebf201a5e9. Expiration 7 janvier 2027. Ces binaires proviennent d'un ancien commit antérieur à la correction SKU et au correctif de workflow : ne pas les signer ni les soumettre comme build final Amazon.
+- Aucun artefact n'existe encore pour le run #51 au dernier relevé. Le nouveau build doit finir avec quatre jobs verts et produire ses artefacts avant de pouvoir avancer vers une recette propriétaire.
+
+### Vérification LIVE publique
+- La recherche Web des fiches Google Play pour le package ca.besoinavocat.portail et App Store n'a pas fait ressortir de fiche publique correspondante. L'ouverture directe des pages Play, App Store et https://portail.besoinavocat.ca/api/health a échoué dans l'outil Web (« URL not accessible »); cela ne constitue pas une réponse HTTP de l'origine et ne prouve pas à lui seul une absence de fiche.
+- Le résultat public indexé de https://besoinavocat.ca/ décrit le portail comme « en préparation » et précise que connexion/dépôt ne sont pas activés. Aucune preuve indépendante de publication mobile LIVE n'a donc été obtenue. Le portail /api/health n'a pas pu être certifié par une requête directe dans cette session.
+- Configuration du dépôt main toujours confirmée : Expo 2.1.0, identifiants iOS/Android ca.besoinavocat.portail, iOS build 1, Android versionCode 101. Ceci prouve la configuration du code, pas la disponibilité dans les magasins.
+
+### Actions et limites
+- Action réalisée : correction ciblée du workflow de collecte des APK/AAB sur la branche PR #265, commit 50f1d40…; aucune modification du binaire, aucun secret, mot de passe, certificat ou PEM utilisé.
+- Aucun merge, déploiement, signature de production, téléversement, soumission de magasin, achat ou paiement. Aucun test physique client/avocat ni transaction sandbox n'a été effectué.
+- Google Drive reste DISABLED_BY_ADMIN : notes actualisées dans GitHub seulement; aucune tentative Drive.
+- État : NON TERMINÉ / BLOQUÉ. Attendre les contrôles du run #51, puis obtenir de Matt les appareils/comptes de test autorisés, accès propriétaire aux consoles et signature qu'il effectuera lui-même hors chat. Les parcours natifs annuaire avocat, réservation et push restent non prouvés/manquants. Courriel TERMINÉ non envoyé.

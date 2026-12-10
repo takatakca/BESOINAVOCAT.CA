@@ -1,0 +1,49 @@
+/* Preserve the theme. Keep actions legible on narrow screens and expose keyboard focus. */
+html body :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid #132f55 !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px #fff !important;
+}
+[data-ba-legacy-form="true"] { display: none !important; }
+[data-ba-migration-notice] {
+  max-width: 42rem;
+  margin: 1rem auto;
+  padding: clamp(1rem, 3vw, 2rem);
+  color: #142944;
+  background: #f6f8fb;
+  border-left: .25rem solid #792936;
+  border-radius: .5rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+[data-ba-migration-notice] p:last-child { margin-bottom: 0; }
+[data-ba-migration-notice] a.elementor-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: .75rem 1.125rem;
+  background: #792936;
+  color: #fff;
+  white-space: normal;
+  text-align: left;
+}
+body .cookieadmin_consent_btns { flex-wrap: wrap; gap: .5rem; }
+body .cookieadmin_consent_btns button { min-height: 44px; white-space: normal; }
+@media (max-width: 600px) {
+  body .cookieadmin_law_container, body .cookieadmin_cookie_modal {
+    box-sizing: border-box;
+    max-width: calc(100vw - 1rem) !important;
+    max-height: 80vh;
+    max-height: 80dvh;
+    overflow-y: auto;
+  }
+  h1.elementor-heading-title, .elementor-button-text, .ba-quick-links a { overflow-wrap: anywhere; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto !important; }
+  .elementor-invisible { visibility: visible !important; }
+  .elementor-element, .elementor-element *, .ba-component, .ba-component * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

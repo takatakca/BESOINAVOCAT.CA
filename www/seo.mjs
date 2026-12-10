@@ -9,9 +9,12 @@ const PHONE = '+1-514-825-2825';
 
 // Key pages get a written summary, taken from the site's own wording, instead of their first paragraph.
 const DESCRIPTIONS = {
-  '/': 'Besoin d’un avocat au Québec? Répondez à quelques questions pour trouver un avocat répondant à vos besoins et préparez votre dossier avec BesoinAvocat. Demande gratuite.',
-  '/faq/': 'Réponses aux questions fréquentes sur BesoinAvocat, son fonctionnement et ses services pour les clients et les avocats.',
-  '/professionnels/': 'Avocats et cabinets : devenez partenaire de BesoinAvocat pour gagner du temps, servir une clientèle sur mesure et augmenter votre visibilité.',
+  '/': 'Besoin d’un avocat au Québec? Préparez votre premier entretien en précisant les faits, les dates importantes et les documents dont vous disposez.',
+  '/faq/': 'Comment préparer une demande, vérifier la disponibilité d’un avocat et discuter des honoraires avant de lui confier un mandat au Québec.',
+  '/professionnels/': 'Avocats et cabinets du Québec, précisez vos domaines de pratique et préparez les questions à poser avant d’accepter un mandat.',
+  '/demande/': 'Choisissez le domaine de droit qui correspond le mieux à votre situation pour préparer vos questions et votre dossier.',
+  '/recrutement/': 'Préparez votre candidature dans le secteur juridique au Québec. Faites le point sur votre expérience, vos références et les questions à poser en entrevue.',
+  '/logement/': 'Bail, loyer ou reprise de logement au Québec ? Repérez les dates et les documents utiles pour discuter de votre situation avec un avocat.',
 };
 
 const decode = (text) => text.replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCodePoint(parseInt(n, 16)))
@@ -74,7 +77,7 @@ function structuredData(path, title, description, lang) {
   const page = { '@type': 'WebPage', '@id': `${url}#webpage`, url, name: title, inLanguage: lang, isPartOf: { '@id': `${ORIGIN}/#website` } };
   if (description) page.description = description;
   if (path !== '/') page.breadcrumb = { '@type': 'BreadcrumbList', itemListElement: [
-    { '@type': 'ListItem', position: 1, name: 'Accueil', item: `${ORIGIN}/` },
+    { '@type': 'ListItem', position: 1, name: lang === 'en-CA' ? 'Home' : 'Accueil', item: `${ORIGIN}/` },
     { '@type': 'ListItem', position: 2, name: title, item: url },
   ] };
   const graph = path === '/' ? [organization, website, page] : [page];
@@ -87,7 +90,9 @@ export function withSearchMetadata(html, path) {
   let out = html.replace(/<html\b([^>]*)\blang="[^"]*"/i, `<html$1lang="${lang}"`);
   out = withMainHeading(out);
   const title = pageTitle(out);
-  const description = /<meta\s+name=["']description["']/i.test(out) ? '' : DESCRIPTIONS[path] || describe(out);
+  const description = /<meta\s+name=["']description["']/i.test(out) ? '' : DESCRIPTIONS[path] || describe(out) ||
+    (lang === 'en-CA' ? `${title} — Prepare the facts, documents and questions for your first meeting with a lawyer in Quebec.`
+      : `${title} — Préparez les faits, les documents et les questions à aborder lors d’un premier entretien avec un avocat au Québec.`);
   const url = `${ORIGIN}${path}`;
   const tags = [
     description && `<meta name="description" content="${attr(description)}">`,

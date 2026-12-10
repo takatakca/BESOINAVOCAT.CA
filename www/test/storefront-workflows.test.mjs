@@ -136,11 +136,10 @@ test('the cookie banner is in French and only its own labels change', async () =
   assert.equal(outside(built), outside(page));
 });
 
-test('no page, script or rule names wp-login or wp-admin, and the cookie banner has no local override', () => {
+test('no page, script or rule names wp-login or wp-admin, and the banner avoids server-side consent calls', () => {
   const bridge = read('overrides/assets/static-bridge.js');
   assert.doesNotMatch(bridge, /wp-login|wp-admin/);
-  assert.equal(existsSync(fileURLToPath(new URL('overrides/assets/consent-local.js', root))), false);
-  assert.doesNotMatch(read('build.mjs'), /consent-local/);
+  assert.doesNotMatch(read('overrides/assets/consent-local.js'), /wp-login|wp-admin|XMLHttpRequest|fetch\s*\(/);
   assert.doesNotMatch(read('nginx.conf'), /wp-login|wp-admin/);
   assert.doesNotMatch(read('parity/robots.txt'), /wp-admin/);
 });
@@ -185,12 +184,28 @@ test('exact copy: a MetForm submission opens the professional portal page and a 
   assert.deepEqual(exactSubmit(() => false), { opened: null, prevented: false, stopped: false });
 });
 
-test('exact copy is the default style: no destination added, no heading, language or head change, no form notice', () => {
+test('the original theme remains the default with metadata, accessible links and inert forms', async () => {
+  const { publicPage } = await import('../public-page.mjs');
   assert.match(source, /const EXACT = !LEGAL;/);
   assert.match(source, /EXACT \? html : wireButtons\(/);
   assert.match(source, /repairKnownReferences\(html\)/);
-  assert.match(source, /if \(!EXACT && pagePath\.endsWith/);
-  assert.match(source, /\(EXACT \? html : prepareLegacyForms\(html\)\)/);
+  assert.match(source, /return prepareLegacyForms\(html\)/);
+  const root = 'https://portail.besoinavocat.ca/';
+  for (const path of ['/', '/demande/', '/faq/', '/logement/', '/professionnels/', '/recrutement/', '/lawyer-tenancy-law/']) {
+    const html = publicPage(read('site' + path + 'index.html'), path, root);
+    const en = path === '/lawyer-tenancy-law/';
+    assert.ok(html.includes(en ? 'lang="en-CA"' : 'lang="fr-CA"'), path);
+    assert.equal((html.match(/<h1\b/g) || []).length, 1, path);
+    assert.match(html, /<meta name="description" content="[^"]+">/);
+    assert.ok(html.includes('property="og:url" content="https://besoinavocat.ca' + path + '"'));
+    assert.ok(html.includes('aria-label="BesoinAvocat'));
+    assert.ok(!html.includes('href="#"'), path);
+    assert.ok(!html.includes('id="cookieadmin_pro_js-js"'));
+    assert.ok(/id="cookieadmin_js-js"[^>]*><\/script>\s*<script src="\/assets\/consent-local.js">/.test(html));
+    if (!en) assert.ok(html.includes('Tout refuser') && html.includes('Aller au contenu'));
+    if (en) assert.ok(html.includes('href="' + root + 'demande?lang=en"'));
+    if (path === '/professionnels/') assert.ok(html.includes('href="' + root + 'demande?role=professional"'));
+  }
 });
 
 test('D-035: the call to action reads « Préparer mon dossier » in both styles, nothing else is reworded', () => {

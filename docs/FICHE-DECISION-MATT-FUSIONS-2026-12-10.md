@@ -341,3 +341,12 @@ Rien fusionné, déployé, signé, soumis ni payé par moi; aucune variable pos�
 ## Mise à jour n°21 — 2026-12-10 19:37 UTC (main avancé : 1 commit doc d'un autre agent)
 
 `main` = `f674a7e` (avant : `1cc63acd`). Seul changement : `docs/BAR-SORA-DEMANDES-2026-12-10.md` (+4 lignes, agent TAKATAK MARKETING). Têtes #265 `50f1d40`, #263 `74976d1`, #262 `a63b8ad`, #277 `d2cab30` inchangées; test local `merge-tree` contre le nouveau `main` : **aucun conflit** pour les quatre (l'état GitHub « unknown » est un recalcul transitoire); CI verte (neutre ×1 + succès 11/7/5/5). Deux déploiements Coolify de `main` « success » (19:11, 19:13 UTC), déclenchés par d'autres agents. Production : ok, postgres, `amazonBilling` true, `amazonSandbox` false, **`publicLine` false**. Amazon (signature Matt avant 2027-01-04) et (855) : inchangés, gestes de Matt. Rien fusionné/déployé/signé/soumis/payé par moi; aucun secret; contenu client/DNS/hébergement/WordPress intacts.
+
+## Mise à jour n°22 — 2026-12-10 21:40 UTC (#265 fusionnée par Matt à 21:34:42 UTC)
+
+**Fait par Matt (pas par un agent) : #265 fusionnée** (`merged_by` = compte propriétaire) → `main` = `e188170` (18 PR ouvertes).
+**Contrôles post-fusion (lecture seule)** : Quality checks success; Production availability smoke test success; Storefront checks, Browser QA, Platform pilot checks success; **Coolify deploy 21:35:39 UTC success**; un second run Coolify (21:37) en cours au moment de la lecture; « Application native (iOS + Android) » et « Portal QA sweep » en cours (c'est le run qui produit le kit Amazon non signé : à ouvrir une fois « success »). `/api/health` : ok, postgres, `amazonBilling` true, `amazonSandbox` false, `publicLine` false (inchangé).
+**Chaîne restante contre le nouveau `main`** : #263 `74976d1`, #262 `a63b8ad`, #277 `d2cab30`, #285 `9af6b03` (brouillon) — têtes inchangées, **aucun conflit**, état « clean », CI verte; fusion séquentielle d'essai (jetable) 263 → 262 → 277 → 285 : aucun conflit.
+**Ordre pour Matt (un oui par PR)** : #263 → #262 → #277 (puis #285 quand son auteur la publie). Avant chaque clic : tête et CI inchangées; après chaque fusion : Coolify success + `/api/health` ok/postgres/amazonSandbox false.
+**Amazon** : #265 est dans `main`; quand le run natif est « success », le kit non signé est dans ses artefacts; Matt copie lui-même le `.pem`, lance `SIGNER.bat`, resoumet avant **2027-01-04**. **(855)** : variable seulement après portage prouvé.
+Rien fusionné/déployé/signé/soumis/payé par moi; aucun secret; contenu client/DNS/hébergement/WordPress intacts.

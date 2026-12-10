@@ -291,3 +291,13 @@ Conséquence pour Matt : le résultat des quatre fusions successives a été ép
 - (855) : `BESOINAVOCAT_MIMT_PUBLIC_NUMBER` + redéploiement + synchronisation du groupe + appel d'essai, après le portage.
 
 Rien fusionné, rien déployé, rien envoyé à Amazon, aucun secret; contenu client/DNS/hébergement/WordPress intacts.
+
+## Mise à jour n°16 — 2026-12-10 18:12 UTC ((855) / MIMT : preuve de comportement, lecture seule)
+
+`main` = `ce9b6505` inchangé. Index TAKATAK `~/workspace/custom-skills/TAKATAK-SKILLS-INDEX.md` : **absent** de cet environnement; procédure du dépôt (AGENTS.md, journal, fiche) suivie à la place.
+
+**Preuve locale sur `main` (copie jetable, Node 24.19.0, rien poussé) :** `platform/test/live.test.mjs` + `auth-http.test.mjs` : **51/51 succès**, dont « the Équipe hunt group is synced to MIMT… » (`live.test.mjs:278`) et « the public line is announced on proof only: valid number, a team, and the group accepted by MIMT on that number » (`live.test.mjs:762`). Le code lit `BESOINAVOCAT_MIMT_PUBLIC_NUMBER` (`platform/lib/telephony.mjs:106-109`) et marque un numéro invalide (`publicNumberInvalid`) sans l'annoncer.
+
+**Conséquence pour Matt :** poser la variable seule ne rendra **pas** la ligne publique : `publicLine` ne passe à true que si (1) le numéro est valide, (2) une équipe existe (`BESOINAVOCAT_TEAM_MEMBERS` ou avocats inscrits) et (3) MIMT a accepté le groupe pour ce numéro (bouton « Synchroniser le groupe »). Production `/api/health` aujourd'hui : `telephonyConfigured` true, `publicLine` false (inchangé). Ordre sûr après le portage : poser la variable → redéployer → un avocat de l'équipe clique « Synchroniser le groupe » → vérifier `publicLine` true → appel d'essai au (855) 3-AVOCAT.
+
+Rien fusionné, rien déployé, rien posé, rien envoyé; aucun secret; contenu client/DNS/hébergement/WordPress intacts.

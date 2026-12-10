@@ -75,6 +75,17 @@ Ne pas demander à Matt de transmettre ses justificatifs d'identité, ses inform
 - iOS ID `16376435307`, SHA-256 ZIP `b2e1e4c21a9bd1f696d7a1207296773935eee327d59dd05a2ade0a8224eb58f0`; archive simulateur interne SHA-256 `b3ee6c449e6e09dd61b7101bf8883216ff61c0b5a51081aaf21eb67336cbeb45`.
 - Les artefacts sont des preuves de compilation et de contenu non signé. **Ils ne sont pas prêts à être soumis** : l'APK Amazon n'embarque pas `AppstoreAuthenticationKey.pem` et n'est pas signé. La documentation Amazon indique que le PEM public propre à l'app doit être intégré à l'application utilisant Appstore SDK/IAP; le binaire final de production doit ensuite être préparé et signé. Ces étapes sont interdites par la consigne actuelle, donc aucune manipulation n'est faite.
 
+## Pièces à réunir pour la vérification (sans les téléverser ni soumettre maintenant)
+
+- **Identité du compte** : pièce d'identité gouvernementale recto-verso du propriétaire et, si Amazon la demande pour le profil Business, preuve d'immatriculation de Quadro Holdings Ltée. Matt conserve ces documents et les téléverse uniquement dans le parcours officiel Amazon si la console le demande. Ne pas me les envoyer.
+- **Binaire Fire OS** : APK/AAB Amazon final, signé par le propriétaire après autorisation explicite. L'APK Amazon CI actuel est non signé et n'embarque pas le PEM public; il sert uniquement de preuve de build et ne doit pas être téléversé.
+- **Clé publique Amazon** : `AppstoreAuthenticationKey.pem` propre à l'app, fournie par View public key dans la console et requise pour Appstore SDK/IAP. Elle est publique mais reste interdite à manipuler ou intégrer tant que Matt n'a pas explicitement autorisé cette étape. Ne jamais confondre avec une clé privée de signature ou la clé partagée RVS.
+- **Fiche et médias** : icône PNG 114×114 et 512×512; au moins 3 et au plus 10 captures adaptées aux appareils Fire ciblés (l'historique de fiche parle de 4 captures 1280×800); titre, description courte/longue, 3–5 puces, langues/locale distinctes, support, confidentialité, conditions et suppression de compte; droits/licences pour tout média tiers si nécessaire.
+- **Release** : package `ca.besoinavocat.portail`, version/code supérieurs à la release précédente, notes de version et instructions de test en anglais cohérent, sélection de tablettes Fire/Fire TV réellement supportées, choix DRM et disponibilité. Vérifier d'abord l'ancien brouillon et son manifeste avant de préparer un remplacement.
+- **IAP** : fiche des trois SKU exacts, description et icône de chaque article, prix CAD, période et essai 14 jours; preuve du statut réel de chaque article. Pas de terme Premium semestriel ou annuel.
+- **Conformité et test** : questionnaire de classification, privacy/data practices, export compliance, preuve de tests sur un appareil Fire physique, instructions de test IAP via App Tester et fichier de catalogue de test fourni par la console. Aucun achat réel n'est requis pour cette vérification.
+- **Service de reçus** : preuve en lecture seule que le portail est configuré pour vérifier les reçus Amazon en production et que le mode RVS sandbox est désactivé. Montrer seulement les noms d'options/états, jamais la valeur de `BESOINAVOCAT_AMAZON_SHARED_SECRET` ou d'un secret.
+
 ## Décisions/prochaines étapes à faire valider par Matt
 
 1. Matt confirme l'identité du titulaire et le compte/profil développeur exact via les preuves ci-dessus.

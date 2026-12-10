@@ -53,4 +53,11 @@
 - Une CI qui signe est interdite pour cette mission : #265 retire la signature jetable; ne pas la rétablir.
 - Aucun agent ne touche à Google Play, Microsoft Store ni App Store dans ce dossier.
 
+## 5. Mise à jour 10 décembre, ~12:40 UTC — état du nouveau kit (aucune soumission)
+
+- La CI de #265 (tête `50f1d40`, run natif `48489865408`) a produit un **nouveau kit non signé** : `besoinavocat-store-kit` (artefact `16374518606`, 112 038 569 octets), `besoinavocat-android` (`16375282037`) et `besoinavocat-ios-simulator` (`16376435307`); tous **non expirés, jusqu'au 2027-01-09**. Jobs `check`, `android`, `ios`, `store-kit-windows` : succès. Aucune signature n'a été exécutée en CI.
+- Ces artefacts viennent de la branche de la PR #265. **Le kit à signer reste celui de la CI de `main` après la fusion de #265** (même code, mais c'est celui qui correspond au code déployé); le kit de la PR sert de preuve de build seulement. L'ancien kit (run 47489891318, expire le 2027-01-04) est périmé pour la soumission.
+- Vérifié de nouveau : `main` = `ce19c59`; #265 « clean »; PR #263 « clean ».
+- Rien soumis, rien signé, aucun clic de console.
+
 Signé : Claude (Claude Code, fil « Portal go-live steps »), 2026-12-10. Aucun secret dans cette note.

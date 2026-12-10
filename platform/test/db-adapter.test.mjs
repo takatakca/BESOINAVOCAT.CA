@@ -154,6 +154,15 @@ test('code du portail : aucun INSERT OR REPLACE, et chaque INSERT OR IGNORE se t
   assert.ok(found >= 15, `${found} INSERT OR IGNORE trouvés et traduits`);
 });
 
+test('traduction : « la table existe-t-elle » avec un nom littéral (rapport de démarrage) est traduit', () => {
+  // Forme de tools/deploy-readiness.mjs : non traduite, elle faisait annoncer à tort
+  // « Request database in PostgreSQL cannot be opened » après la bascule du 10 décembre 2026.
+  assert.equal(translateQuery("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ba_intakes'").sql,
+    "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'ba_intakes'");
+  assert.equal(translateQuery("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").sql,
+    "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = $1");
+});
+
 test('stripNul : retire U+0000 du texte et laisse le reste tel quel', () => {
   assert.equal(stripNul('a\u0000b\u0000'), 'ab');
   assert.equal(stripNul('été — sans NUL'), 'été — sans NUL');
@@ -259,6 +268,16 @@ for (const { name, make } of engines()) {
     const rows = await db.prepare('SELECT name, value FROM t_meta ORDER BY name').all();
     assert.deepEqual(rows.map(row => ({ ...row })), [{ name: 'binding', value: 'x' }, { name: 'schema_version', value: '3' }]);
     await db.exec('DROP TABLE IF EXISTS t_meta');
+    await db.close();
+  });
+
+  test(`adaptateur (${name}) : « la table existe-t-elle » répond pour une table présente et pour une absente`, async () => {
+    const db = make();
+    await db.exec('DROP TABLE IF EXISTS t_exists');
+    await db.exec('CREATE TABLE IF NOT EXISTS t_exists (id TEXT PRIMARY KEY) STRICT;');
+    assert.ok(await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='t_exists'").get());
+    assert.equal(await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='t_absente'").get() ?? null, null);
+    await db.exec('DROP TABLE IF EXISTS t_exists');
     await db.close();
   });
 

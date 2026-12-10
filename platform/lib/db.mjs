@@ -111,6 +111,9 @@ const PG_INTROSPECTION = [
   // SELECT 1 FROM sqlite_master WHERE type='table' AND name=?
   [/^SELECT\s+1\s+FROM\s+sqlite_master\s+WHERE\s+type\s*=\s*'table'\s+AND\s+name\s*=\s*\?$/i,
     () => `SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = ?`],
+  // SELECT 1 FROM sqlite_master WHERE type='table' AND name='...' (rapport de démarrage, outils)
+  [/^SELECT\s+1\s+FROM\s+sqlite_master\s+WHERE\s+type\s*=\s*'table'\s+AND\s+name\s*=\s*'([A-Za-z_][A-Za-z0-9_]*)'$/i,
+    (_, table) => `SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = '${table.toLowerCase()}'`],
   // SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='...'
   [/^SELECT\s+name\s+FROM\s+sqlite_master\s+WHERE\s+type\s*=\s*'index'\s+AND\s+tbl_name\s*=\s*'([^']*)'$/i,
     (_, table) => `SELECT indexname AS name FROM pg_indexes WHERE schemaname = 'public' AND tablename = '${table}'`],

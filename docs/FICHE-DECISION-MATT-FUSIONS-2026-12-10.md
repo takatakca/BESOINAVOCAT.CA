@@ -333,3 +333,7 @@ Rien fusionné, rien déployé, rien posé, rien envoyé; aucun secret; contenu 
 **(855)** : après le portage, Matt confirme/pose la variable dans Coolify, redéploie, un avocat de l'équipe clique « Synchroniser le groupe », on vérifie `publicLine` true, puis appel d'essai. Tous ces gestes sont à Matt.
 
 Rien fusionné, déployé, signé, soumis ni payé par moi; aucune variable posée; aucun secret; contenu client, DNS, hébergement et WordPress intacts.
+
+## Mise à jour n°20 — 2026-12-10 18:46 UTC (revérification datée, aucun changement)
+
+`main` = `1cc63acd` inchangé à 18:45 UTC; #265 `50f1d40`, #263 `74976d1`, #262 `a63b8ad`, #277 `d2cab30` : têtes inchangées, sans conflit, « clean », CI verte; derniers déploiements Coolify de `main` : success (18:14, 18:15). Production : ok, postgres, `amazonBilling` true, `amazonSandbox` false, **`publicLine` false** ((855) pas encore annoncée). Amazon : échéance 2027-01-04, kit à signer par Matt après #265. Rien fusionné/déployé/signé/soumis/payé; aucune variable posée; aucun secret; contenu client/DNS/hébergement/WordPress intacts.

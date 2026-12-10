@@ -62,11 +62,11 @@ jobs:
           path = Path('android/app/build.gradle')
           source = path.read_text()
           lines = source.splitlines(keepends=True)
-          signing_lines = [line for line in lines if re.search(r'\\bsigningConfig\\b', line)]
+          signing_lines = [line for line in lines if re.search(r'\bsigningConfig\b', line)]
           if not signing_lines:
               raise SystemExit('Expected Expo signingConfig lines were not found; refusing to build until reviewed')
-          path.write_text(''.join(line for line in lines if not re.search(r'\\bsigningConfig\\b', line)))
-          remaining = [line for line in path.read_text().splitlines() if re.search(r'\\bsigningConfig\\b', line)]
+          path.write_text(''.join(line for line in lines if not re.search(r'\bsigningConfig\b', line)))
+          remaining = [line for line in path.read_text().splitlines() if re.search(r'\bsigningConfig\b', line)]
           if remaining:
               raise SystemExit('Gradle signing configuration remains: ' + repr(remaining))
           print(f'Removed {len(signing_lines)} signingConfig directives; release outputs will remain unsigned.')

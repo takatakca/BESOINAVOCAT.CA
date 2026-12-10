@@ -241,3 +241,15 @@ test('archive and 404 navigation never collects search terms or loads external a
   const en = publicPage(read('site/terms-and-conditions/index.html'), '/terms-and-conditions/', 'https://portail.besoinavocat.ca/');
   assert.ok(en.includes('<html lang="en-CA">'));
 });
+
+test('public pages retain a named cookie control, omit idle widget styles and limit the first logo download', async () => {
+  const { publicPage } = await import('../public-page.mjs');
+  for (const path of ['/', '/logement/', '/professionnels/', '/lawyer-tenancy-law/']) {
+    const html = publicPage(read('site' + path + 'index.html'), path, 'https://portail.besoinavocat.ca/');
+    assert.doesNotMatch(html, /<link\b[^>]*\bid=["'](?:som_lost_password_style-css|cute-alert-css|text-editor-style-css)["']/i);
+    assert.match(html, /<link\b[^>]*id=["']cookieadmin-style-css["']/);
+    assert.match(html, /<button\b[^>]*class="cookieadmin_re_consent"[^>]*>\s*<img[^>]*alt=""[^>]*><span class="ba-cookie-label">/);
+    assert.ok(html.includes(path === '/lawyer-tenancy-law/' ? 'Change my cookie preferences' : 'Modifier mes choix de témoins'));
+    if (path === '/') assert.match(html, /wp-image-26[^>]*sizes="\(max-width: 480px\) 175px, \(max-width: 980px\) 200px, 240px"/);
+  }
+});

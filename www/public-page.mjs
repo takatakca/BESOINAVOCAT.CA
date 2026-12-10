@@ -1,20 +1,32 @@
 // Only reviewed transformations of the archived copy belong here. Keep www/site byte-identical.
 import { editorial } from './editorial.mjs';
+import { footerCopy } from './footer-copy.mjs';
 import { frenchConsent } from './consent.mjs';
 import { languageOf, withSearchMetadata } from './seo.mjs';
 
 export function publicPage(source, path, portal) {
-  let html = editorial(source, path);
+  let html = footerCopy(editorial(source, path));
   const french = languageOf(html) !== 'en-CA';
   html = html.replace(/<a href="#">Become a partner<\/a>/g,
-    '<a href="/professionnels/">' + (french ? 'Espace professionnels' : 'For professionals') + '</a>')
+    '<a href="/professionnels/">' + (french ? 'Espace professionnel' : 'For professionals') + '</a>')
     .replace(/<a href="(?:https:\/\/besoinavocat\.ca)?\/">(?=\s*<img\b[^>]*wp-image-26\b)/g,
       '<a href="/" aria-label="' + (french ? 'BesoinAvocat, accueil' : 'BesoinAvocat home') + '">')
     .replace(/(\shref=["'])(?:https:\/\/besoinavocat\.ca)?\/avocat-aide-juridique\/?(["'])/g, '$1/avocat-aide-juridique-2/$2');
   if (french) {
     html = frenchConsent(html).replace(/Skip to content/g, 'Aller au contenu')
+      .replace('>Scroll to Top<', '>Retour en haut de page<')
       .replace('aria-label="Close"', 'aria-label="Fermer"')
       .replace('alt="Re-consent"', 'alt="Modifier mes choix de témoins"');
+  }
+  // Reuse the native control. Give the narrow layout a labelled button in the page flow.
+  html = html.replace(/(<button\b[^>]*class="cookieadmin_re_consent"[^>]*>\s*)(<img\b[^>]*>)(\s*<\/button>)/i,
+    (_, start, icon, end) => start + icon.replace(/alt="[^"]*"/, 'alt=""') +
+      '<span class="ba-cookie-label">' + (french ? 'Modifier mes choix de témoins' : 'Change my cookie preferences') + '</span>' + end);
+  // The dormant form widgets should not block the first render. Keep the theme and consent styles.
+  html = html.replace(/<link\b[^>]*\bid=["'](?:som_lost_password_style-css|cute-alert-css|text-editor-style-css)["'][^>]*>/gi, '');
+  if (path === '/') {
+    html = html.replace(/<img\b[^>]*\bwp-image-26\b[^>]*>/i,
+      tag => tag.replace(/\bsizes="[^"]+"/, 'sizes="(max-width: 480px) 175px, (max-width: 980px) 200px, 240px"'));
   }
   if (path === '/professionnels/') {
     html = html.replace(/(<a\b[^>]*\belementor-button\b[^>]*\shref=")#(")/g,

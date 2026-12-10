@@ -53,6 +53,15 @@ def check_storefront(browser, check, artifacts):
                           f"www {width} px, client destination")
                     check(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),
                           f"www {width} px, no horizontal overflow")
+                    check(page.get_by_role("button", name="Modifier mes choix de témoins").count() == 1,
+                          f"www {width} px, accessible preference button")
+                    if width <= 760:
+                        check(page.locator(".cookieadmin_re_consent").evaluate(
+                            "el => getComputedStyle(el).position === 'static'"), f"www {width} px, no floating overlay")
+                    check(page.locator(".ba-hero-card .ba-mini-row small").first.evaluate(
+                        "el => parseFloat(getComputedStyle(el).fontSize) >= 12"), f"www {width} px, readable card")
+                    check(page.locator("#som_lost_password_style-css, #cute-alert-css, #text-editor-style-css").count() == 0,
+                          f"www {width} px, inactive widget styles omitted")
                     page.screenshot(path=str(artifacts / f"vitrine-{width}.png"))
                     if action == "accept":
                         page.add_init_script("Object.defineProperty(navigator, 'globalPrivacyControl', {value:true})")

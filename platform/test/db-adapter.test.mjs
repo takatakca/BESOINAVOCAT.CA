@@ -2,7 +2,8 @@
 // sur les deux moteurs. SQLite toujours ; PostgreSQL seulement quand BA_PG_TEST_URL est posée.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDatabase, ORDER_COLUMN, stripNul, translateQuery, translateScript } from '../lib/db.mjs';
+import { readdir, readFile } from 'node:fs/promises';
+import { createDatabase, ORDER_COLUMN, stripNul, translateInsertOr, translateQuery, translateScript } from '../lib/db.mjs';
 
 const PG_URL = process.env.BA_PG_TEST_URL || null;
 
@@ -113,6 +114,46 @@ test('traduction : rowid vise la colonne d\'ordre explicite, jamais ctid', () =>
   assert.match(translateQuery('PRAGMA table_info(t_a)').sql, new RegExp(`column_name <> '${ORDER_COLUMN}'`, 'u'));
 });
 
+test('traduction : INSERT OR IGNORE devient ON CONFLICT DO NOTHING, en requête préparée comme en script exec', () => {
+  // Requête préparée.
+  assert.equal(translateQuery('INSERT OR IGNORE INTO t_meta(name,value) VALUES(?,?)').sql, 'INSERT INTO t_meta(name,value) VALUES($1,$2) ON CONFLICT DO NOTHING');
+  // Script passé à exec : la forme exacte de lib/intake.mjs qui a fait planter le démarrage du 10 décembre 2026.
+  assert.deepEqual(translateScript(`INSERT OR IGNORE INTO ba_intake_meta VALUES('schema_version','3')`), [`INSERT INTO ba_intake_meta VALUES('schema_version','3') ON CONFLICT DO NOTHING`]);
+  // Dans un script à plusieurs instructions, avec casse et espaces libres.
+  const script = translateScript(`CREATE TABLE IF NOT EXISTS t_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+    insert  or  ignore into t_meta VALUES('a','1');
+    UPDATE t_meta SET value='2' WHERE name='a';`);
+  assert.equal(script.length, 4);
+  assert.equal(script[2], `insert  into t_meta VALUES('a','1') ON CONFLICT DO NOTHING`);
+  assert.equal(script[3], `UPDATE t_meta SET value='2' WHERE name='a'`);
+  for (const statement of script) assert.doesNotMatch(statement, /\bOR\s+(IGNORE|REPLACE)\b/iu);
+  // Une instruction ordinaire n'est pas touchée.
+  assert.equal(translateInsertOr('INSERT INTO t VALUES (1)'), 'INSERT INTO t VALUES (1)');
+  // INSERT OR REPLACE : refusé avec un message clair, jamais transmis tel quel.
+  assert.throws(() => translateQuery('INSERT OR REPLACE INTO t VALUES (?)'), /INSERT OR REPLACE/u);
+  assert.throws(() => translateScript(`INSERT OR REPLACE INTO t VALUES ('a')`), /INSERT OR REPLACE/u);
+  assert.throws(() => translateQuery('REPLACE INTO t VALUES (?)'), /INSERT OR REPLACE/u);
+});
+
+test('code du portail : aucun INSERT OR REPLACE, et chaque INSERT OR IGNORE se traduit sans laisser « OR »', async () => {
+  const lib = new URL('../lib/', import.meta.url);
+  const files = [...(await readdir(lib)).filter(name => name.endsWith('.mjs')).map(name => new URL(name, lib)), new URL('../server.mjs', import.meta.url)];
+  let found = 0;
+  for (const file of files) {
+    if (file.pathname.endsWith('/lib/db.mjs')) continue;
+    const source = await readFile(file, 'utf8');
+    assert.doesNotMatch(source, /INSERT\s+OR\s+REPLACE|\bREPLACE\s+INTO\b/iu, `${file.pathname} : INSERT OR REPLACE n'est pas traduit vers PostgreSQL`);
+    // Chaque INSERT OR IGNORE jusqu'à la fin de sa chaîne de caractères (apostrophe, guillemet ou accent grave).
+    for (const match of source.matchAll(/(['"`])(INSERT OR IGNORE[\s\S]*?)\1/gu)) {
+      found++;
+      const sql = match[2].replace(/\$\{[^}]*\}/gu, '1');
+      assert.doesNotMatch(translateQuery(sql).sql, /INSERT\s+OR\b/iu, `${file.pathname} : ${sql.slice(0, 60)}`);
+      assert.doesNotMatch(translateScript(sql).join(';'), /INSERT\s+OR\b/iu, `${file.pathname} : ${sql.slice(0, 60)}`);
+    }
+  }
+  assert.ok(found >= 15, `${found} INSERT OR IGNORE trouvés et traduits`);
+});
+
 test('stripNul : retire U+0000 du texte et laisse le reste tel quel', () => {
   assert.equal(stripNul('a\u0000b\u0000'), 'ab');
   assert.equal(stripNul('été — sans NUL'), 'été — sans NUL');
@@ -201,6 +242,23 @@ for (const { name, make } of engines()) {
     assert.deepEqual({ ...totals }, { total: 5000000007, latest: 1796025283129, n: 2 });
     assert.equal((await db.prepare('SELECT id FROM t_big WHERE expiresAt > ? ORDER BY expiresAt').all(1796025283128)).length, 1);
     await db.exec('DROP TABLE IF EXISTS t_big');
+    await db.close();
+  });
+
+  test(`adaptateur (${name}) : INSERT OR IGNORE passé par exec ou par prepare n'insère qu'une fois`, async () => {
+    const db = make();
+    await db.exec('DROP TABLE IF EXISTS t_meta');
+    await db.exec('CREATE TABLE IF NOT EXISTS t_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;');
+    // Par exec, deux fois (redémarrage du portail) : la forme de lib/intake.mjs.
+    await db.exec(`INSERT OR IGNORE INTO t_meta VALUES('schema_version','3')`);
+    await db.exec(`INSERT OR IGNORE INTO t_meta VALUES('schema_version','9')`);
+    await db.exec(`UPDATE t_meta SET value='3' WHERE name='schema_version' AND value IN ('1','2')`);
+    // Par requête préparée : `changes` vaut 1 puis 0.
+    assert.equal(Number((await db.prepare('INSERT OR IGNORE INTO t_meta(name,value) VALUES(?,?)').run('binding', 'x')).changes), 1);
+    assert.equal(Number((await db.prepare('INSERT OR IGNORE INTO t_meta(name,value) VALUES(?,?)').run('binding', 'y')).changes), 0);
+    const rows = await db.prepare('SELECT name, value FROM t_meta ORDER BY name').all();
+    assert.deepEqual(rows.map(row => ({ ...row })), [{ name: 'binding', value: 'x' }, { name: 'schema_version', value: '3' }]);
+    await db.exec('DROP TABLE IF EXISTS t_meta');
     await db.close();
   });
 

@@ -133,14 +133,7 @@ export function translateQuery(sql) {
     }
     throw new Error(`Requête sqlite_master non traduisible vers PostgreSQL : ${text}`);
   }
-  let out = text;
-  // `INSERT OR IGNORE INTO t ...` -> `INSERT INTO t ... ON CONFLICT DO NOTHING`
-  const ignore = out.match(/^(\s*INSERT\s+)OR\s+IGNORE\s+/i);
-  if (ignore) {
-    out = out.replace(/^(\s*INSERT\s+)OR\s+IGNORE\s+/i, '$1');
-    const semi = out.endsWith(';');
-    out = `${semi ? out.slice(0, -1) : out} ON CONFLICT DO NOTHING${semi ? ';' : ''}`;
-  }
+  let out = translateInsertOr(text);
   // rowid -> colonne d'ordre explicite (identité croissante, voir ORDER_COLUMN). Jamais `ctid` :
   // c'est une adresse physique, que PostgreSQL réutilise sans respecter l'ordre d'insertion.
   out = out.replace(/\browid\b/gi, ORDER_COLUMN);
@@ -151,11 +144,29 @@ export function translateQuery(sql) {
   return { sql: translatePlaceholders(out) };
 }
 
-// Traduction d'un script DDL SQLite vers PostgreSQL.
+// `INSERT OR IGNORE INTO t ...` -> `INSERT INTO t ... ON CONFLICT DO NOTHING`.
+// Appliquée aux requêtes préparées ET aux scripts passés à `exec` : le 10 décembre 2026, un
+// `INSERT OR IGNORE` passé par `exec` (lib/intake.mjs) est arrivé tel quel à PostgreSQL et a fait
+// planter le portail au démarrage (42601, « syntax error at or near "OR" »).
+// `INSERT OR REPLACE` n'a pas de traduction sûre sans connaître la clé visée : aucune requête du
+// portail ne l'utilise, et une qui l'introduirait est refusée ici avec un message clair plutôt
+// que d'arriver telle quelle à PostgreSQL.
+export function translateInsertOr(text) {
+  if (/^\s*(?:INSERT\s+OR\s+REPLACE|REPLACE\s+INTO)\b/i.test(text)) {
+    throw new Error('INSERT OR REPLACE n\'est pas traduit vers PostgreSQL : écrire INSERT ... ON CONFLICT (clé) DO UPDATE SET ..., valable sur les deux moteurs.');
+  }
+  if (!/^\s*INSERT\s+OR\s+IGNORE\s+/i.test(text)) return text;
+  const out = text.replace(/^(\s*INSERT\s+)OR\s+IGNORE\s+/i, '$1').replace(/\s+$/u, '');
+  const semi = out.endsWith(';');
+  return `${semi ? out.slice(0, -1) : out} ON CONFLICT DO NOTHING${semi ? ';' : ''}`;
+}
+
+// Traduction d'un script SQLite (DDL, et les quelques écritures passées par `exec`) vers PostgreSQL.
 export function translateScript(script) {
   const out = [];
-  for (const statement of splitStatements(script)) {
-    if (/^PRAGMA\b/i.test(statement)) continue;
+  for (const raw of splitStatements(script)) {
+    if (/^PRAGMA\b/i.test(raw)) continue;
+    const statement = translateInsertOr(raw);
     const trigger = statement.match(/^CREATE\s+TRIGGER\s+(?:IF\s+NOT\s+EXISTS\s+)?([A-Za-z_][A-Za-z0-9_]*)\s+BEFORE\s+(UPDATE|DELETE)\s+ON\s+([A-Za-z_][A-Za-z0-9_]*)\s+BEGIN\s+SELECT\s+RAISE\(ABORT\s*,\s*'((?:[^']|'')*)'\)\s*;\s*END\s*;?$/i);
     if (trigger) {
       const [, name, event, table, message] = trigger;

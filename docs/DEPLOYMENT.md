@@ -1,3 +1,7 @@
+## Ligne 855 — contrôle (2026-12-10 01:24 UTC)
+
+Matt autorise l'activation sans frais. PR #268 head `63d1be7` : Cursor neutral (solde prépayé épuisé), aucun run Actions, statut pending. Santé API inaccessible; aucune preuve `publicLine:true`; dernière valeur documentée `false`. Pas d'accès MIMT/Coolify authentifié, donc pas de sync groupe ni tests réels. Aucun paiement, secret, mot de passe, appel ou courriel TERMINÉ. Drive toujours désactivé par admin.
+
 ## Ligne 855 — garde de déploiement / recontrôle 2026-12-09 21:55 UTC
 
 Ne pas déployer ni annoncer LIVE sur la base des résultats CI seuls. Les cinq contrôles sont verts uniquement sur le commit précédent `7d418b5`; le head actuel PR #268 `333e58d` n'a pas de résultats correspondants. La page du portail accessible en instantané affiche une connexion non activée; `/api/health` n'a pas fourni de corps lisible et `publicLine` n'a pas été revalidé. Dernière valeur documentée : `publicLine:false` à 16:25 UTC. La mise en service reste conditionnée à une lecture réelle `publicLine:true`, à un groupe MIMT accepté sur le DID et à la preuve des appels/transferts/voicemail; aucun appel de production autorisé dans la reprise courante.

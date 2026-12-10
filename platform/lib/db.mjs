@@ -16,9 +16,24 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import pg from 'pg';
 
 const { Pool, types } = pg;
+
+// Colonne d'ordre d'insertion ajoutée à chaque table PostgreSQL. SQLite a `rowid` ; PostgreSQL
+// n'a que `ctid`, qui est une adresse physique et NON un rang d'insertion (constat du
+// 9 décembre 2026 sur les données réelles : 450 lignes sur 1 371 relues hors de leur ordre
+// d'insertion). `rowid` est donc traduit vers cette colonne d'identité, toujours croissante.
+export const ORDER_COLUMN = 'ba_rowid';
+
+// PostgreSQL refuse le caractère NUL (U+0000) dans une colonne de texte ; SQLite l'accepte.
+// Le texte extrait des pièces est donc débarrassé de ce caractère avant écriture, sur les deux
+// moteurs (décision de Matt du 9 décembre 2026). Toute autre valeur est rendue telle quelle.
+export function stripNul(value) {
+  return typeof value === 'string' && value.includes('\u0000') ? value.replaceAll('\u0000', '') : value;
+}
 // COUNT(*) et SUM() reviennent en int8 (chaîne) sans ce parseur ; les totaux du portail
 // font de l'arithmétique dessus.
 types.setTypeParser(20, value => Number.parseInt(value, 10));
+// SUM() d'une colonne BIGINT revient en `numeric` (chaîne) : même besoin, mêmes totaux en nombre.
+types.setTypeParser(1700, value => Number(value));
 
 // Remplace les `?` hors chaînes littérales et identifiants guillemetés par $1, $2, ...
 // Les paramètres numérotés SQLite (`?1`, `?2`) gardent leur numéro.
@@ -96,6 +111,9 @@ const PG_INTROSPECTION = [
   // SELECT 1 FROM sqlite_master WHERE type='table' AND name=?
   [/^SELECT\s+1\s+FROM\s+sqlite_master\s+WHERE\s+type\s*=\s*'table'\s+AND\s+name\s*=\s*\?$/i,
     () => `SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = ?`],
+  // SELECT 1 FROM sqlite_master WHERE type='table' AND name='...' (rapport de démarrage, outils)
+  [/^SELECT\s+1\s+FROM\s+sqlite_master\s+WHERE\s+type\s*=\s*'table'\s+AND\s+name\s*=\s*'([A-Za-z_][A-Za-z0-9_]*)'$/i,
+    (_, table) => `SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = '${table.toLowerCase()}'`],
   // SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='...'
   [/^SELECT\s+name\s+FROM\s+sqlite_master\s+WHERE\s+type\s*=\s*'index'\s+AND\s+tbl_name\s*=\s*'([^']*)'$/i,
     (_, table) => `SELECT indexname AS name FROM pg_indexes WHERE schemaname = 'public' AND tablename = '${table}'`],
@@ -109,27 +127,20 @@ export function translateQuery(sql) {
   if (/^PRAGMA\s+application_id/i.test(text)) return { sql: text, fake: { application_id: 0 } };
   const pragmaTable = text.match(/^PRAGMA\s+table_info\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)$/i);
   if (pragmaTable) {
-    return { sql: `SELECT column_name AS name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = '${pragmaTable[1]}'` };
+    return { sql: `SELECT column_name AS name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = '${pragmaTable[1]}' AND column_name <> '${ORDER_COLUMN}'` };
   }
   if (/sqlite_master/i.test(text)) {
     for (const [pattern, build] of PG_INTROSPECTION) {
       const match = text.match(pattern);
-      if (match) return { sql: build(...match) };
+      // Les `?` de la requête d'origine deviennent $1, $2... comme pour toute autre requête.
+      if (match) return { sql: translatePlaceholders(build(...match)) };
     }
     throw new Error(`Requête sqlite_master non traduisible vers PostgreSQL : ${text}`);
   }
-  let out = text;
-  // `INSERT OR IGNORE INTO t ...` -> `INSERT INTO t ... ON CONFLICT DO NOTHING`
-  const ignore = out.match(/^(\s*INSERT\s+)OR\s+IGNORE\s+/i);
-  if (ignore) {
-    out = out.replace(/^(\s*INSERT\s+)OR\s+IGNORE\s+/i, '$1');
-    const semi = out.endsWith(';');
-    out = `${semi ? out.slice(0, -1) : out} ON CONFLICT DO NOTHING${semi ? ';' : ''}`;
-  }
-  // rowid -> ctid : l'ordre d'insertion est préservé par l'outil de migration (chargement
-  // dans l'ordre rowid), et ces tables sont en ajout seul (audit, documents) ou purgées
-  // par ancienneté (csp_reports, login_devices, notification_log, telephony_events).
-  out = out.replace(/\browid\b/gi, 'ctid');
+  let out = translateInsertOr(text);
+  // rowid -> colonne d'ordre explicite (identité croissante, voir ORDER_COLUMN). Jamais `ctid` :
+  // c'est une adresse physique, que PostgreSQL réutilise sans respecter l'ordre d'insertion.
+  out = out.replace(/\browid\b/gi, ORDER_COLUMN);
   out = out.replace(/\bLIMIT\s+-1\b/gi, 'LIMIT ALL');
   // `INDEXED BY <nom>` est propre à SQLite (security-activity.mjs) : PostgreSQL laisse
   // le planificateur choisir l'index.
@@ -137,11 +148,29 @@ export function translateQuery(sql) {
   return { sql: translatePlaceholders(out) };
 }
 
-// Traduction d'un script DDL SQLite vers PostgreSQL.
+// `INSERT OR IGNORE INTO t ...` -> `INSERT INTO t ... ON CONFLICT DO NOTHING`.
+// Appliquée aux requêtes préparées ET aux scripts passés à `exec` : le 10 décembre 2026, un
+// `INSERT OR IGNORE` passé par `exec` (lib/intake.mjs) est arrivé tel quel à PostgreSQL et a fait
+// planter le portail au démarrage (42601, « syntax error at or near "OR" »).
+// `INSERT OR REPLACE` n'a pas de traduction sûre sans connaître la clé visée : aucune requête du
+// portail ne l'utilise, et une qui l'introduirait est refusée ici avec un message clair plutôt
+// que d'arriver telle quelle à PostgreSQL.
+export function translateInsertOr(text) {
+  if (/^\s*(?:INSERT\s+OR\s+REPLACE|REPLACE\s+INTO)\b/i.test(text)) {
+    throw new Error('INSERT OR REPLACE n\'est pas traduit vers PostgreSQL : écrire INSERT ... ON CONFLICT (clé) DO UPDATE SET ..., valable sur les deux moteurs.');
+  }
+  if (!/^\s*INSERT\s+OR\s+IGNORE\s+/i.test(text)) return text;
+  const out = text.replace(/^(\s*INSERT\s+)OR\s+IGNORE\s+/i, '$1').replace(/\s+$/u, '');
+  const semi = out.endsWith(';');
+  return `${semi ? out.slice(0, -1) : out} ON CONFLICT DO NOTHING${semi ? ';' : ''}`;
+}
+
+// Traduction d'un script SQLite (DDL, et les quelques écritures passées par `exec`) vers PostgreSQL.
 export function translateScript(script) {
   const out = [];
-  for (const statement of splitStatements(script)) {
-    if (/^PRAGMA\b/i.test(statement)) continue;
+  for (const raw of splitStatements(script)) {
+    if (/^PRAGMA\b/i.test(raw)) continue;
+    const statement = translateInsertOr(raw);
     const trigger = statement.match(/^CREATE\s+TRIGGER\s+(?:IF\s+NOT\s+EXISTS\s+)?([A-Za-z_][A-Za-z0-9_]*)\s+BEFORE\s+(UPDATE|DELETE)\s+ON\s+([A-Za-z_][A-Za-z0-9_]*)\s+BEGIN\s+SELECT\s+RAISE\(ABORT\s*,\s*'((?:[^']|'')*)'\)\s*;\s*END\s*;?$/i);
     if (trigger) {
       const [, name, event, table, message] = trigger;
@@ -155,8 +184,16 @@ export function translateScript(script) {
     let converted = statement
       .replace(/\bSTRICT\b/gi, '')
       .replace(/\bBLOB\b/gi, 'BYTEA')
-      .replace(/\bINTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT\b/gi, 'BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY');
+      .replace(/\bINTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT\b/gi, 'BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY')
+      // INTEGER de SQLite va jusqu'à 64 bits ; celui de PostgreSQL s'arrête à 2 147 483 647 et refuse
+      // un horodatage en millisecondes (constat du 9 décembre 2026 sur les données réelles).
+      .replace(/\bINTEGER\b/gi, 'BIGINT');
     out.push(converted);
+    // Chaque table reçoit sa colonne d'ordre d'insertion, en dernière position pour que les
+    // `INSERT INTO t VALUES (...)` positionnels gardent leur sens. `IF NOT EXISTS` : sans effet
+    // sur une table qui l'a déjà, et rattrape une table créée avant ce correctif.
+    const created = converted.match(/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?("[^"]+"|[A-Za-z_][A-Za-z0-9_]*)/i);
+    if (created) out.push(`ALTER TABLE ${created[1]} ADD COLUMN IF NOT EXISTS ${ORDER_COLUMN} BIGINT GENERATED BY DEFAULT AS IDENTITY`);
   }
   return out;
 }
@@ -215,11 +252,11 @@ class SqliteStatement {
 }
 
 class PgStatement {
-  constructor(adapter, translated, aliases) {
-    this.adapter = adapter; this.translated = translated; this.aliases = aliases;
+  constructor(adapter, translated, aliases, exposeRowid = false) {
+    this.adapter = adapter; this.translated = translated; this.aliases = aliases; this.exposeRowid = exposeRowid;
   }
   async get(...params) { const rows = await this.all(...params); return rows[0]; }
-  async all(...params) { return this.adapter.queryRows(this.translated, params, this.aliases); }
+  async all(...params) { return this.adapter.queryRows(this.translated, params, this.aliases, this.exposeRowid); }
   async run(...params) { return this.adapter.queryRun(this.translated, params); }
   async *iterate(...params) { for (const row of await this.all(...params)) yield row; }
 }
@@ -267,7 +304,10 @@ export class Database {
           return statement;
         }
       }
-      return new PgStatement(this, translated, extractAliases(sql));
+      // La colonne d'ordre ne sort jamais d'un `SELECT *` ; elle n'est rendue (sous le nom
+      // `rowid`, comme sur SQLite) que si la requête demande `rowid` dans sa liste de colonnes.
+      const exposeRowid = /^\s*SELECT\b(?:(?!\bFROM\b)[\s\S])*?\browid\b/i.test(sql);
+      return new PgStatement(this, translated, extractAliases(sql), exposeRowid);
     }
     return new SqliteStatement(this, sql);
   }
@@ -288,11 +328,11 @@ export class Database {
     this.sqliteDb.exec(script);
   }
 
-  async queryRows(sql, params, aliases = new Map()) {
+  async queryRows(sql, params, aliases = new Map(), exposeRowid = false) {
     await this.ready;
     const client = this.als.getStore();
     const result = client ? await client.query(sql, params) : await this.pool.query(sql, params);
-    return Promise.all(result.rows.map(row => this.remapRow(row, result.fields, aliases)));
+    return Promise.all(result.rows.map(row => this.remapRow(row, result.fields, aliases, exposeRowid)));
   }
   async queryRun(sql, params) {
     await this.ready;
@@ -307,10 +347,14 @@ export class Database {
     }
     return this.tableNamesByOid.get(oid);
   }
-  async remapRow(row, fields, aliases) {
+  async remapRow(row, fields, aliases, exposeRowid = false) {
     if (!fields) return row;
     const out = {};
     for (const [key, value] of Object.entries(row)) {
+      if (key === ORDER_COLUMN && !aliases.has(key)) {
+        if (exposeRowid) out.rowid = value;
+        continue;
+      }
       let mapped = key;
       if (aliases.has(key.toLowerCase())) mapped = aliases.get(key.toLowerCase());
       else {

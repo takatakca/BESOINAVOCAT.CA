@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 // Migration SQLite -> PostgreSQL du portail BesoinAvocat (rejouable, idempotente).
 // Copie les trois bases SQLite (dossiers, sessions, demandes) vers PostgreSQL, table par table,
-// dans l'ordre `rowid` de la source pour que l'ordre `ctid` côté PostgreSQL corresponde (la chaîne
-// du journal scellé et les `ORDER BY rowid` en dépendent). Chaque table est recréée depuis son DDL
+// dans l'ordre `rowid` de la source. Chaque ligne reçoit son rang dans la colonne d'ordre explicite
+// de l'adaptateur (`ba_rowid`), vers laquelle `rowid` est traduit : la chaîne du journal scellé et les
+// `ORDER BY rowid` en dépendent, et `ctid` (adresse physique) ne garantit pas l'ordre d'insertion.
+// Les caractères NUL (U+0000) des valeurs texte sont retirés à la copie, car PostgreSQL les refuse
+// (décision de Matt du 9 décembre 2026) ; leur nombre est rapporté par table et par colonne, et la
+// somme de contrôle de la source est calculée après ce retrait. Chaque table est recréée depuis son DDL
 // source (traduit par l'adaptateur), vidée puis rechargée ; les index et les déclencheurs
 // append-only sont recréés après le chargement. Chaque table est vérifiée par son nombre de lignes
 // et par une somme sha256 canonique des lignes, source contre cible.
@@ -15,7 +19,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { createDatabase } from '../lib/db.mjs';
+import { createDatabase, ORDER_COLUMN, stripNul } from '../lib/db.mjs';
 
 export const USAGE = 'node tools/migrate-sqlite-to-postgres.mjs --dossiers <platform.sqlite> --sessions <sessions.sqlite> --intakes <intake.sqlite> --database-url <postgres://...> [--execute]';
 
@@ -89,7 +93,19 @@ async function copyBase(label, file, target, execute) {
     for (const table of tables) {
       const columns = source.prepare(`SELECT name FROM pragma_table_info('${table.name.replaceAll("'", "''")}')`).all().map(r => r.name);
       const rows = source.prepare(`SELECT * FROM "${table.name.replaceAll('"', '""')}" ORDER BY rowid`).all();
-      loaded.push({ table, columns, rows, sha256: checksum(rows) });
+      // Retrait des caractères NUL des valeurs texte, compté par colonne (lignes touchées, caractères retirés).
+      const nulRemoved = {};
+      for (const row of rows) {
+        for (const column of columns) {
+          const value = row[column];
+          const cleaned = stripNul(value);
+          if (cleaned === value) continue;
+          const entry = (nulRemoved[column] ??= { rows: 0, characters: 0 });
+          entry.rows++; entry.characters += value.length - cleaned.length;
+          row[column] = cleaned;
+        }
+      }
+      loaded.push({ table, columns, rows, nulRemoved, sha256: checksum(rows) });
     }
   } finally { source.close(); }
   if (execute) {
@@ -108,22 +124,27 @@ async function copyBase(label, file, target, execute) {
     }
     if (remaining.length) throw new Error(`CREATE TABLE impossible pour ${remaining.map(t => t.name).join(', ')} (clé étrangère vers une table absente ?)`);
   }
-  for (const { table, columns, rows, sha256 } of loaded) {
-    const entry = { table: table.name, rows: rows.length, sha256, targetRows: null, targetSha256: null, ok: false };
+  for (const { table, columns, rows, nulRemoved, sha256 } of loaded) {
+    const entry = { table: table.name, rows: rows.length, sha256, nulRemoved, targetRows: null, targetSha256: null, ok: false };
     result.tables.push(entry);
     if (!execute) continue;
     if (rows.length) {
       // Identifiants NON cités : PostgreSQL replie les noms non cités en minuscules, comme
       // le fait déjà le DDL traduit par l'adaptateur ; citer "tenantId" chercherait une
       // colonne à casse mixte qui n'existe pas.
-      const insert = target.prepare(`INSERT INTO ${table.name} (${columns.join(',')}) VALUES (${columns.map((_, i) => `$${i + 1}`).join(',')})`);
-      for (const row of rows) await insert.run(...columns.map(c => row[c]));
+      // La colonne d'ordre reçoit le rang de la ligne dans l'ordre `rowid` de la source (1, 2, 3...).
+      const insert = target.prepare(`INSERT INTO ${table.name} (${columns.join(',')},${ORDER_COLUMN}) VALUES (${columns.map((_, i) => `$${i + 1}`).join(',')},$${columns.length + 1})`);
+      let rank = 0;
+      for (const row of rows) await insert.run(...columns.map(c => row[c]), ++rank);
     }
+    // La séquence de la colonne d'ordre repart après le dernier rang copié.
+    await target.exec(`SELECT setval(pg_get_serial_sequence('${table.name}', '${ORDER_COLUMN}'), GREATEST(${rows.length}, 1), ${rows.length > 0})`);
     // Recaler les séquences d'identité (AUTOINCREMENT) sur le maximum copié.
     for (const column of autoincrementColumns(table.sql)) {
       await target.exec(`SELECT setval(pg_get_serial_sequence('${table.name}', '${column}'), COALESCE((SELECT MAX(${column}) FROM ${table.name}), 1), (SELECT COUNT(*) FROM ${table.name}) > 0)`);
     }
-    const back = await target.prepare(`SELECT * FROM ${table.name} ORDER BY ctid`).all();
+    // Relecture dans l'ordre de la colonne d'ordre : la somme prouve le contenu ET l'ordre.
+    const back = await target.prepare(`SELECT * FROM ${table.name} ORDER BY ${ORDER_COLUMN}`).all();
     entry.targetRows = back.length;
     entry.targetSha256 = checksum(back.map(row => {
       // Les lignes PostgreSQL reviennent avec les clés remappées vers la casse d'origine par l'adaptateur.
@@ -154,16 +175,19 @@ export async function migrate({ dossiers, sessions, intakes, databaseUrl, execut
     const tables = bases.flatMap(b => b.tables);
     return { mode: execute ? 'execute' : 'dry-run', bases,
       totalRows: tables.reduce((sum, t) => sum + t.rows, 0),
+      nulCharactersRemoved: tables.reduce((sum, t) => sum + Object.values(t.nulRemoved).reduce((n, c) => n + c.characters, 0), 0),
       ok: tables.every(t => t.ok || !execute) };
   } finally { await target.close(); }
 }
 
 export function summary(result) {
-  const lines = [`Mode: ${result.mode}`, `Tables: ${result.bases.flatMap(b => b.tables).length}`, `Lignes: ${result.totalRows}`];
+  const lines = [`Mode: ${result.mode}`, `Tables: ${result.bases.flatMap(b => b.tables).length}`, `Lignes: ${result.totalRows}`,
+    `Caractères NUL retirés: ${result.nulCharactersRemoved}`];
   for (const base of result.bases) {
     lines.push(`Base ${base.base} (${base.file}) :`);
     for (const table of base.tables) {
       lines.push(`  ${table.table}: ${table.rows} ligne(s)` + (table.targetRows === null ? '' : ` -> ${table.targetRows} ligne(s), sha256 ${table.targetSha256 === table.sha256 ? 'OK' : 'DIFFÉRENT'}`));
+      for (const [column, removed] of Object.entries(table.nulRemoved)) lines.push(`    NUL retirés dans ${table.table}.${column}: ${removed.characters} caractère(s) sur ${removed.rows} ligne(s)`);
     }
   }
   return lines.join('\n');

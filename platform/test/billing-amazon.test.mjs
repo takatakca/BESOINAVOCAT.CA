@@ -8,7 +8,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server.mjs';
-import { AMAZON_SKUS, amazonCatalog, AMAZON_SHARED_SECRET_NAME, amazonConfiguration, interpretReceipt } from '../lib/billing-amazon.mjs';
+import { AMAZON_SKUS, AMAZON_OFFERED_SKUS, amazonCatalog, AMAZON_SHARED_SECRET_NAME, amazonConfiguration, interpretReceipt } from '../lib/billing-amazon.mjs';
 import { CLIENT_PLANS, publicPricing, storeAmount } from '../lib/pricing.mjs';
 
 const ORIGIN = 'https://portal.example.test';
@@ -117,10 +117,13 @@ test('Amazon prices are the web grid plus 30 %, with the same 14 free days', () 
   const catalog = amazonCatalog();
   assert.deepEqual(catalog.map(c => [c.sku, c.amount]), [
     ['ca.besoinavocat.membre.annuel', 19500], ['ca.besoinavocat.membre.mensuel', 2470],
-    ['ca.besoinavocat.premium.annuel', 50700], ['ca.besoinavocat.premium.semestriel', 25350], ['ca.besoinavocat.premium.mensuel', 6370],
+    ['ca.besoinavocat.premium.mensuel', 6370],
   ]);
-  // Amazon refuse plus de 399,99 $ CAD par période : seul Premium à l'année dépasse.
-  assert.deepEqual(catalog.filter(c => !c.withinCap).map(c => c.sku), ['ca.besoinavocat.premium.annuel']);
+  assert.deepEqual(catalog.map(c => c.sku), AMAZON_OFFERED_SKUS);
+  assert.deepEqual(catalog.filter(c => !c.withinCap), []);
+  // Les SKU Premium semestriel/annuel restent connus pour les reçus historiques, mais ne sont pas proposés.
+  assert.ok(AMAZON_SKUS['ca.besoinavocat.premium.semestriel']);
+  assert.ok(AMAZON_SKUS['ca.besoinavocat.premium.annuel']);
   for (const c of catalog) {
     assert.equal(c.webAmount, c.interval === 'halfyear' ? CLIENT_PLANS[c.item].prices.year / 2 : CLIENT_PLANS[c.item].prices[c.interval]);
     assert.equal(c.amount, Math.round(c.webAmount * 1.3));
@@ -130,6 +133,7 @@ test('Amazon prices are the web grid plus 30 %, with the same 14 free days', () 
   assert.equal(storeAmount(15000, 'amazon'), 19500);
   assert.equal(publicPricing().stores.amazon.markupPercent, 30);
   assert.equal(Object.keys(AMAZON_SKUS).length, 5);
+  assert.equal(AMAZON_OFFERED_SKUS.length, 3);
 });
 
 test('configuration: the shared secret turns Amazon on; the sandbox only on request', () => {

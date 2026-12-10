@@ -53,3 +53,7 @@ Registre historique non certifié pour dépôt. Les cibles forfaitaires ne sont 
 
 ## ÉTAPE — rapprochement documentaire (ChatGPT)
 Revue des sept thèmes effectuée; certification intégrale encore ouverte. Pièces de référence retrouvées et rapprochement détaillé consigné dans le journal Drive existant. Les objectifs forfaitaires historiques ne doivent pas servir de total probant. Les pièces primaires et le rapprochement marchand restent nécessaires. Aucun dépôt judiciaire. Ne pas publier de nouvelles données du litige dans ce dépôt public.
+
+
+## Journal — 10 décembre 2026 — consolidation documentaire
+Chronologie et statuts des communications réconciliés avec les sources disponibles; les archives originales sont conservées. Note confidentielle rédigée et enregistrée dans les espaces privés du projet (Drive et dépôt GitHub privé), sans publication des pièces sensibles ici. Vérification documentaire partielle : preuves primaires supplémentaires, rapprochements financiers et confirmations administratives restent nécessaires. Ne pas considérer les anciennes estimations ou allégations comme certifiées. Aucun envoi de lettre, paiement ou dépôt judiciaire effectué. Ne pas transmettre de dossier sensible depuis ce dépôt public.

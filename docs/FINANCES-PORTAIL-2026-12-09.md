@@ -63,3 +63,45 @@ Il compare les 10 prix (8 client/modules + 2 avocat) à la grille : montant au c
 3. **Essai avocat en mode test** : début, fin (horloge de test), conversion payante, annulation avant la fin sans frais.
 4. **Factures** : réglages Stripe (numéros TPS/TVQ, nom légal, français) et une facture test lue ligne par ligne.
 5. Décisions de Matt : écarts 2 et 4.
+
+## Reprise du 9-10 décembre — vérifié dans Stripe (compte ALKAO.CA, acct_1RgoaoQohqq0wAv0)
+
+Connexion au tableau de bord Stripe dans le Chrome de Matt, avec takatak.ca@gmail.com (accord de Matt du 9 décembre).
+Production : **lecture seule** (rien modifié). Mode test : objets de test créés pour les preuves, aucun paiement réel,
+aucune clé touchée.
+
+### Production (live, lecture seule) — conforme sauf les points signalés
+
+| Élément | Constat |
+|---|---|
+| 10 prix vendus | Membre 19 $/mois (l'ancien 15 $ archivé) et 150 $/an; Premium 49 $/mois (39 $ archivé) et 390 $/an; espace 5 $/mois; module 30 $ unique; Intégrations 24 $/mois (19 $ archivé) et 190 $/an; avocat 3 600 $/an et 450 $/mois (300 $ archivé). Tout en CAD, code fiscal txcd_20030000 (services). **Conforme à la grille.** |
+| Produit « Accès avocat (hebdomadaire) » 100 $/sem. | Encore **actif** dans Stripe alors que le forfait n'existe plus (D-046). Sans effet tant qu'aucune variable du portail ne le pointe; à archiver par Matt. |
+| Taux de taxe | TPS 5 % « exclusive » (txr_1Ug94z…) et TVQ 9,975 % « exclusive » (txr_1Ug96D…), actifs. **Conforme.** |
+| FIRST10 | Coupon 10 %, « une facture seulement », valide; code promotionnel FIRST10 (promo_1UkHWJ…), « First-time order only : Yes », 0 utilisation, créé le 8 déc. **Conforme.** |
+| Factures — numéros TPS/TVQ | **ABSENTS** : Réglages > Facturation > Factures > « Tax ID » vide. Les factures ne portent ni numéro de TPS ni numéro de TVQ (exigés au Québec sur la pièce justificative d'une vente de 30 $ ou plus; nécessaires aux avocats pour réclamer les CTI/RTI). Geste de Matt : ajouter les deux numéros (type « CA GST/HST » et « CA QST »). |
+| Factures — numérotation | « Séquentielle par client » (préfixe client + -0001, -0002…). Acceptable; « séquentielle pour tout le compte » est plus simple pour la comptabilité (choix de Matt). |
+| Factures — arrondi des taxes | « au niveau de la facture ». |
+| Nom sur facture / relevé | Raison sociale « 9394-2621 quebec inc », nom public **« ALKAO.CA »**, libellé de relevé bancaire **« TAKATAK.CA »** : le client de BesoinAvocat ne voit le nom BesoinAvocat ni sur sa facture ni sur son relevé (risque de contestation de paiement). Geste de Matt : libellé dynamique ou compte dédié. |
+| Pied de facture / mémo | Vides (aucune mention légale, aucune adresse de soutien BesoinAvocat). |
+
+### Mode test (bac à sable) — état trouvé
+
+Le catalogue de test est l'**ancienne grille** (Membre 15 $/mois, Premium 39 $/mois, Intégrations 19 $/mois, avocat
+300 $/mois et 100 $/sem.) et il n'y avait **aucun coupon de test**. Si le portail est un jour branché sur une clé de test
+avec ces prix, il afficherait les bons montants (lib/pricing.mjs) mais Stripe facturerait les anciens.
+
+Objets de test créés pour les preuves (tous `livemode: false`, nommés « TEST finances ») : horloge de test
+clock_1UkuetQohqq0wAv0dZySYBrQ; TPS txr_1UkugDQohqq0wAv0n2KZ0Knv; TVQ txr_1UkuhVQohqq0wAv0NmzJTs6F; Membre annuel
+150 $ price_1UkuhxQohqq0wAv0gtdzLpL7; avocat mensuel 450 $ price_1UkuiGQohqq0wAv0avTgXd1b; coupon FIRST10 (10 %, une
+fois) et code FIRST10 promo_1UkujHQohqq0wAv0LZExQxRz (« premier achat seulement », comme en production);
+client A cus_VmThEDSSPcClWj (carte de test pm_card_visa, Québec).
+
+### Preuve 1 — FIRST10 et l'essai de 14 jours (en cours)
+
+Abonnement sub_1UkukFQohqq0wAv0CalMzYQ0 : Membre annuel, essai 14 jours, FIRST10, TPS + TVQ. Résultat immédiat :
+statut « trialing », essai jusqu'au 23 déc., facture d'essai NHVVVAW2-0001 à **0,00 $ payée**, et le rabais
+« 10 % une facture » est **toujours attaché à l'abonnement après la facture à 0 $** — premier indice que FIRST10 n'est
+pas gaspillé sur l'essai. Reste à avancer l'horloge au-delà du 23 déc. pour lire la première vraie facture (attendu :
+150,00 − 15,00 = 135,00 $ + TPS 6,75 $ + TVQ 13,47 $ = 155,22 $), puis tenter FIRST10 une deuxième fois (attendu : refus).
+
+BLOCAGE au moment d'écrire : le Chrome de Matt ne répond plus (l'onglet du Shell Stripe a gelé le navigateur).

@@ -82,3 +82,10 @@ Aucun contenu client codé à la main n'a été touché; aucun fichier de `site/
 - **Production :** `main` est à 809d16b (déployé, succès), sans la PR #255. `/help-bubble.js` en ligne n'a toujours pas la nouvelle logique et l'accueil ne la charge pas. Le correctif n'est donc PAS en production.
 - **Sans déploiement :** rejeu de la tête de la PR en local à 360×640 : zéro bouton couvert sur 9 étapes (accueil, inscription, code, bienvenue, nouveau dossier, dossier, pièces, dossiers, accueil connecté). Fin du parcours (acceptation avocat, retour cliente) non atteinte dans le délai.
 - **Barrière restante :** fusion de la PR #255 (geste de Matt), puis rejeu sur le site en ligne à 390×844 et 360×640.
+
+## Contrôle du 9 décembre 2026, 20 h 30 (heure de l'Est) — « BesoinAvocat Mobile »
+
+- **PR #255 :** toujours ouverte, non fusionnée (mise à jour 21:44 UTC). CI verte sur 56f1c8b (platform, chromium, validate, qa-sweep, storefront; routeur « Cursor Approval Agent » neutre). La tête de la PR est maintenant ebb02d8 (notes seulement, aucun contrôle CI déclenché hormis le routeur). La branche a 7 commits d'avance et 44 de retard sur `main`, qui est à 7201e3e : la fusion se fera sur une base qui a avancé.
+- **Production :** le correctif n'est PAS en production. `/help-bubble.js` en ligne ne contient pas « ACTIONS » et l'accueil ne charge pas le script. Aucun rejeu en ligne n'a donc été fait : il ne prouverait rien avant la fusion et le déploiement.
+- **Sans déploiement (tête de PR, banc local) :** rejeu à 360×640 sur 16 étapes (accueil, inscription, code, bienvenue, nouveau dossier, dossier, pièces, dossiers, accueil connecté, dossier prêt, /avocat, formulaire, code, espace avocat, dossiers prêts, accepter) : zéro bouton ou champ couvert. Rejeu à 390×844 sur les mêmes 16 étapes : zéro couvert. Non atteint dans le délai : acceptation validée, cockpit avocat, retour de la cliente, pages statiques; à refaire après déploiement.
+- **Barrière restante :** fusion de la PR #255 par Matt (déclenche le déploiement), puis rejeu sur portail.besoinavocat.ca à 390×844 et 360×640. Ne pas déclarer le correctif en production avant cette preuve.

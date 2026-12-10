@@ -46,3 +46,10 @@ Autres mises en demeure au dossier : lettre formelle du 2026-10-07 signée Mathi
 - Réclamations adverses connues (à garder en tête) : 1 387,24 $ (commissions 370,66 $ ; loyer de mai 500 $ ; propane 470,58 $ ; pichet 12 $ ; Coronas 34 $) ; chèque de novembre de 1 000 $ allégué retourné le 2026-11-26 — preuve bancaire jamais fournie.
 
 — Taktak, 2026-12-10
+
+
+## ALERTE — reprise du 10 décembre 2026 (ChatGPT)
+Registre historique non certifié pour dépôt. Les cibles forfaitaires ne sont pas des dommages prouvés. Vérifier le nombre de demandes, les doublons par bien, période et nature de préjudice, ainsi que les pièces et la compétence judiciaire. Ne pas compenser les déductions par une hausse automatique de jouissance. Les données réelles doivent rester dans un espace privé conformément à AGENTS.md; ce dépôt est public. Consolidation détaillée à conserver sur Drive privé. Aucun dépôt judiciaire ni certification LIVE effectué.
+
+## ÉTAPE — rapprochement documentaire (ChatGPT)
+Revue des sept thèmes effectuée; certification intégrale encore ouverte. Pièces de référence retrouvées et rapprochement détaillé consigné dans le journal Drive existant. Les objectifs forfaitaires historiques ne doivent pas servir de total probant. Les pièces primaires et le rapprochement marchand restent nécessaires. Aucun dépôt judiciaire. Ne pas publier de nouvelles données du litige dans ce dépôt public.

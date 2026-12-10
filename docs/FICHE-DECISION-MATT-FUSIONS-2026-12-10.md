@@ -229,3 +229,11 @@ Fusion en chaîne 265 → 263 → 262 → 277 sur `main` actuel : sans conflit. 
 `main` = `ce9b6505` (inchangé; les exécutions Coolify récentes sur `main` sont « skipped » : aucun redéploiement). #265 `50f1d40`, #263 `74976d1`, #262 `a63b8ad`, #277 `d2cab30`, #255 `8f8bce4` : têtes inchangées, aucun conflit contre `main` (test local), CI verte (#255 : 5 succès + 1 neutre, maintenant terminée). Production `portail.besoinavocat.ca/api/health` : identique (ok, postgres, amazonSandbox false, publicLine false). Ordre inchangé : #265 → #263 → #262 → #277, un « oui » de Matt par PR.
 
 **Hors de mes gestes (consigne permanente : aucune variable posée, aucun déploiement, aucune soumission) :** poser `BESOINAVOCAT_MIMT_PUBLIC_NUMBER` dans Coolify puis redéployer, signer/soumettre à Amazon. Ces trois actions restent à Matt; le dossier est prêt (`docs/PREUVE-PREPARATION-MIMT-855-ET-ARCHIVE-WORDPRESS-2026-12-10.md`, `docs/AMAZON-PREUVE-LECTURE-SEULE-2026-12-10.md`). Le redéploiement après la variable n'a de sens qu'une fois le numéro confirmé et le portage (855) terminé.
+
+## Mise à jour n°11 — 2026-12-10 ~17:10 UTC (préparation Amazon, lecture seule)
+
+- `main` = `ce9b6505` inchangé. #235 (`fb02d6b3`) est bien ancêtre de `main` (correctif IAP déjà fusionné).
+- **Vérification locale de la tête de #265 (`50f1d40d`, Node 24.19.0, worktree jetable, rien poussé) :** `billing-amazon`, `billing`, `addon-catalog`, `deploy-readiness` : **33/33 succès**, 0 échec, 0 ignoré. Cela confirme, en plus de la CI GitHub (11 succès + 1 neutre), que le catalogue Amazon à 3 termes est cohérent avec les tests. #265 touche 9 fichiers (workflow mobile, 2 docs Amazon/dépôt, `mobile/src/lib/amazon.ts`, son test, `platform/lib/billing-amazon.mjs`, son test, `deploy-readiness.test.mjs`) : aucun contenu client.
+- Clé Amazon : jamais lue ni affichée. Sa présence reste prouvée seulement par `amazonBilling: true` en production.
+- **Prochain lot sûr sans Matt :** aucun nouveau brouillon utile. Les brouillons #280–#285 couvrent déjà les réconciliations; en ouvrir un autre ne ferait qu'ajouter des conflits de journal. Le lot suivant dépend d'un « oui » de Matt (#265 d'abord, car le kit Amazon à signer doit sortir de la CI de `main` après #265).
+- Rien fusionné, rien déployé, rien envoyé à Amazon, aucun secret, contenu client/DNS/hébergement/WordPress intacts.

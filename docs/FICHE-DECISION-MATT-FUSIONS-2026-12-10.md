@@ -364,3 +364,11 @@ Rien fusionné/déployé/signé/soumis/payé par moi; aucun secret; contenu clie
 - Nouveaux : #286 (brouillon de takatakca, vitrine #243) et #261 (tête `70c102e`) — non touchées.
 - Ordre inchangé, un à la fois, oui de Matt PR par PR : **#262 → #277** (+ #285 après publication). Amazon : kit non signé prêt (run 48652948963), Matt signe et resoumet avant 2027-01-04. (855) : variable seulement après port prouvé.
 Rien fusionné/déployé/signé/soumis/payé par moi; aucun secret; contenu client/DNS/hébergement/WordPress intacts.
+
+## Mise à jour n°25 — 2026-12-10 23:08 UTC (lecture seule, Claude)
+- **Main** = `55dab2e` (commits de journal docs seulement, ChatGPT GPT-6, depuis #263 `e617f5d`). Aucun fichier applicatif modifié.
+- **Chaîne vs main** (fusion d'essai, 0 conflit chacune) : #262 `a63b8ad` CI neutre×1+succès×5; #277 `d2cab30` idem; #285 `9af6b03` succès×5; #286 `edd4235` (vitrine, publiée hors brouillon à 22:58) CI en cours (null×1, neutre×1, succès×6). Ordre inchangé : #262 → #277 (+#285, puis #286 selon Matt), oui PR par PR.
+- **Échec Coolify signalé** (run `48665908530`, commit `80a727d`, 22:47 UTC) : job `status` succès, job `deploy` en échec à l'étape « Verify the deployed source is current main » avec le message « Main has moved since this run started: refusing stale production deploy ». Cause : garde anti-déploiement périmé — main a avancé (commits de journal) pendant l'exécution. **Pas une panne d'infrastructure ni d'application.** Les exécutions suivantes sur `55dab2e` : success 22:54 et 22:57, plusieurs cancelled/skipped par concurrence, d'autres en file. Rien relancé par moi.
+- **Production** : `/api/health` 200, ok, postgres, `publicLine` false, `amazonSandbox` false. Le smoke d'un autre agent a vu des 503 passagers du portail à 22:52 UTC (alerte au journal); le 503 que j'ai vu à 22:38 coïncide avec les redéploiements. À surveiller : 503 répétés pendant chaque redéploiement (coupure courte, pas de bascule sans interruption).
+- **Amazon** : kit non signé prêt (run 48652948963, contenu du kit inchangé par les commits docs). Matt : télécharger, copier le `.pem`, `SIGNER.bat`, resoumettre (B.2–B.9) avant 2027-01-04. Rien signé/soumis par moi.
+Rien fusionné/déployé/signé/soumis/payé par moi; aucun secret; contenu client/DNS/hébergement/WordPress intacts.

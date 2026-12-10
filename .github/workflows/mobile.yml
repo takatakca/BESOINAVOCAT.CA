@@ -77,8 +77,15 @@ jobs:
       - name: Name the files
         run: |
           mkdir -p ../out
-          cp android/app/build/outputs/apk/release/app-release.apk ../out/BesoinAvocat-native-test.apk
-          cp android/app/build/outputs/bundle/release/app-release.aab ../out/BesoinAvocat-native-unsigned-for-play.aab
+          APK="$(find android/app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          AAB="$(find android/app/build/outputs/bundle/release -maxdepth 1 -type f -name '*.aab' -print -quit)"
+          if [ -z "$APK" ] || [ -z "$AAB" ]; then
+            echo 'Expected unsigned APK/AAB not found; available outputs:'
+            find android/app/build/outputs -maxdepth 5 -type f -print
+            exit 1
+          fi
+          cp "$APK" ../out/BesoinAvocat-native-test.apk
+          cp "$AAB" ../out/BesoinAvocat-native-unsigned-for-play.aab
           # Remove the debug signature from the AAB, so the owner's upload key is its only signature.
           zip -q -d ../out/BesoinAvocat-native-unsigned-for-play.aab 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.EC' 'META-INF/*.DSA' 'META-INF/MANIFEST.MF' || true
       # Amazon Appstore build: same app, plus Amazon's in-app purchase (modules/amazon-iap, Amazon SDK, receiver and
@@ -88,7 +95,13 @@ jobs:
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 -PbesoinavocatStore=amazon
       - name: Check each build carries only its own store's payment
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk ../out/BesoinAvocat-amazon-test.apk
+          AMAZON_APK="$(find android/app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          if [ -z "$AMAZON_APK" ]; then
+            echo 'Amazon APK not found; available outputs:'
+            find android/app/build/outputs -maxdepth 5 -type f -print
+            exit 1
+          fi
+          cp "$AMAZON_APK" ../out/BesoinAvocat-amazon-test.apk
           AAPT2="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
           "$AAPT2" dump xmltree --file AndroidManifest.xml ../out/BesoinAvocat-amazon-test.apk > /tmp/amazon-manifest.txt
           grep -q 'com.amazon.device.iap.ResponseReceiver' /tmp/amazon-manifest.txt

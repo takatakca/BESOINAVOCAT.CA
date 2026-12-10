@@ -252,3 +252,11 @@ Conséquence pour Matt : le résultat des quatre fusions successives a été ép
 ## Mise à jour n°13 — 2026-12-10 17:27 UTC (revérification datée, lecture seule, aucun changement)
 
 `main` = `ce9b6505` (déploiements Coolify récents « skipped »); 19 PR ouvertes, mêmes têtes. #265 `50f1d40`, #263 `74976d1`, #262 `a63b8ad`, #277 `d2cab30` : aucun conflit contre `main`, CI verte (11+1, 7+1, 5+1, 5+1). Preuve de chaîne de la mise à jour n°12 (686/686) toujours valable puisque ni `main` ni les têtes n'ont bougé. Production `portail.besoinavocat.ca/api/health` : identique (ok, postgres, amazonSandbox false, publicLine false). Rien fusionné, rien déployé, rien payé; aucun secret; contenu client/DNS/hébergement/WordPress intacts. Décisions restantes : « oui » de Matt par PR dans l'ordre #265 → #263 → #262 → #277.
+
+## Mise à jour n°14 — 2026-12-10 17:37 UTC (#285 nouvelle tête; chaîne reéprouvée, lecture seule)
+
+`main` = `ce9b6505` inchangé. #265 `50f1d40`, #263 `74976d1`, #262 `a63b8ad`, #277 `d2cab30` : inchangées, sans conflit, CI verte.
+
+**#285 (brouillon de son auteur) : nouvelle tête `9af6b03a`** — « test(security): run invitation race against PostgreSQL CI service ». 2 fichiers (`platform/lib/lawyer-accounts.mjs`, `platform/test/lawyer-accounts.test.mjs`), +29/−2; mergeable, état « unstable » (4 succès + 1 CI en cours au moment de la lecture). Branche de l'auteur, **non touchée, non fusionnée**; toujours brouillon.
+
+**Chaîne reéprouvée en copie jetable** (rien poussé) : `main` + #265 + #263 + #262 + #277 + #285 (`9af6b03a`) : aucun conflit; `platform/test` : **688 tests, 687 succès, 0 échec, 1 ignoré** (probablement le test PostgreSQL de #285 qui s'exécute dans le service CI et non en local). La CI GitHub est l'autorité. Ordre inchangé : #265 → #263 → #262 → #277, puis #285 seulement quand son auteur la publie et que Matt dit oui. Rien fusionné, rien déployé; contenu client/DNS/hébergement/WordPress intacts.

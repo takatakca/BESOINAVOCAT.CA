@@ -260,3 +260,34 @@ Conséquence pour Matt : le résultat des quatre fusions successives a été ép
 **#285 (brouillon de son auteur) : nouvelle tête `9af6b03a`** — « test(security): run invitation race against PostgreSQL CI service ». 2 fichiers (`platform/lib/lawyer-accounts.mjs`, `platform/test/lawyer-accounts.test.mjs`), +29/−2; mergeable, état « unstable » (4 succès + 1 CI en cours au moment de la lecture). Branche de l'auteur, **non touchée, non fusionnée**; toujours brouillon.
 
 **Chaîne reéprouvée en copie jetable** (rien poussé) : `main` + #265 + #263 + #262 + #277 + #285 (`9af6b03a`) : aucun conflit; `platform/test` : **688 tests, 687 succès, 0 échec, 1 ignoré** (probablement le test PostgreSQL de #285 qui s'exécute dans le service CI et non en local). La CI GitHub est l'autorité. Ordre inchangé : #265 → #263 → #262 → #277, puis #285 seulement quand son auteur la publie et que Matt dit oui. Rien fusionné, rien déployé; contenu client/DNS/hébergement/WordPress intacts.
+
+## Mise à jour n°15 — 2026-12-10 18:08 UTC (revérification datée + ordre prêt pour le « oui » de Matt)
+
+`main` = `ce9b6505` inchangé (déploiements Coolify récents « skipped »); 19 PR ouvertes, mêmes têtes sauf #285 (`9af6b03`, brouillon, CI 5/5, clean). Production `/api/health` : identique (ok, postgres, amazonSandbox false, publicLine false). Aucun conflit pour les cinq PR ci-dessous.
+
+### Ordre de fusion prêt — un « oui » de Matt par ligne, jamais en lot
+
+| # | PR | Titre (résumé) | Tête | Fichiers | CI | Effet attendu | Réponse de Matt |
+|---|---|---|---|---|---|---|---|
+| 1 | #265 | Premium mensuel seulement dans Amazon Appstore | `50f1d40` | 9 | 11 succès + 1 neutre | catalogue Amazon à 3 termes; kit mobile à signer ensuite (CI de `main`) | ☐ oui ☐ non |
+| 2 | #263 | Liens de politique de confidentialité localisés en mode app Amazon | `74976d1` | 2 | 7 + 1 | correctif mobile/app | ☐ oui ☐ non |
+| 3 | #262 | Correctifs Cowork : chargement paresseux de pg + /favicon.ico en 200 | `a63b8ad` | 3 | 5 + 1 | démarrage MochaHost, favicon | ☐ oui ☐ non |
+| 4 | #277 | Courriel du code : expéditeur par produit, avis@besoinavocat.ca (D-060) | `d2cab30` | 16 | 5 + 1 | **inactif** tant que `BESOINAVOCAT_AUTH_EMAIL_HOOK_SECRET` n'est pas posé | ☐ oui ☐ non |
+| — | #285 | ÉCRAN 8 A07 — invitation atomique (brouillon de son auteur) | `9af6b03` | 2 | 5/5 | seulement après publication par son auteur | attendre |
+
+### Avant chaque « oui » (3 contrôles, 1 minute)
+1. La tête de la PR est bien celle du tableau (sinon : relire).
+2. `main` est toujours `ce9b6505` (sinon : refaire le test de fusion; un commit documentaire d'un autre agent ne bloque pas).
+3. CI de la tête verte, état « clean ».
+
+### Après chaque fusion (vérification du déploiement)
+- Le workflow « BesoinAvocat Coolify deploy » de ce commit se termine en **success** (non « skipped »/« failed »).
+- `https://portail.besoinavocat.ca/api/health` : `status` ok, `databaseEngine` postgres, `amazonSandbox` false, `amazonBilling` true. En cas d'écart : arrêter, ne pas fusionner la suivante; retour arrière selon `docs/BASCULE-POSTGRES-2026-12-08.md`.
+- `besoinavocat.ca` (WordPress/Elementor) répond toujours 200 : cette chaîne ne le touche pas.
+- Chaque fusion redéploie : ne faire qu'une PR à la fois et attendre le succès avant la suivante. La chaîne complète a été éprouvée en copie jetable (686/686 sans #285; 687/688 avec #285, 0 échec).
+
+### Après la chaîne (hors PR)
+- Amazon : signer le kit issu de la CI de `main` après #265 (`SIGNER.bat`, `.pem` copié par Matt), soumettre avant 2027-01-04.
+- (855) : `BESOINAVOCAT_MIMT_PUBLIC_NUMBER` + redéploiement + synchronisation du groupe + appel d'essai, après le portage.
+
+Rien fusionné, rien déployé, rien envoyé à Amazon, aucun secret; contenu client/DNS/hébergement/WordPress intacts.

@@ -26,17 +26,23 @@ export const AMAZON_SKUS = Object.freeze({
   'ca.besoinavocat.premium.semestriel': Object.freeze({ item: 'premium', interval: 'halfyear', parent: 'ca.besoinavocat.premium' }),
   'ca.besoinavocat.premium.mensuel': Object.freeze({ item: 'premium', interval: 'month', parent: 'ca.besoinavocat.premium' }),
 });
+// Durées autorisées par le propriétaire : Membre mensuel/annuel et Premium mensuel seulement.
+// Les autres SKU restent dans AMAZON_SKUS uniquement pour vérifier d'éventuels reçus historiques.
+export const AMAZON_OFFERED_SKUS = Object.freeze([
+  'ca.besoinavocat.membre.annuel', 'ca.besoinavocat.membre.mensuel', 'ca.besoinavocat.premium.mensuel',
+]);
 export const AMAZON_CAD_MAX_CENTS = 39999;
 const RVS = 'https://appstore-sdk.amazon.com';
 const ID = /^[A-Za-z0-9._:=+/-]{1,512}$/u;
 const DAY = 86_400_000;
 const RECHECK = 12 * 3_600_000;
 
-// Ce qu'il faut créer dans la console Amazon (In-App Items) : un abonnement par forfait, une durée par SKU.
-// Six mois = la moitié du prix annuel du site.
+// Les SKU historiques semestriel/annuel restent décodables pour les reçus déjà émis, mais ne figurent pas dans le
+// catalogue offert (AMAZON_OFFERED_SKUS) depuis la décision du propriétaire : Premium mensuel seulement.
 const webAmountFor = (item, interval) => (interval === 'halfyear' ? Math.round(CLIENT_PLANS[item].prices.year / 2) : CLIENT_PLANS[item].prices[interval]);
 export function amazonCatalog() {
-  return Object.entries(AMAZON_SKUS).map(([sku, { item, interval, parent }]) => {
+  return AMAZON_OFFERED_SKUS.map(sku => {
+    const { item, interval, parent } = AMAZON_SKUS[sku];
     const web = webAmountFor(item, interval);
     const amount = storeAmount(web, 'amazon');
     return { sku, parentSku: parent, item, label: CLIENT_PLANS[item].label, interval, currency: 'CAD', webAmount: web, amount, freeTrialDays: TRIAL_DAYS, withinCap: amount <= AMAZON_CAD_MAX_CENTS };

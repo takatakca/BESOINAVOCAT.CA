@@ -191,3 +191,56 @@ Deux déploiements du portail (poussées de documentation d'autres fils sur `mai
 3. **`DATABASE_URL`** saisie par Matt dans Coolify (l'agent ne saisit pas de mot de passe), puis redémarrage.
 4. Contrôles : `/api/health` = `postgres`; connexion; lecture d'un dossier et d'une pièce; recherche; vérification d'un sceau; dépôt d'une pièce d'essai.
 5. Repli : retirer `DATABASE_URL`, redémarrer. SQLite gardé 7 jours. Supprimer `pg-url` à la fin (accord de Matt).
+
+---
+
+# 10 décembre 2026 (02:20–03:20 UTC) — BASCULE FAITE : le portail tourne sur PostgreSQL
+
+**Verdict : `/api/health` annonce `databaseEngine: "postgres"` depuis le déploiement de `8d78195` (PR 274). Aucune donnée perdue : SQLite au moment de la bascule était identique, table par table, à l'instantané copié. Les fichiers SQLite sont intacts sur le volume (repli pendant 7 jours).**
+
+## Déroulé
+
+| Heure (UTC) | Fait |
+|---|---|
+| ~02:20 | Taktak pose `DATABASE_URL` dans Coolify et force un déploiement : le nouveau conteneur plante au démarrage (PostgreSQL 42601, « syntax error at or near "OR" »); Coolify revient seul à l'ancien conteneur. Production intacte sur SQLite |
+| 02:30 | Cause : `lib/intake.mjs:238` passe un `INSERT OR IGNORE` par `exec`; seule la voie des requêtes préparées le traduisait. Le test de démarrage de la PR 271 ne l'avait pas vu : il démarrait le portail sans le module des demandes, actif en production |
+| 02:35 | PR 274 : traduction commune aux deux voies (`translateInsertOr`); `INSERT OR REPLACE` (aucun usage dans le portail) refusé avec un message clair; test de démarrage avec le module des demandes actif, serveur vérifié vivant après la création du schéma; garde sur tout le code du portail. CI verte sur PostgreSQL réel (710 réussis, 0 échec) |
+| 02:43 → 02:47 | Copie rafraîchie juste avant la fusion : instantané `/data/migration-2026-12-08/final-10-0243/`, deux passes code 0, 81 tables « sha256 OK », 12 624 lignes, rapports identiques |
+| 02:48 | PR 274 fusionnée (`main` = `8d78195`) |
+| ~02:52 | Déploiement Coolify « Success » (2 min 25 s), conteneur en marche |
+
+## Vérifié après la bascule
+
+| Contrôle | Résultat |
+|---|---|
+| `/api/health` | `status: ok`, production, **`databaseEngine: "postgres"`** |
+| Variable dans le conteneur | `DATABASE_URL` présente |
+| **Aucune écriture perdue** | les trois fichiers SQLite, figés depuis la bascule, comparés à l'instantané de 02:43 : 81 tables comparées, **0 différente** (nombre de lignes et somme du contenu) |
+| Ordre du journal, lu par l'adaptateur du portail (`ORDER BY rowid`) | `audit_events` 2 266 / 2 266 au même rang que dans SQLite; `documents` 1 371 / 1 371; `cases` 5 / 5 |
+| Colonne d'ordre | invisible dans `SELECT *` |
+| Module des demandes | `ba_intake_meta.schema_version` = 3; table `ba_intakes` lisible |
+| Rapport de démarrage (journal du conteneur) | `OK login — Session store in PostgreSQL matches this origin and key`; aucune erreur SQL |
+| Page d'accueil dans le navigateur | s'affiche; `/api/firms` 200; `/api/me`, `/api/cases`, `/api/capabilities` répondent 401 sans session (refus propre, pas d'erreur serveur) |
+
+## Non vérifié — et pourquoi
+
+- **Connexion et ouverture d'un dossier réel dans le navigateur** : aucune session ouverte dans le navigateur piloté, et l'agent ne tape ni code reçu par courriel ni mot de passe. Geste d'une personne : se connecter, ouvrir un dossier, une pièce, lancer une recherche.
+- **Vérification d'un sceau** : la table `audit_seals` est vide (aucun sceau n'a encore été posé en production). Il n'y a donc rien à vérifier; l'ordre du journal sur lequel reposera le premier sceau est prouvé identique.
+
+## Deux défauts de plus, trouvés après la bascule et corrigés (PR 275)
+
+1. Le rapport de démarrage annonçait à tort `FAIL requests — Request database in PostgreSQL cannot be opened` : sa requête « la table existe-t-elle » à nom littéral n'était pas traduite. Le module des demandes fonctionne; seul le diagnostic était faux.
+2. En écrivant ce test : les requêtes d'introspection gardaient leur `?` sans le traduire. `lib/personal-export.mjs` (export des renseignements personnels) aurait été refusé par PostgreSQL. Corrigé, testé sur les deux moteurs.
+
+## Repli
+
+Retirer `DATABASE_URL` dans Coolify et redéployer : le portail repart sur les fichiers SQLite, qui n'ont pas été touchés. **Attention : ce qui aura été écrit dans PostgreSQL après 02:52 UTC le 10 décembre ne s'y trouvera pas.** Fichiers à garder jusqu'au 17 décembre 2026 au moins : `/data/corpus-2026-10-28-v2/platform.sqlite` (+ `-wal`, `-shm`), `/data/sessions-portail.sqlite`, `/data/intake.sqlite`. Rien n'est supprimé sans accord de Matt.
+
+## Reste
+
+1. Une personne se connecte et ouvre un dossier réel (contrôle final du parcours).
+2. Fusion de la PR 275 (deux correctifs ci-dessus + ces notes), puis relire le rapport de démarrage.
+3. Après le 17 décembre et avec l'accord de Matt : supprimer les fichiers SQLite et le dossier `/data/migration-2026-12-08/` (instantanés, outils de répétition, `pg-url` qui contient le mot de passe — celui-ci peut partir dès maintenant).
+4. PR 262 (pg chargé à la demande) à rebaser : elle touche `lib/db.mjs`. PR 258 et 273 (notes anciennes) : à fermer, leur contenu est repris ici.
+5. Sauvegardes de la base PostgreSQL dans Coolify : à vérifier ou à mettre en place (les fichiers SQLite ne reçoivent plus rien).
+6. Résumé du dossier réel et certification passe 2 : ordre de Matt du 8 décembre, à reprendre.

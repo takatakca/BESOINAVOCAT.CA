@@ -248,3 +248,7 @@ Fusion en chaîne 265 → 263 → 262 → 277 sur `main` actuel : sans conflit. 
 - `node --test platform/test/*.test.mjs` : **686/686**, 0 échec, 0 ignoré (les tests PostgreSQL sont exécutés ici avec le même module; la CI GitHub reste l'autorité).
 
 Conséquence pour Matt : le résultat des quatre fusions successives a été éprouvé ensemble, pas seulement chaque PR séparément. Les « oui » restent à donner un par un (#265 → #263 → #262 → #277); revérifier tête/`main`/CI avant chaque clic. Rien déployé, aucun secret, contenu client/DNS/hébergement/WordPress intacts; clé Amazon jamais lue (présence prouvée seulement par `amazonBilling: true`).
+
+## Mise à jour n°13 — 2026-12-10 17:27 UTC (revérification datée, lecture seule, aucun changement)
+
+`main` = `ce9b6505` (déploiements Coolify récents « skipped »); 19 PR ouvertes, mêmes têtes. #265 `50f1d40`, #263 `74976d1`, #262 `a63b8ad`, #277 `d2cab30` : aucun conflit contre `main`, CI verte (11+1, 7+1, 5+1, 5+1). Preuve de chaîne de la mise à jour n°12 (686/686) toujours valable puisque ni `main` ni les têtes n'ont bougé. Production `portail.besoinavocat.ca/api/health` : identique (ok, postgres, amazonSandbox false, publicLine false). Rien fusionné, rien déployé, rien payé; aucun secret; contenu client/DNS/hébergement/WordPress intacts. Décisions restantes : « oui » de Matt par PR dans l'ordre #265 → #263 → #262 → #277.

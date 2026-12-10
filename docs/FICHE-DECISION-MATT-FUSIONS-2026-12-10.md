@@ -124,3 +124,23 @@ Le code de #281 reste exact. Il lui manque seulement le dernier commit de docs/j
 
 ### Après chaque fusion
 Attendre le déploiement Coolify (succès), relire `/api/health` (`status: ok`, `databaseEngine: "postgres"`), puis dire « suivant » pour la PR suivante.
+
+---
+## Mise à jour n° 4 — 10 décembre 2026, 18 h UTC (lecture seule de #268 contre `main`)
+`main` = `ce19c590` (inchangée), 19 PR ouvertes. Rien n'est fusionné. **L'ordre de la mise à jour n° 3 reste valable.**
+
+| PR | Tête | État | Vérifications | Note |
+|---|---|---|---|---|
+| **#268** (audit ligne 855/MIMT) | **`0e00de1`** (avant : `6fb41e1`) | publiée, **en conflit (`dirty`)** (journal + 4 documents de statut) | seulement « Cursor » neutre; pas de CI de fusion | 7 commits de plus, **tous docs** : une note « recontrôle 15:46 UTC » dans `docs/LIGNE-855-MIMT-2026-12-09.md` (+11) et les documents de statut. 7 fichiers, +292, **aucun code, aucun contenu client**. L'auteur n'a pas pu lire `/api/health` ni Coolify/MIMT : aucun fait nouveau. |
+| #277 | `d2cab30` | `clean` | 5/5 réussies (qa-sweep terminée) | inchangée, prête |
+| #285 | `9d95597` | brouillon `clean` | 5/5 réussies | inchangée, reste à publier par l'auteur |
+| #256 | `8ba8f03` | `dirty` | seulement « Cursor » neutre | inchangée depuis la mise à jour n° 3 |
+| #270 | `6549216` | brouillon `dirty` | storefront/platform sur sa tête seule | inchangée, ne pas fusionner |
+
+### Ce que ça change
+- **#268** reste à l'étape « docs » (dernière), **après** les fusions de code. Elle est en conflit avec `main` (comme #278, #269) parce qu'elle modifie le journal et les documents de statut : **au moment de son tour, dites « suivant » et je la rafraîchis** en brouillon (`main` + sa tête exacte, journal en gardant les deux côtés), CI relancée. Je ne touche pas à sa branche.
+- Les faits (855) de #268 sont **cohérents** avec ma preuve du 10 déc. : numéro visé `+18553286228`, `publicLine: false` (relu en direct par moi, lecture directe de `/api/health`), `publicLine: true` non prouvé tant qu'un avocat d'équipe n'a pas cliqué « Synchroniser le groupe » avec un groupe accepté par MIMT.
+- La ligne #261 (#255, #261, #256 et leurs brouillons #280, #282, #281) : inchangée; **#277 passe avant** (même fichier `platform/server.mjs`), puis ces brouillons sont rafraîchis un par un.
+
+### Rappel de l'ordre (une PR à la fois, oui de Matt pour chacune)
+#265 → #263 → #262 → **#277** → *(#285 si publiée)* → #280 → #282 → #281 → docs #278, #268, #269. Pas de fusion de #279, #283, #270, #264. #284 seulement si Matt préfère #282 avant #277.

@@ -161,3 +161,35 @@ Attendre le déploiement Coolify (succès), relire `/api/health` (`status: ok`, 
 | — | #270 audit NO-GO (docs, brouillon) | `6549216` | **non** (en conflit) | storefront/platform sur sa tête seule | ne pas fusionner |
 
 Les lignes « non fusionnables » (#256, #268, #270) le sont à cause du journal et des documents de statut modifiés par d'autres fusions : ce n'est pas un défaut de code. Dès qu'un oui est donné aux lignes 1 à 4, je rafraîchis la suivante en brouillon sur le nouveau `main` (sans toucher aux branches d'autrui) et je relis sa CI avant de la présenter.
+
+## Mise à jour n°6 — 2026-12-10 ~16:15 UTC (relecture seule contre le `main` vivant)
+
+**Fait nouveau : `main` a bougé.** Il n'est plus à `ce19c590`. Des commits **documentaires** d'autres agents sont arrivés depuis 16:07 UTC : `c5818997` (blocage accès IA), `dfb37abd`, `a7420f9c` (Amazon IAP : anciens termes marqués remplacés), `3dd21f1e`/`b6ed1f1c`/`5431526` (artéfacts Amazon non signés vérifiés + liste pour Matt). Fichiers touchés : `docs/AMAZON-IAP-SETUP.md`, `docs/AMAZON-RESOUMISSION-2026-12-09.md`, `docs/AMAZON-VERIFICATION-MATT-2026-12-10.md`, `docs/JOURNAL-AGENTS.md`, `docs/PROJECT_STATUS.md`. **Aucun fichier de code ni de contenu client.** Le déploiement Coolify lié à `c5818997` s'est exécuté avec succès à 16:08:30 UTC (un déclenchement antérieur : « skipped »). Ce n'est pas moi qui l'ai provoqué; je le note parce que chaque fusion sur `main`, même documentaire, peut redéployer.
+
+**Test de fusion fait localement (sans rien pousser, sans rien fusionner) contre `main` = `5431526` :**
+
+| PR | Tête | Fusion propre vs `main` actuel | Fusion en chaîne 265→263→262→277 | CI de la tête | État GitHub affiché |
+|---|---|---|---|---|---|
+| #265 | `50f1d40d` | **oui** | **oui** | 11 succès + 1 neutre (Cursor) | clean, puis « en recalcul » après chaque mouvement de `main` |
+| #263 | `74976d1c` | **oui** | **oui** | 7 succès + 1 neutre | clean / recalcul |
+| #262 | `a63b8ad0` | **oui** | **oui** | 5 succès + 1 neutre | clean / recalcul |
+| #277 | `d2cab302` | **oui** | **oui** | 5 succès + 1 neutre | clean / recalcul |
+| #268 | `0e00de15` | **non** : conflits dans 6 documents de statut + journal | — | aucune CI (Cursor neutre seulement) | dirty |
+| #255 | `9a1e1aa0` (l'auteur a fusionné `main` à 16:06 UTC, journal « deux côtés gardés ») | — | — | pas relue ici | dirty (recalcul en cours) |
+
+Lecture : la mention « unknown » de GitHub est un recalcul transitoire provoqué par les commits répétés sur `main`; mon test local montre que les quatre PR de code se fusionnent proprement, seules ou à la suite. **Ce test n'est pas une garantie** : si `main` bouge encore (d'autres agents y poussent), il faut le refaire juste avant le clic.
+
+**Feuille de réponses oui/non de Matt (inchangée sur le fond, une PR à la fois, dans cet ordre) :**
+
+| # | PR | Tête | Réponse de Matt |
+|---|---|---|---|
+| 1 | #265 catalogue Amazon 3 termes | `50f1d40d` | ☐ oui ☐ non |
+| 2 | #263 | `74976d1c` | ☐ oui ☐ non |
+| 3 | #262 | `a63b8ad0` | ☐ oui ☐ non |
+| 4 | #277 courriel du code (inactif sans secret) | `d2cab302` | ☐ oui ☐ non |
+| 5 | #268 audit ligne 855 (docs) | `0e00de15` | ☐ oui, rafraîchir en brouillon séparé ☐ non |
+| — | #278, #279, #283, #270, #264, `ddf2a72` | — | ne pas fusionner sans demande expresse de Matt (#278 jamais sans lui) |
+
+**Recommandation inchangée :** avant chaque « oui », revérifier (1) la tête de la PR, (2) l'état de `main`, (3) que la CI de la tête est verte. Après chaque fusion : déploiement Coolify « success », `/api/health` = ok + `databaseEngine` postgres; retour arrière par `docs/BASCULE-POSTGRES-2026-12-08.md`.
+
+**Intact :** contenu client, DNS, hébergement, WordPress (`besoinavocat.ca/faq` toujours servi par WordPress), branches des autres, rien fusionné, rien déployé, rien envoyé à Amazon, aucun secret, aucune variable posée.

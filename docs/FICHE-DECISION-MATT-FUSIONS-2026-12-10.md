@@ -223,3 +223,9 @@ Fusion en chaîne 265 → 263 → 262 → 277 sur `main` actuel : sans conflit. 
 - **Rôle de chaque brouillon (rien ne change à l'ordre) :** #285 = brouillon de son auteur, à fusionner seulement après publication par lui et un « oui » de Matt; #282 = réconciliation de #261, à placer **après** #277; #284 = seulement si Matt veut #282 avant #277; #283 = redondant (ne pas fusionner). Ordre inchangé : **#265 → #263 → #262 → #277**, puis le reste, un « oui » de Matt par PR.
 - Production `portail.besoinavocat.ca/api/health` : identique (ok, postgres, amazonBilling true, amazonSandbox false, publicLine false). Rien fusionné, rien déployé, contenu client/DNS/hébergement/WordPress intacts.
 - Après #265 : Amazon (kit à signer par Matt, `.pem` copié par lui, soumission avant 2027-01-04); (855) : `BESOINAVOCAT_MIMT_PUBLIC_NUMBER` + synchronisation du groupe par un avocat de l'équipe.
+
+## Mise à jour n°10 — 2026-12-10 ~16:55 UTC (relecture seule, aucun changement)
+
+`main` = `ce9b6505` (inchangé; les exécutions Coolify récentes sur `main` sont « skipped » : aucun redéploiement). #265 `50f1d40`, #263 `74976d1`, #262 `a63b8ad`, #277 `d2cab30`, #255 `8f8bce4` : têtes inchangées, aucun conflit contre `main` (test local), CI verte (#255 : 5 succès + 1 neutre, maintenant terminée). Production `portail.besoinavocat.ca/api/health` : identique (ok, postgres, amazonSandbox false, publicLine false). Ordre inchangé : #265 → #263 → #262 → #277, un « oui » de Matt par PR.
+
+**Hors de mes gestes (consigne permanente : aucune variable posée, aucun déploiement, aucune soumission) :** poser `BESOINAVOCAT_MIMT_PUBLIC_NUMBER` dans Coolify puis redéployer, signer/soumettre à Amazon. Ces trois actions restent à Matt; le dossier est prêt (`docs/PREUVE-PREPARATION-MIMT-855-ET-ARCHIVE-WORDPRESS-2026-12-10.md`, `docs/AMAZON-PREUVE-LECTURE-SEULE-2026-12-10.md`). Le redéploiement après la variable n'a de sens qu'une fois le numéro confirmé et le portage (855) terminé.

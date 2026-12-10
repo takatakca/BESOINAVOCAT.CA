@@ -95,3 +95,32 @@ Si Matt préfère garder l'ancien ordre (#282 d'abord), **#284** reste prête po
 - #277 : la vérification « qa-sweep » était encore en cours; attendre qu'elle finisse en vert avant le oui. Le neutre de « Cursor Approval Agent » n'est pas bloquant.
 - #285 et #277 ne se touchent pas (fichiers différents).
 - Toute fusion sur `main` redéploie le portail (Coolify) : contrôler `/api/health` (postgres) après chaque fusion.
+
+---
+## Mise à jour n° 3 — 10 décembre 2026, 17 h 30 UTC (CI exacte relue sur GitHub) — **ordre définitif proposé**
+`main` = `ce19c590` (inchangée), 19 PR ouvertes. Rien n'est fusionné.
+
+### État exact des quatre PR relues
+| PR | Tête | État | Vérifications | Ce que ça change |
+|---|---|---|---|---|
+| **#277** | `d2cab30` | publiée (pas brouillon), mergeable, **`clean`** | qa-sweep, platform, chromium, storefront, validate : **5/5 réussies**; « Cursor Approval Agent » neutre (non bloquant) | **Prête.** qa-sweep est terminée en vert. Inactive sans secret. |
+| **#285** | `9d95597` | **brouillon**, mergeable, `clean` | qa-sweep, platform, validate, storefront, chromium : **5/5 réussies** | CI maintenant verte (elle était en cours tout à l'heure) + mon essai local 679/679. Reste **brouillon** : c'est à l'auteur de la publier. |
+| **#270** | `6549216` | brouillon, **en conflit (`dirty`)** | storefront et platform réussies sur sa tête seule; pas de CI de fusion | Audit NO-GO, docs seulement : **ne pas fusionner**. |
+| **#256** | `8ba8f03` (avant : `3cfe53e`) | publiée, **en conflit (`dirty`)** (journal), pas de CI de fusion | seulement « Cursor » neutre | Un seul commit de plus : **docs et journal** (ALERTE finances : 3 preuves de test Stripe encore bloquées). Le code est **identique** à celui de #281 (mêmes 6 fichiers sous `platform/`, mêmes +/−). |
+
+### Conséquence pour #281 (réconciliation de #256)
+Le code de #281 reste exact. Il lui manque seulement le dernier commit de docs/journal de #256. À rafraîchir sur demande (« suivant ») après les fusions précédentes — c'est de toute façon nécessaire, car elle touche le journal. Les 3 preuves de test Stripe restent bloquées (fenêtre Chrome de Matt trop petite pour le Shell Stripe, ou clé de test) : **avant d'accepter #281, Matt relit les montants et tranche** TVQ hors Québec et module 30 $.
+
+### Ordre exact (une PR à la fois, chaque fusion exige le oui de Matt pour cette PR précise)
+1. **#265** — Amazon : Premium mensuel seulement.
+2. **#263** — liens de confidentialité EN/ES en mode Amazon.
+3. **#262** — chargement paresseux de `pg`.
+4. **#277** — courriel du code depuis `avis@besoinavocat.ca` (inactif sans secret). **Avant** la ligne #261 : #277 et #261 modifient tous deux `platform/server.mjs`.
+5. *(optionnel)* **#285** — invitations atomiques : seulement quand l'auteur l'a publiée (sortie du brouillon) et que Matt dit oui.
+6. **#280** (bulle d'aide), **#282** (SMTP seulement, à rebâtir sur #277 : garder les deux blocs de `server.mjs`), **#281** (finances) — brouillons rafraîchis sur le `main` du moment, **une à la fois**; ma méthode : `main` + tête exacte de la PR d'origine, journal en gardant les deux côtés, CI relancée.
+7. Docs : #278 (**jamais sans Matt**), #268, #269.
+
+**Ne pas fusionner / devenues inutiles :** #279 et #283 (contenu désormais dans #277), #284 (bâtie sur l'ancienne tête de #277 : à rafraîchir seulement si Matt préfère l'ordre #282 avant #277), #270 et #264 (brouillons d'audit), le commit `ddf2a72` de ma branche. Rien n'est fermé de mon côté : Matt ou l'auteur décide.
+
+### Après chaque fusion
+Attendre le déploiement Coolify (succès), relire `/api/health` (`status: ok`, `databaseEngine: "postgres"`), puis dire « suivant » pour la PR suivante.

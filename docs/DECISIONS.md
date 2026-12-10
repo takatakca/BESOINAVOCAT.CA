@@ -480,3 +480,15 @@ SQLite et les blobs privés servent au pilote sur un même hôte; les sessions c
 - Les liens « mot de passe oublié » et « inscription » de `/log-in/` mènent au portail; l'action du formulaire de connexion vise le portail.
 - L'adresse d'enregistrement du bandeau de cookies devient la racine du site, sans gestionnaire : l'enregistrement échoue comme en production. `consent-local.js` est supprimé.
 - Limite : noms de variables CSS `--wp-admin-*` et un test de chaîne dans un fichier tiers minifié d'Elementor sont laissés tels quels.
+
+
+## Reprise BesoinAvocat Live — 10 décembre 2026, contrôle ChatGPT GPT-6.2 (mode Chat)
+
+- État PostgreSQL retenu comme acquis selon PR #275/#276 et le journal Drive du 10 décembre 03:50 UTC : /api/health 200 avec databaseEngine=postgres, 81 tables / 12 624 lignes dans le rapport de copie, démarrage sans FAIL. La preuve historique n'est pas remplacée par une nouvelle sonde : l'endpoint /api/health n'était pas accessible depuis l'outil de lecture web pendant cette reprise.
+- PR #258 fermée sans fusion : rapport historique SQLite/ctid supersédé par #271/#275. L'ancien document reste dans l'historique Git.
+- PR #255 et #256 : ouvertes, branches divergentes basées sur d02c556e, respectivement 8 et 4 commits en avance mais 67 derrière main; GitHub signale mergeable=false. Pas de CI fraîche sur les têtes actuellement observées. Réconciliation requise avant fusion.
+- PR #262 : ouverte, 5 contrôles CI réussis sur fb917a3, mais branche 67 commits derrière main et mergeable=false; son patch touche platform/lib/db.mjs, désormais modifié par les PR PostgreSQL #271/#274/#275. Réconcilier sans perdre le chargement paresseux pg ni la colonne ba_rowid.
+- PR #263 : ouverte, mergeable=true et 5 contrôles CI réussis sur 74976d1; elle reste en attente parce que l'ordre demandé la place après #262. Revalider la base et les contrôles au moment de l'intégration.
+- Certification non terminée : le snapshot public récupéré pour la racine du portail affiche « Connexion non activée » (lecture du web datée d'hier); /api/health n'a pas pu être lu depuis cet outil. Cela ne certifie ni le runtime courant ni TAKATAK Auth. Aucun accès utilisateur authentifié, sauvegarde/restauration PostgreSQL, chiffrement des pièces ou parcours réel n'a été certifié dans cette reprise.
+- Aucun code applicatif, secret, variable Coolify, déploiement, paiement, OTP ou donnée de client modifié. Notes de reprise conservées sur la branche documentaire `chatgpt/besoinavocat-live-reprise-2026-12-10` et dans le dossier Drive partagé.
+- Prochaine action autorisée : réconcilier les branches PR avec main en préservant les modifications concurrentes, exécuter CI fraîche et vérifier la fusion/déploiement avant toute certification LIVE. La saisie d'un OTP réel reste réservée au propriétaire.

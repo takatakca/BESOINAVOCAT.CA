@@ -1,3 +1,7 @@
+## Ligne 855 — état de déploiement (2026-12-10 01:24 UTC)
+
+Pas de déploiement/activation certifié. PR #268 head `63d1be7` sans checks requis; Cursor neutral indique solde prépayé épuisé, Actions zéro run. Aucun accès autorisé à Coolify/MIMT ni endpoint health direct depuis un environnement autorisé; ne pas déployer ni payer. `publicLine:true` non confirmé. Portail en instantané non authentifié indique connexion non activée. Garder NON LIVE jusqu'à preuve santé + groupe + appels/voicemail.
+
 ## Ligne 855 — relève 2026-12-09 21:55 UTC
 
 PR #268 toujours ouverte/non fusionnée. Cinq contrôles verts sur l'ancien commit `7d418b5`; le head courant `333e58d` n'a pas ces contrôles, statut combiné pending et Cursor neutral seulement. Attendre les contrôles du dernier commit documentaire. La page du portail récupérable indique « Connexion non activée » et « Non connecté » (instantané non authentifié); `/api/health` n'a pas retourné de JSON dans l'outil de consultation. Dernière mesure projet connue, non revalidée : `publicLine:false`, `telephonyConfigured:true` à 16:25 UTC. Ne pas annoncer LIVE. Pas d'appel réel, pas de paiement, pas de secret/mot de passe, pas de modification fournisseur. Drive désactivé; notes GitHub seulement. Voir [rapport](LIGNE-855-MIMT-2026-12-09.md).

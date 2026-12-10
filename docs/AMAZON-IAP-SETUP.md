@@ -1,5 +1,8 @@
 # Amazon IAP — création des articles, essais et resoumission
 
+> **AVERTISSEMENT — décision propriétaire plus récente (10 décembre 2026).** Cette fiche historique n'est plus exacte pour les SKU proposés. La décision de Matt du 1er décembre est Premium **mensuel seulement**. Le code courant de PR #265 n'offre que `ca.besoinavocat.membre.mensuel`, `ca.besoinavocat.membre.annuel` et `ca.besoinavocat.premium.mensuel`. Ne pas créer ni soumettre le Premium semestriel ou annuel. Voir [préparation de vérification Amazon avec Matt](AMAZON-VERIFICATION-MATT-2026-12-10.md). Aucune soumission, signature ou action console n'est autorisée par cette note.
+
+
 Application : BesoinAvocat (`amzn1.devportal.mobileapp.66649157323e4f3880afa54aa2d082b2`, paquet `ca.besoinavocat.portail`).
 
 **Pourquoi.** Amazon a refusé l'app le 1er décembre 2026 (« Content Policy Validation ») : l'app vendait un

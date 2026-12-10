@@ -142,3 +142,42 @@ et l'accès réseau à api.stripe.com pour la session).
 3. Archiver le produit **Accès avocat (hebdomadaire)** en production.
 4. Écarts 2 (TVQ hors Québec) et 4 (module 30 $ sans facture) : décisions toujours en attente.
 5. Mettre le catalogue de **test** à jour (ancienne grille) si le portail doit un jour tourner avec une clé de test.
+
+
+## Reprise du 10 décembre (10 h 32 HNE) — trois preuves de test toujours bloquées
+
+Notes relues (journal GitHub jusqu'à main ce19c59, journal Drive du 10 décembre) : rien de nouveau côté finances; la
+production est maintenant sur PostgreSQL et `/api/health` annonce toujours FIRST10 10 %.
+
+Nouvel essai à 15:3x UTC : la session Stripe (ALKAO.CA, bac à sable) est toujours ouverte dans le Chrome de Matt, mais la
+fenêtre mesure **279 × 259 px**. La commande de redimensionnement répond « réussi », sans aucun effet. Dans cette
+fenêtre, le Shell Stripe charge sa bannière mais ne crée **aucun champ de saisie**, donc aucune commande ne peut être
+lancée. Le formulaire « Créer un abonnement » du tableau de bord ne remplace pas le Shell : il accepte un coupon mais pas
+un code promotionnel, et la restriction « premier achat seulement » ne serait alors pas testée.
+
+**Geste pour débloquer** (Matt, 10 secondes) : agrandir ou restaurer la fenêtre Chrome du groupe d'onglets Claude, au
+moins 600 × 700 px. Autre voie : une clé `rk_test`/`sk_test` et l'accès réseau à `api.stripe.com` pour la session.
+
+### Commandes prêtes (Shell Stripe, mode test seulement, dans l'ordre)
+
+Preuve 2 — deuxième usage de FIRST10 par le même client (attendu : erreur « premier achat seulement »; le client A a
+payé NHVVVAW2-0002) :
+
+    stripe subscriptions create -d customer=cus_VmThEDSSPcClWj -d "items[0][price]=price_1UkuhxQohqq0wAv0gtdzLpL7" -d "discounts[0][promotion_code]=promo_1UkujHQohqq0wAv0LZExQxRz"
+
+Preuve 3 — essai avocat annulé avant la fin, sans frais (horloge clock_1UkuetQohqq0wAv0dZySYBrQ, maintenant au
+9 janvier 2027) :
+
+    stripe customers create -d test_clock=clock_1UkuetQohqq0wAv0dZySYBrQ -d payment_method=pm_card_visa -d "invoice_settings[default_payment_method]=pm_card_visa" -d "name=Avocat B test finances" -d email=avocat-b@example.test
+    stripe subscriptions create -d customer=<cus_B> -d "items[0][price]=price_1UkuiGQohqq0wAv0avTgXd1b" -d trial_period_days=14 -d "default_tax_rates[0]=txr_1UkugDQohqq0wAv0n2KZ0Knv" -d "default_tax_rates[1]=txr_1UkuhVQohqq0wAv0NmzJTs6F"
+    stripe test_helpers test_clocks advance clock_1UkuetQohqq0wAv0dZySYBrQ -d frozen_time=1799439200    # +5 jours
+    stripe subscriptions cancel <sub_B>
+    stripe test_helpers test_clocks advance clock_1UkuetQohqq0wAv0dZySYBrQ -d frozen_time=1802031200    # +35 jours
+    stripe invoices list -d customer=<cus_B>                                                             # attendu : une seule facture, 0,00 $
+
+Preuve 4 — remboursement d'une facture de test : **seulement si Matt le demande**. Ce serait un remboursement de test de
+NHVVVAW2-0002, sans argent réel. Le chemin réel est le tableau de bord Stripe, puisque le portail n'a pas de bouton de
+remboursement.
+
+Production : rien modifié (Tax ID, pied de facture, archivage du produit hebdomadaire et politique TVQ restent des
+décisions de Matt). Rien fusionné. Aucun achat, aucun paiement réel.

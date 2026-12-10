@@ -229,3 +229,15 @@ PR #265 aligne l'app et le catalogue Amazon sur la décision de Matt « Premium 
 
 
 Mise à jour documentaire postérieure : les notes de recontrôle ont elles-mêmes ajouté des commits à la branche; le HEAD de PR a donc avancé après les résultats CI cités plus haut. Ces cinq workflows SUCCESS appartiennent au commit `f2228b1e6d9fb74b526ac2758386c3460912b697`, et non nécessairement au HEAD courant. Le dernier recontrôle de PR/Actions doit faire foi pour le HEAD courant; une absence de run sur un commit de documentation ne constitue pas un échec fonctionnel, mais aucune CI n'est revendiquée pour ce nouveau SHA.
+
+
+## Reprise accès Coolify/coffre — 2026-12-10 15:25 UTC (10:25 Montréal)
+
+- Relecture préalable des notes de certification GitHub effectuée sur la branche `codex/certification-portal-audit-2026-12-09`; Google Drive demeure `DISABLED_BY_ADMIN` selon l'état déjà vérifié. Aucune nouvelle tentative Drive.
+- PR #270 recontrôlée : OPEN / DRAFT / NOT MERGED; HEAD `b861dc5efa9e723bb2729cb319ed44da7ee82d13`, 23 commits, 7 fichiers. Aucun workflow Actions retourné pour ce HEAD au moment du contrôle. Les cinq SUCCESS historiques restent attachés à l'ancien SHA `f2228b1e6d9fb74b526ac2758386c3460912b697`, pas au HEAD courant.
+- Accès PC/Work : non vérifiable dans l'environnement de cette session. Les seuls outils Browser exposés sont la lecture d'onglets Chat (`list_tabs` / `get_tab_context`); l'outil de pilotage navigateur PC en mode Work (JavaScript) et le mécanisme de transfert vers Work ne sont pas exposés. Il serait inexact de conclure que Coolify ou le coffre sont absents de l'ordinateur de Matt : l'accès local n'a simplement pas pu être inspecté ici.
+- Recherche d'intégrations : aucun connecteur Coolify ni coffre 1Password/Bitwarden disponible dans les outils exposés. TinyFish est proposé comme navigateur cloud, non comme accès au navigateur PC local; il n'a pas été installé ni utilisé, afin de ne pas substituer un autre environnement à la demande PC/Work.
+- En conséquence : aucun accès Coolify/coffre confirmé, aucun SHA runtime, état de déploiement ou statut health nouvellement vérifié; aucun secret/identifiant/cookie lu ou demandé. Aucun test d'authentification lancé, même synthétique, car aucune session d'administration ni compte synthétique contrôlé n'est accessible dans cette session.
+- Travail vérifiable : PR #270 et HEAD recontrôlés; limites d'accès explicitées. Prochaine étape bloquante : Matt/opérateur doit ouvrir Coolify et le coffre dans la session PC/Work autorisée et rendre disponible le pilotage Work. L'opérateur vérifie les variables sans les révéler; ensuite seulement, tests d'identité/tenant/dossier avec comptes et données fictifs, sans mutation de production.
+- Sécurité : aucun merge, déploiement, changement production, achat, paiement, courriel externe, mot de passe, secret ou donnée client. Aucun travail sur Délices d'Aden.
+- Verdict maintenu : **NON CERTIFIÉ — NO-GO**. Courriel « TERMINÉ » non envoyé : preuves critiques manquantes et aucun oui de Matt pour un envoi externe.

@@ -1,3 +1,7 @@
+## Ligne 855 — blocage / éléments requis (2026-12-10 06:27 UTC)
+
+PR #268 head `b32e7eff` : Cursor neutral (solde prépayé épuisé), zéro workflow Actions, statut pending; checks requis absents. Portail en ligne affiche connexion non activée/non connecté; `/api/health` non accessible, `publicLine:true` non démontré. Aucun outil/connexion Coolify/MIMT/Twilio/téléphonie disponible, donc pas de sync groupe ni de tests d'appel/transfert/voicemail. Google Drive `DISABLED_BY_ADMIN`, installation interdite. Pour avancer sans frais : fournir un accès de lecture autorisé à la santé de production et une session MIMT d'avocat d'équipe; puis autoriser un test externe réel supervisé. Sans test réel, pas de certification LIVE. Aucun email TERMINÉ.
+
 ## Ligne 855 — prochaine action sans frais (2026-12-10 01:24 UTC)
 
 Matt autorise l'activation avec les accès existants seulement. PR #268 head `63d1be7` reste pending (Cursor neutral : solde Cursor prépayé épuisé; zéro workflow Actions). Ne pas payer ni recharger. Santé `/api/health` non lisible depuis les accès disponibles; `publicLine:true` non prouvé; dernier état connu `false`. Pas d'accès authentifié Coolify/MIMT ou membre avocat pour synchroniser le groupe. Pas d'appel ni voicemail testé. Attendre des accès existants autorisés / intervention d'un membre connecté; aucun courriel TERMINÉ.

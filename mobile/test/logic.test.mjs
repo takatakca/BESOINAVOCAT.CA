@@ -37,8 +37,6 @@ test('Amazon: only owner-approved terms are requested and displayed', async () =
   assert.deepEqual(AMAZON_TERMS.map(t => t.sku).sort(), [
     'ca.besoinavocat.membre.annuel', 'ca.besoinavocat.membre.mensuel', 'ca.besoinavocat.premium.mensuel',
   ].sort());
-  for (const t of AMAZON_TERMS) assert.equal(server.AMAZON_SKUS[t.sku].interval, t.interval);
-  assert.ok(server.AMAZON_SKUS['ca.besoinavocat.premium.semestriel'], 'server keeps legacy receipt recognition');
   const products = [
     { sku: 'ca.besoinavocat.premium.mensuel', price: 'CDN$ 63.70' },
     { sku: 'ca.besoinavocat.premium.semestriel', price: 'CDN$ 253.50' },

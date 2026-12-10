@@ -193,3 +193,18 @@ Lecture : la mention « unknown » de GitHub est un recalcul transitoire provoqu
 **Recommandation inchangée :** avant chaque « oui », revérifier (1) la tête de la PR, (2) l'état de `main`, (3) que la CI de la tête est verte. Après chaque fusion : déploiement Coolify « success », `/api/health` = ok + `databaseEngine` postgres; retour arrière par `docs/BASCULE-POSTGRES-2026-12-08.md`.
 
 **Intact :** contenu client, DNS, hébergement, WordPress (`besoinavocat.ca/faq` toujours servi par WordPress), branches des autres, rien fusionné, rien déployé, rien envoyé à Amazon, aucun secret, aucune variable posée.
+
+## Mise à jour n°7 — 2026-12-10 ~16:20 UTC (relecture seule contre `main` = `ce9b6505`)
+
+`main` = `ce9b6505` (docs Amazon, 16:09 UTC; commits uniquement documentaires d'autres agents). Les exécutions « Coolify deploy » sur ce commit : plusieurs annulées, deux en attente au moment de la lecture (déclenchées par les pushs d'autres agents, pas par moi).
+
+| PR | Tête (inchangée) | Fusion vs `main` | CI de la tête | Décision de Matt |
+|---|---|---|---|---|
+| #265 | `50f1d40d` | propre (test local) | 11 succès + 1 neutre | ☐ oui ☐ non |
+| #263 | `74976d1c` | propre | 7 succès + 1 neutre | ☐ oui ☐ non |
+| #262 | `a63b8ad0` | propre | 5 succès + 1 neutre | ☐ oui ☐ non |
+| #277 | `d2cab302` | propre | 5 succès + 1 neutre | ☐ oui ☐ non |
+| #268 | `0e00de15` | **conflit** (6 docs de statut + journal) | aucune | ne pas fusionner; rafraîchir en brouillon séparé seulement sur demande |
+| #255 | `9a1e1aa0` | **conflit** (`docs/JOURNAL-AGENTS.md`) | 5 succès + 1 neutre | ne pas fusionner; branche de l'auteur, intouchée |
+
+Fusion en chaîne 265 → 263 → 262 → 277 sur `main` actuel : sans conflit. Les « unknown » de GitHub sont un recalcul transitoire. Ordre inchangé; revérifier tête, `main` et CI juste avant chaque « oui ». Rien fusionné, rien déployé, contenu client/DNS/hébergement/WordPress intacts.

@@ -72,6 +72,58 @@ test('dry run : compte les lignes et les sommes sans toucher à la cible', async
   assert.equal(cases.targetRows, null);
 });
 
+// Source proche du cas réel du 9 décembre 2026 : pages de texte extrait de tailles très variables,
+// insérées avec des identifiants non triés, dont certaines contiennent des caractères NUL.
+const PAGES_DDL = `
+  CREATE TABLE cases (id TEXT PRIMARY KEY, tenantId TEXT NOT NULL, title TEXT NOT NULL) STRICT;
+  CREATE TABLE document_pages (tenantId TEXT NOT NULL, caseId TEXT NOT NULL, documentId TEXT NOT NULL, ordinal INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (tenantId, caseId, documentId, ordinal)) STRICT;
+  CREATE TABLE audit_events (id TEXT PRIMARY KEY, tenantId TEXT NOT NULL, caseId TEXT, action TEXT NOT NULL, details TEXT NOT NULL) STRICT;
+  CREATE TRIGGER IF NOT EXISTS immutable_audit_update BEFORE UPDATE ON audit_events BEGIN SELECT RAISE(ABORT,'audit_is_append_only'); END;
+`;
+const PAGE_COUNT = 600;
+const NUL_EVERY = 25;      // une page sur 25 contient des NUL
+const NUL_PER_PAGE = 3;
+function pageRows() {
+  let state = 20261209;
+  const rows = [{ sql: 'INSERT INTO cases VALUES (?,?,?)', params: ['c1', 'tenant-a', 'Dossier synthétique'] }];
+  for (let index = 0; index < PAGE_COUNT; index++) {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    const length = 10 + (state % 1800);
+    const documentId = `doc-${(index * 7919) % 10007}`;
+    const text = index % NUL_EVERY === 0 ? `a\u0000b\u0000c\u0000${'x'.repeat(length)}` : 'x'.repeat(length);
+    rows.push({ sql: 'INSERT INTO document_pages VALUES (?,?,?,?,?)', params: ['tenant-a', 'c1', documentId, index + 1, text] });
+    rows.push({ sql: 'INSERT INTO audit_events VALUES (?,?,?,?,?)', params: [`e-${(index * 104729) % 1000003}-${index}`, 'tenant-a', 'c1', 'document.added', JSON.stringify({ n: index, pad: 'p'.repeat(length % 900) })] });
+  }
+  return rows;
+}
+async function pagesFixture(t) {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ba-migrate-pages-'));
+  t.after(async () => { await rm(dir, { recursive: true, force: true }); });
+  return {
+    dossiers: buildSource(dir, 'platform.sqlite', PAGES_DDL, pageRows()),
+    sessions: buildSource(dir, 'sessions.sqlite', SESSIONS_DDL, []),
+    intakes: buildSource(dir, 'intake.sqlite', INTAKES_DDL, []),
+  };
+}
+const NUL_PAGES = Math.ceil(PAGE_COUNT / NUL_EVERY);
+
+test('dry run : les caractères NUL à retirer sont comptés par table et par colonne', async t => {
+  const sources = await pagesFixture(t);
+  const result = await migrate({ ...sources, databaseUrl: PG_URL || 'postgres://127.0.0.1:5432/ba_pg_test', execute: false });
+  assert.equal(result.totalRows, 1 + PAGE_COUNT * 2);
+  assert.equal(result.nulCharactersRemoved, NUL_PAGES * NUL_PER_PAGE);
+  const pages = result.bases[0].tables.find(table => table.table === 'document_pages');
+  assert.deepEqual(pages.nulRemoved, { text: { rows: NUL_PAGES, characters: NUL_PAGES * NUL_PER_PAGE } });
+  assert.deepEqual(result.bases[0].tables.find(table => table.table === 'audit_events').nulRemoved, {});
+  const text = summary(result);
+  assert.match(text, new RegExp(`Caractères NUL retirés: ${NUL_PAGES * NUL_PER_PAGE}`, 'u'));
+  assert.match(text, new RegExp(`NUL retirés dans document_pages\\.text: ${NUL_PAGES * NUL_PER_PAGE} caractère\\(s\\) sur ${NUL_PAGES} ligne\\(s\\)`, 'u'));
+  // Le fichier source n'est jamais modifié : les NUL y sont toujours.
+  const source = new DatabaseSync(sources.dossiers, { readOnly: true });
+  try { assert.equal(source.prepare("SELECT COUNT(*) AS n FROM document_pages WHERE instr(text, char(0)) > 0").get().n, NUL_PAGES); }
+  finally { source.close(); }
+});
+
 if (PG_URL) {
   test('copie réelle : lignes, sommes, ordre rowid, séquences et déclencheurs', async t => {
     const { dossiers, sessions, intakes } = await fixture(t);
@@ -102,5 +154,46 @@ if (PG_URL) {
     assert.equal(second.ok, true);
     assert.equal(second.totalRows, 8);
     for (const base of second.bases) for (const table of base.tables) assert.equal(table.targetRows, table.rows);
+  });
+
+  test('copie réelle sur plusieurs pages : ordre d\'insertion gardé, NUL retirés, journal en ajout seul', async t => {
+    const sources = await pagesFixture(t);
+    const result = await migrate({ ...sources, databaseUrl: PG_URL, execute: true });
+    assert.equal(result.ok, true);
+    assert.equal(result.totalRows, 1 + PAGE_COUNT * 2);
+    assert.equal(result.nulCharactersRemoved, NUL_PAGES * NUL_PER_PAGE);
+    for (const base of result.bases) for (const table of base.tables) {
+      assert.equal(table.targetRows, table.rows);
+      assert.equal(table.targetSha256, table.sha256);
+    }
+    const source = new DatabaseSync(sources.dossiers, { readOnly: true });
+    const db = createDatabase({ databaseUrl: PG_URL });
+    try {
+      // Même ordre que `ORDER BY rowid` dans SQLite, pour le journal (chaîne du sceau) et pour les pages.
+      const sourceEvents = source.prepare('SELECT id FROM audit_events ORDER BY rowid').all().map(r => r.id);
+      const targetEvents = (await db.prepare('SELECT id FROM audit_events WHERE tenantId=? AND caseId=? ORDER BY rowid').all('tenant-a', 'c1')).map(r => r.id);
+      assert.deepEqual(targetEvents, sourceEvents);
+      const sourcePages = source.prepare('SELECT ordinal FROM document_pages ORDER BY rowid').all().map(r => r.ordinal);
+      const targetPages = (await db.prepare('SELECT ordinal FROM document_pages ORDER BY rowid').all()).map(r => r.ordinal);
+      assert.deepEqual(targetPages, sourcePages);
+      // Le texte copié est celui de la source moins les NUL, rien d'autre.
+      const sourceText = source.prepare('SELECT text FROM document_pages WHERE ordinal=1').get().text;
+      const targetText = (await db.prepare('SELECT text FROM document_pages WHERE ordinal=?').get(1)).text;
+      assert.equal(sourceText.split('\u0000').length - 1, NUL_PER_PAGE);
+      assert.equal(targetText, sourceText.replaceAll('\u0000', ''));
+      // Un événement ajouté après la copie se place en dernier (la séquence d'ordre est recalée).
+      await db.prepare('INSERT INTO audit_events VALUES (?,?,?,?,?)').run('e-apres-copie', 'tenant-a', 'c1', 'audit.sealed', '{}');
+      const last = await db.prepare('SELECT id FROM audit_events ORDER BY rowid DESC LIMIT 1').get();
+      assert.equal(last.id, 'e-apres-copie');
+      assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM audit_events').get()).n, PAGE_COUNT + 1);
+      // Le déclencheur d'ajout seul est actif.
+      await assert.rejects(db.prepare("UPDATE audit_events SET action='x' WHERE id='e-apres-copie'").run());
+    } finally { source.close(); await db.close(); }
+    // Rejouable : une seconde passe redonne exactement les mêmes sommes.
+    const second = await migrate({ ...sources, databaseUrl: PG_URL, execute: true });
+    assert.equal(second.ok, true);
+    for (const [index, base] of second.bases.entries()) for (const [position, table] of base.tables.entries()) {
+      assert.equal(table.targetSha256, result.bases[index].tables[position].targetSha256);
+    }
   });
 }

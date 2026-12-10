@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { HttpError, checkFileContent, checkFileName, externalIdentifier, identifier, invalid } from './validation.mjs';
 import { createCorpusSupport } from './corpus.mjs';
 import { createStructuredSearch } from './search.mjs';
-import { createDatabase } from './db.mjs';
+import { createDatabase, stripNul } from './db.mjs';
 import { SEAL_OVERHEAD as SEAL_OVERHEAD_BYTES, isSealed, openBlob, sealBlob } from './blob-crypto.mjs';
 
 const now = () => new Date().toISOString();
@@ -280,7 +280,7 @@ export function createStore({ dbPath, blobDir, blobKey = null, databaseUrl = nul
         await sql('INSERT INTO documents VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
           id, user.tenantId, caseId, previous?.rootDocumentId || id, value.versionOf,
           previous ? previous.versionNumber + 1 : 1, value.name, value.mimeType, hash, value.bytes.length,
-          value.sourceType, value.sourceReference, value.extractedText, value.reviewStatus, createdAt, user.subject,
+          value.sourceType, value.sourceReference, stripNul(value.extractedText), value.reviewStatus, createdAt, user.subject,
         );
         await audit(user, caseId, 'document.version_added', id, { sha256: hash, versionOf: value.versionOf, reviewStatus: value.reviewStatus });
         return publicDocument(await sql('SELECT * FROM documents WHERE id=? AND tenantId=? AND caseId=?').get(id, user.tenantId, caseId));

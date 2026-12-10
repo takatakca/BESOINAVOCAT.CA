@@ -301,3 +301,13 @@ Rien fusionné, rien déployé, rien envoyé à Amazon, aucun secret; contenu cl
 **Conséquence pour Matt :** poser la variable seule ne rendra **pas** la ligne publique : `publicLine` ne passe à true que si (1) le numéro est valide, (2) une équipe existe (`BESOINAVOCAT_TEAM_MEMBERS` ou avocats inscrits) et (3) MIMT a accepté le groupe pour ce numéro (bouton « Synchroniser le groupe »). Production `/api/health` aujourd'hui : `telephonyConfigured` true, `publicLine` false (inchangé). Ordre sûr après le portage : poser la variable → redéployer → un avocat de l'équipe clique « Synchroniser le groupe » → vérifier `publicLine` true → appel d'essai au (855) 3-AVOCAT.
 
 Rien fusionné, rien déployé, rien posé, rien envoyé; aucun secret; contenu client/DNS/hébergement/WordPress intacts.
+
+## Mise à jour n°17 — 2026-12-10 18:18 UTC (`main` a avancé d'un commit documentaire)
+
+`main` = **`1cc63acd`** (était `ce9b6505`) : un seul commit d'avance, « docs: record documentary review status without sensitive evidence », qui ajoute `docs/BAR-SORA-DEMANDES-2026-12-10.md`. Aucun code, aucun contenu client. Les exécutions « Coolify deploy » de 18:14 et 18:15 UTC se sont terminées en **success** (déploiements déclenchés par les pushs d'autres agents, pas par moi) et `/api/health` reste ok / postgres / amazonSandbox false / publicLine false.
+
+**Chaîne revérifiée contre `1cc63acd`** (copie jetable, rien poussé) : #265 `50f1d40`, #263 `74976d1`, #262 `a63b8ad`, #277 `d2cab30` : aucun conflit un à un ni en chaîne; CI des têtes inchangée et verte (11+1, 7+1, 5+1, 5+1); #285 `9af6b03` : sans conflit, CI 5/5. 19 PR ouvertes, mêmes têtes. Le tableau d'ordre de la mise à jour n°15 reste valable; seule la mention « `main` = `ce9b6505` » devient « `1cc63acd` » (le contrôle 2 d'avant clic se fait contre ce nouveau `main`).
+
+**Rappel : tout commit sur `main`, même documentaire, peut redéployer.** C'est normal, mais c'est une raison de plus de faire les fusions une à une et de relire `/api/health` après chacune.
+
+**Amazon / (855)** : inchangés (kit à signer après #265; variable MIMT, redéploiement, « Synchroniser le groupe », `publicLine` true, appel d'essai — gestes de Matt). Rien fusionné, rien déployé par moi, aucun secret; contenu client/DNS/hébergement/WordPress intacts.

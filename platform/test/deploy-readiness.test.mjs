@@ -118,8 +118,9 @@ test('Amazon purchases report the shared key by name only and warn while the tes
   const secret = 'amazonsharedhiddenvalue0123456789';
   const on = report(await readiness({ ...env, BESOINAVOCAT_AMAZON_SHARED_SECRET: secret }));
   assert.match(on, /OK +amazon +Amazon shared key is set/u);
-  for (const sku of ['ca.besoinavocat.membre.annuel', 'ca.besoinavocat.membre.mensuel', 'ca.besoinavocat.premium.mensuel', 'ca.besoinavocat.premium.semestriel']) assert.ok(on.includes(sku), sku);
-  assert.ok(!on.includes('ca.besoinavocat.premium.annuel'), 'the term above the Amazon price cap is not listed');
+  for (const sku of ['ca.besoinavocat.membre.annuel', 'ca.besoinavocat.membre.mensuel', 'ca.besoinavocat.premium.mensuel']) assert.ok(on.includes(sku), sku);
+  assert.ok(!on.includes('ca.besoinavocat.premium.semestriel'), 'the legacy semi-annual SKU is recognized for old receipts only, not offered');
+  assert.ok(!on.includes('ca.besoinavocat.premium.annuel'), 'the legacy annual SKU is recognized for old receipts only, not offered');
   assert.doesNotMatch(on, /hidden|SANDBOX/u);
   assert.match(fails(await readiness({ ...env, BESOINAVOCAT_AMAZON_SHARED_SECRET: 'short' }))[0].message, /is not usable/u);
   const sandbox = await readiness({ ...env, BESOINAVOCAT_AMAZON_SHARED_SECRET: secret, BESOINAVOCAT_AMAZON_RVS_SANDBOX: 'true' });

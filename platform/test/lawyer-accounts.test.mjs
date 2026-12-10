@@ -289,3 +289,21 @@ test('invitations are tenant-bound, revocable, rate-limited, and the page is ser
   assert.ok(html.includes('avocat.js'));
   assert.equal((await f.request('/api/lawyer/me')).status, 401, 'no session, no space');
 });
+
+
+test('one invitation grants access to at most one of two concurrent lawyers', async t => {
+  const f = await fixture(t);
+  const first = await f.signup();
+  const second = await f.signup('inconnu@example.test', { name: 'Me Second', barNumber: '654321-7', firm: 'Cabinet Second' });
+  const created = await f.request('/api/cases', { method: 'POST', token: 'client', body: { title: 'Synthetic race', reference: 'RACE' } });
+  assert.equal(created.status, 201, created.text);
+  const id = created.json.case.id;
+  const invite = await f.request(`/api/cases/${id}/invitations`, { method: 'POST', token: 'client', body: {} });
+  assert.equal(invite.status, 201, invite.text);
+  const results = await Promise.all([first, second].map(({ cookie }) => f.request('/api/lawyer/join', { method: 'POST', cookie, body: { code: invite.json.code } })));
+  assert.deepEqual(results.map(x => x.status).sort(), [200, 404]);
+  const access = await Promise.all([first, second].map(({ cookie }) => f.request(`/api/cases/${id}`, { cookie })));
+  assert.deepEqual(access.map(x => x.status).sort(), [200, 404]);
+  const events = await f.app.store.db.prepare("SELECT action FROM audit_events WHERE caseId=? AND action='invitation.accepted'").all(id);
+  assert.equal(events.length, 1);
+});

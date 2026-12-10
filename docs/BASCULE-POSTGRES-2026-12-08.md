@@ -191,3 +191,40 @@ Deux déploiements du portail (poussées de documentation d'autres fils sur `mai
 3. **`DATABASE_URL`** saisie par Matt dans Coolify (l'agent ne saisit pas de mot de passe), puis redémarrage.
 4. Contrôles : `/api/health` = `postgres`; connexion; lecture d'un dossier et d'une pièce; recherche; vérification d'un sceau; dépôt d'une pièce d'essai.
 5. Repli : retirer `DATABASE_URL`, redémarrer. SQLite gardé 7 jours. Supprimer `pg-url` à la fin (accord de Matt).
+
+---
+
+# 10 décembre 2026 (01:00–02:15 UTC) — PR 271 fusionnée et déployée, COPIE FINALE VÉRIFIÉE. Il ne reste que `DATABASE_URL` (saisie par Matt), le redémarrage et les contrôles
+
+Ordre de Matt du 9 décembre (20:01 HNE) : lire la seconde passe, résoudre le conflit de la PR 271, la fusionner, copie finale après le déploiement, puis `DATABASE_URL` (saisie par Matt), puis contrôles.
+
+| Étape | Résultat vérifié |
+|---|---|
+| Seconde passe de la répétition (`final-09-2207/copie-4.txt`) | code 0, 81 tables « sha256 OK », 0 différence, identique à `copie-3.txt` (`cmp`) |
+| Conflit de la PR 271 | résolu par l'auteur : journal seulement, deux côtés gardés, aucune ligne de `main` perdue; code inchangé depuis `4e6802c` |
+| CI de la PR 271 sur `ca5bf67` | validate, storefront, chromium, platform (PostgreSQL réel), qa-sweep : verts |
+| Fusion de la PR 271 | faite à 01:2x UTC sur ordre de Matt : `main` = `a6fc15d` |
+| Déploiement Coolify de `a6fc15d` | « Success » (7 min 05 s); `/api/health` ensuite : `status: ok`, production, `databaseEngine: "sqlite"` |
+| Image en service | contient le correctif (`ba_rowid` et `BIGINT` dans `lib/db.mjs`, `ORDER_COLUMN` dans l'outil) — vérifié dans le conteneur à 02:06 UTC |
+| **Instantané final** (02:06 UTC) | `/data/migration-2026-12-08/final-10-0206/`, `integrity_check` ok ×3 |
+| **Essai à blanc** (outil de l'image) | code 0 — 81 tables, **12 624 lignes**, 2 166 caractères NUL à retirer |
+| **Copie finale, passe 1 et passe 2** (outil de l'image, fin à 02:11:53 UTC) | code 0 les deux fois — **81 tables « sha256 OK », 0 différence, 12 624 lignes, 2 166 NUL retirés** (1 083 dans `document_pages.text` sur 98 lignes, 1 083 dans `search_folded_pages.body`); rapports identiques (`cmp`) : `copie-1.txt`, `copie-2.txt`, `etat.txt` |
+| `DATABASE_URL` | **absente** (revérifiée à 02:11 UTC). Production toujours sur SQLite |
+
+La somme de contrôle est calculée dans l'ordre de `ba_rowid` côté PostgreSQL contre l'ordre `rowid` de la source : contenu et ordre de chaque table prouvés, journal compris.
+
+## État de PostgreSQL
+
+`besoinavocat_production` contient la copie complète de l'instantané de **02:06 UTC le 10 décembre**. Toute écriture faite dans SQLite après 02:06 UTC n'y est pas. Entre 22:07 et 02:06 UTC, une seule ligne s'était ajoutée (12 623 → 12 624).
+
+## Ce qui reste — dans cet ordre
+
+1. **Matt saisit `DATABASE_URL`** dans Coolify (`besoinavocat-portail` → Environment Variables, même URL que dans `pg-url`, portée Runtime) et enregistre. L'agent ne saisit pas de mot de passe. **Attention : dès que la variable est enregistrée, le prochain déploiement (toute poussée sur `main`, par n'importe quel fil) bascule le portail.** Prévenir l'agent aussitôt.
+2. **Contrôle de fraîcheur par l'agent, avant le redémarrage** : si SQLite a reçu des écritures depuis 02:06 UTC, refaire instantané + deux passes (5 minutes) pour qu'aucune ligne ne manque.
+3. **Redémarrage** (Redeploy), puis contrôles : `/api/health` = `databaseEngine: "postgres"`; connexion; lecture d'un dossier et d'une pièce; recherche; vérification d'un sceau.
+4. **Repli** : retirer `DATABASE_URL`, redéployer — le portail repart sur SQLite. Fichiers SQLite gardés 7 jours après la bascule vérifiée; rien n'est supprimé sans accord de Matt.
+5. À la fin : supprimer `pg-url` (mot de passe) du volume avec l'accord de Matt; PR 262 (pg chargé à la demande) à rebaser sur `main`, elle touche `lib/db.mjs`.
+
+## Volume `/data/migration-2026-12-08/`
+
+`essai-2126/`, `final-09-0708/`, `final-09-1347/`, `final-09-2207/` (répétitions), **`final-10-0206/` (copie finale)**, `outil-d50b071/`, `outil-4e6802c/`, `migrate-tri.mjs` (outils de répétition, devenus inutiles), `pg-url`.

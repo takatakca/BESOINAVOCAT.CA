@@ -43,7 +43,10 @@ if (PG_URL) {
     async function boot() {
       const port = await freePort();
       const child = spawn(process.execPath, [SERVER], { cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
-        env: { PATH: process.env.PATH, HOST: '127.0.0.1', PORT: String(port), DATABASE_URL: url.href, DATABASE_PATH: path.join(root, 'platform.sqlite'), BLOB_DIR: path.join(root, 'blobs') } });
+        // Comme en production : le module des demandes (intake) est actif. C'est lui qui a fait
+        // planter le démarrage du 10 décembre 2026 (INSERT OR IGNORE passé par exec).
+        env: { PATH: process.env.PATH, HOST: '127.0.0.1', PORT: String(port), DATABASE_URL: url.href, DATABASE_PATH: path.join(root, 'platform.sqlite'), BLOB_DIR: path.join(root, 'blobs'),
+          BESOINAVOCAT_INTAKE_ALLOWED_ORIGINS: '["https://besoinavocat.ca"]' } });
       children.push(child);
       let out = '';
       child.stdout.on('data', chunk => { out += chunk; });
@@ -51,10 +54,18 @@ if (PG_URL) {
       const deadline = Date.now() + 30000;
       for (;;) {
         if (child.exitCode !== null) throw new Error(`le serveur s'est arrêté (${child.exitCode}) :\n${out}`);
+        let health = null;
         try {
           const response = await fetch(`http://127.0.0.1:${port}/api/health`);
-          if (response.status === 200) return { child, health: await response.json() };
+          if (response.status === 200) health = await response.json();
         } catch {}
+        if (health) {
+          // Le schéma est créé après l'ouverture du port : le serveur doit encore être en vie ensuite.
+          await new Promise(resolve => setTimeout(resolve, 3000));
+          if (child.exitCode !== null) throw new Error(`le serveur s'est arrêté après le démarrage (${child.exitCode}) :\n${out}`);
+          assert.doesNotMatch(out, /syntax error|ERR_UNHANDLED_REJECTION|UnhandledPromiseRejection/iu, out);
+          return { child, health };
+        }
         if (Date.now() > deadline) throw new Error(`pas de réponse de /api/health :\n${out}`);
         await new Promise(resolve => setTimeout(resolve, 200));
       }
@@ -62,6 +73,7 @@ if (PG_URL) {
     const first = await boot();
     assert.equal(first.health.status, 'ok');
     assert.equal(first.health.databaseEngine, 'postgres');
+    assert.equal(first.health.intakeConfigured, true);
     const client = new pg.Client({ connectionString: url.href });
     await client.connect();
     try {
@@ -84,6 +96,9 @@ if (PG_URL) {
       assert.equal(second.health.databaseEngine, 'postgres');
       const again = await list();
       assert.deepEqual(tables.filter(table => !again.includes(table)), [], 'aucune table perdue au redémarrage');
+      // La ligne écrite par INSERT OR IGNORE au démarrage existe, une seule fois, après deux démarrages.
+      assert.ok(tables.includes('ba_intake_meta'));
+      assert.deepEqual((await client.query("SELECT value FROM ba_intake_meta WHERE name='schema_version'")).rows, [{ value: '3' }]);
     } finally { await client.end(); }
   });
 }

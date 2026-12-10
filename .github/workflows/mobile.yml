@@ -1,8 +1,6 @@
 name: Application native (iOS + Android)
-# Builds the native BesoinAvocat app in mobile/ for free on GitHub: type check, JavaScript bundle, an Android test APK
-# and AAB, and an iOS simulator build that proves the iPhone app compiles. No secret is used: the Android files are
-# signed with the throwaway debug key, for testing only. The store kit (besoinavocat-store-kit) is signed on the
-# owner's PC with one double-click (mobile/store-kit/SIGNER.bat); the key never comes to GitHub (mobile/README.md).
+# Builds unsigned native test binaries and a store kit. CI must not sign any package or create/use keys or PEM files.
+# Production signing and Amazon's public key remain owner-controlled and outside GitHub Actions.
 on:
   push:
     branches: [main, 'claude/**']
@@ -100,14 +98,6 @@ jobs:
           cp ../out/BesoinAvocat-native-unsigned-for-play.aab ../kit/BesoinAvocat-a-signer.aab
           cp "$(ls "$ANDROID_HOME"/build-tools/*/lib/apksigner.jar | sort -V | tail -1)" ../kit/apksigner.jar
           cp store-kit/SIGNER.bat store-kit/SIGNER.ps1 store-kit/LISEZ-MOI.txt ../kit/
-      - name: Check the kit's signing commands with a throwaway key
-        working-directory: kit
-        run: |
-          keytool -genkeypair -keystore /tmp/t.keystore -alias t -keyalg RSA -keysize 2048 -validity 2 -storepass testpass123 -keypass testpass123 -dname CN=test
-          TK_STORE_PASS=testpass123 TK_KEY_PASS=testpass123 jarsigner -keystore /tmp/t.keystore -storepass:env TK_STORE_PASS -keypass:env TK_KEY_PASS -sigalg SHA256withRSA -digestalg SHA-256 -signedjar /tmp/t.aab BesoinAvocat-a-signer.aab t
-          jarsigner -verify /tmp/t.aab | grep -q 'jar verified'
-          TK_STORE_PASS=testpass123 TK_KEY_PASS=testpass123 java -jar apksigner.jar sign --ks /tmp/t.keystore --ks-key-alias t --ks-pass env:TK_STORE_PASS --key-pass env:TK_KEY_PASS --out /tmp/t.apk BesoinAvocat-a-signer.apk
-          java -jar apksigner.jar verify --print-certs /tmp/t.apk | grep -q 'CN=test'
       - uses: actions/upload-artifact@v4
         with:
           name: besoinavocat-store-kit

@@ -140,3 +140,24 @@ Quatre demandes. Rien n'a été payé, signé ou accepté.
   - **Par produit, expéditeur « BesoinAvocat »** :
     - activer le *Send Email Hook* de Supabase : un point d'entrée de TAKATAK V1 choisit la marque et l'envoie par le SMTP du produit (pour BesoinAvocat, `avis@besoinavocat.ca`, déjà en service);
     - côté portail, ajouter à `/auth/v1/otp` un repère de produit (`redirect_to` vers le portail, ou `data.product`). Ce changement d'une ligne est à faire seulement quand le crochet existe, en accord avec le propriétaire de l'identité.
+
+## 10 décembre 2026 : décision de Matt sur l'expéditeur, et revérification
+
+**Expéditeur par produit (D-060), livré côté BesoinAvocat.**
+- Route `POST /api/auth/email-hook` : envoi du code depuis « BesoinAvocat » <avis@besoinavocat.ca>, par le SMTP du portail, avec l'objet en français d'abord.
+- La demande de code porte l'origine du portail.
+- `/api/health` indique l'expéditeur utilisé (`codeEmailSender`).
+- Tout est inactif sans `BESOINAVOCAT_AUTH_EMAIL_HOOK_SECRET`.
+- Reste au propriétaire de l'identité TAKATAK : le routeur, le crochet Supabase et le secret. Détail : [COURRIEL-CODE-PAR-PRODUIT.md](COURRIEL-CODE-PAR-PRODUIT.md).
+
+**Étape client, revérifiée à 06:06 UTC.**
+- Le journal d'identité montre `/auth/v1/verify` 200 le 9 décembre à 22:59:59 UTC, puis `user_signedup` et une connexion par code pour le compte de test. L'inscription est donc réelle et confirmée; une personne a tapé le code.
+- Aucune connexion depuis. Le navigateur infonuagique a été remplacé et n'a pas de session.
+- Le dossier de test, le forfait et FIRST10 dans Stripe Checkout attendent une connexion par code, que **Matt doit taper en personne**.
+
+**FIRST10 dans Stripe, revérifié à 06:08 UTC.**
+- Le connecteur Stripe est maintenant relié, mais il ne voit que le compte « takatak.ca ».
+- Ce compte n'a aucun coupon, aucun code promotionnel et aucun produit BesoinAvocat. Ce n'est pas le compte du portail : selon les notes, c'est le Stripe ALKAO.CA.
+- La restriction « première transaction » reste à lire quand le compte Stripe de BesoinAvocat sera relié au connecteur.
+
+**Carte avocat** : inchangé, aucune session avocat active (consigné le 9 décembre).

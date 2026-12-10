@@ -1,3 +1,7 @@
+## Ligne 855 — garde de déploiement (2026-12-10 06:27 UTC)
+
+Aucun déploiement ni activation certifié. PR #268 head `b32e7eff` : Cursor neutral (solde prépayé épuisé), aucun workflow Actions, statut pending. Portail public en ligne affiche « Connexion non activée » / « Non connecté »; endpoint `/api/health` inaccessible, `publicLine:true` non prouvé. Pas d'accès Coolify/MIMT/Twilio dans les intégrations disponibles. Ne pas déployer, payer ou annoncer LIVE. Certification conditionnée à la santé réelle, sync du groupe et tests réels d'appel/transfert/voicemail. Drive désactivé par admin.
+
 ## Ligne 855 — état de déploiement (2026-12-10 01:24 UTC)
 
 Pas de déploiement/activation certifié. PR #268 head `63d1be7` sans checks requis; Cursor neutral indique solde prépayé épuisé, Actions zéro run. Aucun accès autorisé à Coolify/MIMT ni endpoint health direct depuis un environnement autorisé; ne pas déployer ni payer. `publicLine:true` non confirmé. Portail en instantané non authentifié indique connexion non activée. Garder NON LIVE jusqu'à preuve santé + groupe + appels/voicemail.

@@ -75,3 +75,68 @@ Décisions de Matt reçues : **mode invité tel quel** (l'avocat prévisualise s
 - Contrôles : vérification orthographique automatique (dictionnaires Hunspell en_CA et es) sans faute restante, hors noms propres, termes français et mots techniques valides; même structure que le français section par section (puces, passages en gras, chiffres), garantie par un nouveau test.
 
 **Reste aux sessions qui ont l'accès authentifié** (je ne tape ni mot de passe ni code reçu par courriel en production) : voir, avec une session d'avocat en production, le dossier réel offert le 8 décembre (Affaires et entreprises : titre, résumé, nombre de pièces, aucune pièce avant acceptation); un essai d'inscription réelle de bout en bout (code reçu par SMTP).
+
+## Vérifications du 9 décembre 2026, après-midi et soir
+
+Consigne de Taktak, reçue à 22:01 UTC : finir tout ce qui se vérifie sans taper de code ni de carte, et consigner les deux blocages. Je ne tape ni code reçu par courriel ni numéro de carte en production. Je n'ai créé aucun compte avocat d'essai.
+
+**1. Politiques EN et ES, et sélecteur de langue (22:03–22:08 UTC)** — vérifié, sans session :
+- `/privacy`, `/privacidad` et `/confidentialite` répondent 200. Chacune est identique octet pour octet au fichier de `main` (`809d16b`) : 15 891, 17 364 et 17 932 octets, empreintes SHA-256 `ae4c0347f01c0576…`, `b4f465f1139422ca…` et `1ebe961927dc9624…`. Ces trois pages n'ont pas changé depuis la relecture de `938bac5`. Le générateur `scripts/legal-pages.py` reproduit exactement les trois fichiers.
+- Sélecteur FR/EN/ES sur les 15 pages publiques (`/`, `/?lang=en`, `/?lang=es`, `/avocat`, `/aide`, `/confidentialite`, `/privacy`, `/privacidad`, `/conditions`, `/forfaits`, `/demande`, `/avocats`, `/suppression-compte`, `/securite`, `/invitation`). Chaque lien de langue a reçu un vrai clic, au bureau (1440 px) et au téléphone (390 px), puis la langue affichée a été lue : **90 clics sur 90 affichent la langue demandée**. Les pages sans traduction mènent à l'accueil dans la langue choisie; `/privacy`, `/privacidad` et `/confidentialite` mènent l'une à l'autre.
+- Page en plus, hors des 15 : sur `/aide/zoom`, le premier lien « EN » saute à la section anglaise de la même page (`#en`, balisée `lang="en"`). Le lien EN du sélecteur du haut mène à `/?lang=en`. C'est le comportement voulu, pas une erreur.
+
+**2. Inscription client réelle** — menée jusqu'à l'étape du code, deux fois :
+- 13:46 UTC, puis 22:08 UTC : formulaire « Créer mon compte » en français (nom, alias + de la boîte Gmail du propriétaire, case « J'ai compris » cochée), puis « Créer mon tableau de bord ». Le portail passe à l'étape 2 : « Un code vous a été envoyé par courriel… », adresse utilisée affichée, champ « Code reçu par courriel » et bouton « Ouvrir mon tableau de bord ».
+- **Courriel du code reçu les deux fois, en boîte de réception (pas en pourriel)**, à 13:46:14 et 22:08:53 UTC, dans les secondes qui suivent la demande. Lu dans Gmail, en lecture seule.
+- **Ça s'arrête là : une personne doit taper le code** dans « Code reçu par courriel ». Le code de 13:46 n'a pas été tapé et a expiré. Celui de 22:08 attend.
+- **FIRST10, vérifié jusqu'à la limite atteignable sans session** :
+  - `/api/health` (22:09 UTC) annonce `welcomeOffer` = `{percent: 10, code: "FIRST10"}`.
+  - La fenêtre d'accueil (22:11 UTC) s'ouvre vers 16 s en fr-CA, en-US et es-MX. Elle annonce « 10 % » et FIRST10. « Créer mon dossier » ouvre l'inscription.
+  - Le paiement lui-même exige une session : `POST /api/billing/checkout` sans session répond 401 `UNAUTHENTICATED`.
+  - Dans le code de `main`, la session Stripe Checkout est créée avec `allow_promotion_codes: 'true'` (`platform/lib/billing.mjs`). C'est là que le client tape FIRST10.
+  - **Non vérifié** : que FIRST10 retire bien 10 % dans Stripe Checkout. Il faut une session client, donc le code tapé par une personne, puis aller jusqu'à Stripe sans payer.
+- Friction relevée, hors de ce dépôt : le courriel du code arrive de « TAKATAK » <noreply@mimt.ca>, avec l'objet en anglais seulement (« Confirm your email address »). Le corps est bilingue (« Your code / Votre code »). Un client francophone qui s'inscrit à BesoinAvocat peut ne pas le reconnaître. Le gabarit vit chez le fournisseur d'identité, pas dans ce dépôt. Proposition à son propriétaire : nom d'expéditeur « BesoinAvocat » et objet en français d'abord.
+
+**3. Carte avocat du dossier réel offert le 8 décembre — BLOQUÉ, une personne doit décider** :
+- En production, un avocat ne voit les dossiers offerts qu'avec un essai ou un abonnement actif :
+  - `requireLawyerAccess` dans `platform/server.mjs` est appelé par `GET /api/lawyer/ready-cases`;
+  - sans abonnement actif, la route répond 402 `PAYMENT_REQUIRED`, avec « Activez vos 14 jours gratuits… entrez votre carte chez Stripe ».
+- L'essai de 14 jours exige une carte : `CARD_TRIAL = true` dans `platform/lib/pricing.mjs`, et `cardRequired` dans `platform/lib/membership.mjs`. L'accueil en ligne l'annonce aussi : « 14 jours gratuits avec carte, puis 3 600 $ par année ou 450 $ par mois ».
+- Sans session, `GET /api/lawyer/ready-cases` répond 401.
+- Je ne crée pas de compte d'essai et n'entre aucune carte, selon la consigne du 9 décembre.
+- Il faut l'une ou l'autre :
+  - une session avec un compte avocat **déjà actif**, domaine « Affaires et entreprises » coché ou aucun domaine coché, pour lire la carte sans accepter le dossier;
+  - une décision humaine d'ouvrir un essai avec carte, puis de l'annuler avant 14 jours.
+- Ce qui est déjà prouvé localement le 8 décembre : la carte montre le titre, le domaine, le résumé et le nombre de pièces, sans aucun nom de pièce avant l'acceptation.
+
+## Ordre de Matt du 9 décembre (22:39 UTC) : activer sans payer ni signer
+
+Quatre demandes. Rien n'a été payé, signé ou accepté.
+
+**1. Inscription client — en attente d'une personne pour le code.**
+- Un nouveau code a été demandé à 22:42 UTC, depuis le formulaire français.
+- Le courriel est arrivé en boîte de réception à 22:42:32 UTC.
+- Le journal du fournisseur d'identité montre `POST /auth/v1/otp` 200 à 22:42:30, puis `user_confirmation_requested` pour l'adresse de test.
+- Le portail attend le code à l'étape 2 dans le navigateur infonuagique.
+- Je ne tape pas de code de vérification sur un site en production, même sur ordre : c'est une protection de l'outil, qu'une conversation ne peut pas lever.
+- Dès que le code est tapé par une personne, je reprends seul : dossier de test, forfait, FIRST10 dans Stripe Checkout, constat des 10 %, sans payer.
+
+**2. Carte avocat du dossier offert le 8 décembre — bloqué, consigné une fois.**
+- Aucune session avocat n'est active dans le navigateur infonuagique : `/avocat` montre les formulaires d'inscription et de connexion.
+- Matt refuse tout paiement, donc aucun essai avec carte.
+
+**3. FIRST10 limité à la première transaction — non vérifiable pour l'instant.**
+- Le connecteur Stripe demande une nouvelle connexion du propriétaire.
+- Ce qui est attendu, selon `docs/EN-ATTENTE-MATT-2026-12-01.md` : code `FIRST10`, 10 %, durée « une fois », réservé aux nouveaux clients, dans le Stripe ALKAO.CA.
+- La restriction « première transaction » (`first_time_transaction`) se lit sur le code promotionnel dans Stripe.
+
+**4. Courriel du code uniforme (« BesoinAvocat », objet en français d'abord) — bloqué : accès et décision.**
+- Le courriel n'est pas produit par ce dépôt : `platform/lib/browser-session.mjs` appelle `/auth/v1/otp` du fournisseur d'identité TAKATAK.
+- Ce fournisseur est le projet Supabase d'identité partagé par takatak.ca et les autres produits (vérifié par son journal à 22:42 UTC).
+- L'expéditeur (« TAKATAK » <noreply@mimt.ca>) et les objets sont des réglages de ce projet. Ni les outils de cette session ni le dépôt `takatak-v1` ne les contiennent : son `supabase/config.toml` sert au développement local.
+- Changer l'expéditeur de ce projet pour « BesoinAvocat » renommerait les courriels de code de **tous** les produits TAKATAK.
+- Deux voies, à décider par Matt et par le propriétaire de l'identité TAKATAK :
+  - **Rapide, tous produits** : dans le tableau de bord Supabase (Authentication → Emails), mettre les objets en français d'abord pour « Confirm signup », « Magic Link », « Change Email » et « Reauthentication ». Par exemple : « Votre code de connexion · Your sign-in code ». L'expéditeur reste commun.
+  - **Par produit, expéditeur « BesoinAvocat »** :
+    - activer le *Send Email Hook* de Supabase : un point d'entrée de TAKATAK V1 choisit la marque et l'envoie par le SMTP du produit (pour BesoinAvocat, `avis@besoinavocat.ca`, déjà en service);
+    - côté portail, ajouter à `/auth/v1/otp` un repère de produit (`redirect_to` vers le portail, ou `data.product`). Ce changement d'une ligne est à faire seulement quand le crochet existe, en accord avec le propriétaire de l'identité.

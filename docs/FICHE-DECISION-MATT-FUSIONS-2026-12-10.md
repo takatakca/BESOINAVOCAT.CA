@@ -65,3 +65,33 @@ Les deux touchent 16 fichiers, tous sous `platform/` ou `docs/` (aucun sous `www
 
 ### Ce qui attend le oui de Matt (rien n'est fait)
 Chaque fusion (une PR à la fois, dans l'ordre ci-dessus), le choix #283/#284, le prix de #281, l'activation de #277, Amazon (« Premium mensuel seulement », console, `.pem`, `SIGNER.bat`), le numéro (855) et l'archive WordPress.
+
+---
+## Mise à jour n° 2 — 10 décembre 2026, 17 h UTC (nouveautés relues sur GitHub)
+`main` = `ce19c590` (inchangée), **19 PR ouvertes** (la n° 285 est nouvelle). **Cette section remplace l'étape 6 et ajoute l'étape 3 bis.** Rien n'est fusionné.
+
+### Ce qui a bougé
+| PR | Avant | Maintenant | Effet sur l'ordre / les risques |
+|---|---|---|---|
+| **#277** (courriel du code) | tête `11c14a6`, CI en échec (test Passenger) | tête **`d2cab30`**, mergeable. Ses auteurs ont intégré le correctif du test (`codeEmailSender: 'identity'`, commit `a5e21eb`) et fusionné `main`. Vérifications : platform, chromium, storefront, validate **réussies**; qa-sweep **en cours** à la lecture; « Cursor Approval Agent » **neutre** (pas un échec). | **#277 se fusionne maintenant elle-même, sans brouillon.** #279 et #283 deviennent **inutiles** (même contenu). Rien à fermer de ma part : Matt ou l'auteur décide. |
+| **#285** (nouvelle, brouillon, branche `chatgpt/ecran8-a07-atomic-invitation-20261210`) | — | 2 fichiers (`platform/lib/lawyer-accounts.mjs` + son test), +28/−2. Rend atomiques l'**acceptation** et la **révocation** d'une invitation à un dossier : une invitation ne peut servir qu'à un seul avocat, même si deux la présentent en même temps. Pas de journal modifié. CI : validate/storefront/chromium réussies; platform et qa-sweep **en cours** à la lecture. | Étape optionnelle **3 bis** (voir ci-dessous). |
+| **#270** (brouillon, audit « NON CERTIFIÉ — NO-GO ») | tête `b861dc5` | tête `6549216`, toujours en conflit (journal), docs seulement | Aucun effet sur l'ordre : **ne pas fusionner**. Cet audit dit n'avoir pas pu lire `/api/health` et décrit une connexion « non activée »; la lecture directe du 10 déc. montre `loginConfigured: true`, `emailCodeConfigured: true`. Ses constats sont donc un instantané du 9 déc., pas l'état courant. |
+
+### Vérification que j'ai faite sur #285 (lecture seule, copie jetable)
+`main` + #285, Node 24.19.0 : **679/679** tests de `platform/` réussis, dont le nouveau test « une invitation donne accès à un seul de deux avocats simultanés » (9/9 dans `lawyer-accounts`). Aucune copie n'est conservée; rien n'est poussé sur la branche de l'auteur. Les tests liés à PostgreSQL ne tournent pas ici : **la CI GitHub (PostgreSQL 17) fait foi** et doit finir en vert avant tout oui.
+
+### Ordre mis à jour (une PR à la fois, chaque fusion exige le oui de Matt)
+1. **#265** — Amazon : Premium mensuel seulement (inchangée).
+2. **#263** — liens de confidentialité EN/ES (inchangée).
+3. **#262** — chargement paresseux de `pg` (inchangée).
+3 bis. *(optionnel)* **#285** — invitations atomiques : seulement quand l'auteur la sort du brouillon **et** que sa CI (platform, qa-sweep) est verte. Risque faible à moyen (changement de comportement : le second avocat reçoit « code inconnu ou déjà utilisé », ce qui est voulu); ne touche pas le journal, donc n'entre pas en conflit avec les autres.
+4. **#277** — courriel du code depuis `avis@besoinavocat.ca`, **inactif sans secret** (remplace l'ancienne étape 6; #283/#279 ne servent plus). À fusionner **avant** la ligne #261, car #277 et #261 modifient tous deux `platform/server.mjs` (conflit réel, déjà résolu dans #284).
+5. **#280** (bulle d'aide), **#282** (SMTP seulement), **#281** (finances TPS/TVQ) — ces trois brouillons ont été bâtis sur l'ancien `main` et touchent le journal : **après chaque fusion, dites « suivant » et je les rafraîchis sur le nouveau `main`** (journal : garder les deux côtés; pour #282, résoudre `server.mjs` en gardant les deux blocs, comme dans #284), CI relancée, en brouillon.
+6. Docs : #278 (**jamais sans Matt**), #268, #269.
+
+Si Matt préfère garder l'ancien ordre (#282 d'abord), **#284** reste prête pour la suite, mais elle est bâtie sur l'ancienne tête de #277 : à rafraîchir (demande « suivant »).
+
+### Risques supplémentaires notés
+- #277 : la vérification « qa-sweep » était encore en cours; attendre qu'elle finisse en vert avant le oui. Le neutre de « Cursor Approval Agent » n'est pas bloquant.
+- #285 et #277 ne se touchent pas (fichiers différents).
+- Toute fusion sur `main` redéploie le portail (Coolify) : contrôler `/api/health` (postgres) après chaque fusion.

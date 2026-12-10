@@ -36,3 +36,32 @@ Ne pas fusionner : #270 et #264 (brouillons d'audit), #279 (devenu inutile si #2
 - **Conversion identique du contenu client** : fournir l'archive de sauvegarde (ou l'accès cPanel/FTP). **Redirection du domaine principal** : DNS + Coolify.
 
 Signé : Claude (Claude Code, fil « Portal go-live steps »), 2026-12-10. Aucun secret dans cette fiche.
+
+---
+## Mise à jour — 10 décembre 2026, 16 h 30 UTC (CI relue sur GitHub)
+`main` = `ce19c590`, 18 PR ouvertes, aucune tête n'a bougé.
+
+| PR | Tête | Base | État GitHub | Vérifications |
+|---|---|---|---|---|
+| #283 (brouillon) | `59461fb` | `main` | `mergeable: true`, `clean` | platform, qa-sweep, chromium, validate, storefront : **5/5 réussies** |
+| #284 (brouillon) | `d19a7ac` | `claude/reconcilie-261-2026-12-10` (= #282) | `mergeable: true`, `clean` | mêmes 5 : **5/5 réussies** |
+
+Les deux touchent 16 fichiers, tous sous `platform/` ou `docs/` (aucun sous `www/`, `wordpress/`, `site/`) : **aucun contenu client**.
+
+### Choix à l'étape 6 (sans effet tant que Matt ne répond pas)
+- **#283** : courriel du code (`avis@besoinavocat.ca`), **sans** l'ajout de #261/#282. À fusionner sur `main` telle quelle.
+- **#284** : la même chose empilée sur #282. **Ne s'applique qu'après** la fusion de #282; GitHub la rebase alors sur `main` (ou on la rouvre sur `main`). Choisir **#283 ou #284**, jamais les deux.
+- Dans les deux cas : inactif sans le secret `BESOINAVOCAT_AUTH_EMAIL_HOOK_SECRET`; rien ne change à l'écran tant que Matt et l'identité TAKATAK ne l'activent pas.
+
+### Risques par étape (court)
+1. **#265** : change le catalogue Amazon (5 → 3 termes). Risque faible; conditionne le kit à signer.
+2. **#263** : 4 lignes de liens EN/ES. Risque très faible.
+3. **#262** : retarde le chargement de `pg`. Risque faible, mais touche le démarrage : relire `/api/health` (postgres) après le redéploiement; retour = revert.
+4. **#280** (bulle d'aide) : interface seulement. Risque faible.
+5. **#282** (SMTP seulement) : retire le repli Resend; la production envoie déjà par SMTP. Risque faible; vérifier `emailTransport: "smtp"` après.
+6. **#283/#284** : code inactif par défaut. Risque faible; le vrai risque est à l'activation (secret mal posé = 401, donc code non envoyé; rien n'est exposé).
+7. **#281** : change des montants et taxes **affichés**. Risque moyen (affichage au client) : montants à relire par Matt avant son oui.
+8. **#278, #268, #269** : docs seulement, mais chaque fusion redéploie. **#278 : jamais sans Matt.**
+
+### Ce qui attend le oui de Matt (rien n'est fait)
+Chaque fusion (une PR à la fois, dans l'ordre ci-dessus), le choix #283/#284, le prix de #281, l'activation de #277, Amazon (« Premium mensuel seulement », console, `.pem`, `SIGNER.bat`), le numéro (855) et l'archive WordPress.

@@ -1,3 +1,7 @@
+## Ligne 855 — état final de la tentative (2026-12-10 06:27 UTC)
+
+PR #268 head `b32e7eff` pending : un check Cursor neutral, car solde prépayé épuisé; zéro workflow Actions. Santé API non lisible, portail affiche connexion non activée/non connecté, `publicLine:true` non prouvé. Aucun accès MIMT/Coolify/Twilio/téléphonie ni synchronisation de groupe; pas de tests réels. Drive reste désactivé par admin. Ne pas payer, ne pas manipuler de secrets, ne pas déclarer LIVE, ne pas envoyer l'email TERMINÉ. Pour reprendre : accès health de production + accès MIMT autorisé + avocat d'équipe + test téléphonique réel supervisé.
+
 ## Ligne 855 — blocage confirmé (2026-12-10 01:24 UTC)
 
 Aucun accès opérationnel authentifié MIMT/Coolify ou terminal de test disponible dans cette session. PR #268 head `63d1be7` pending, Cursor neutral (crédit prépayé épuisé), zéro run Actions. `/api/health` non lisible, `publicLine:true` non prouvé; groupe, appels entrants et voicemail non testés. Ne pas payer, ne pas exposer de secrets, ne pas annoncer LIVE, ne pas envoyer le courriel de clôture. Drive `DISABLED_BY_ADMIN`; GitHub seul.

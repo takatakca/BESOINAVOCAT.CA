@@ -350,3 +350,10 @@ Rien fusionné, déployé, signé, soumis ni payé par moi; aucune variable pos�
 **Ordre pour Matt (un oui par PR)** : #263 → #262 → #277 (puis #285 quand son auteur la publie). Avant chaque clic : tête et CI inchangées; après chaque fusion : Coolify success + `/api/health` ok/postgres/amazonSandbox false.
 **Amazon** : #265 est dans `main`; quand le run natif est « success », le kit non signé est dans ses artefacts; Matt copie lui-même le `.pem`, lance `SIGNER.bat`, resoumet avant **2027-01-04**. **(855)** : variable seulement après portage prouvé.
 Rien fusionné/déployé/signé/soumis/payé par moi; aucun secret; contenu client/DNS/hébergement/WordPress intacts.
+
+## Mise à jour n°23 — 2026-12-10 22:00 UTC (kit Amazon non signé disponible)
+
+`main` = `e188170` inchangé; chaîne #263 `74976d1`, #262 `a63b8ad`, #277 `d2cab30` (+ #285 brouillon `9af6b03`) : sans conflit, « clean », CI verte; Coolify success (21:35, 21:37); `/api/health` ok/postgres, `amazonSandbox` false, `publicLine` false.
+**Build natif (run « Application native (iOS + Android) » sur `e188170`)** : jobs `check` success, `android` success, `store-kit-windows` success; `ios` (simulateur, sans compte Apple, sans lien avec Amazon) encore en cours. **Artefacts publiés (non expirés)** : `besoinavocat-store-kit` (~112 Mo) et `besoinavocat-android` (~157 Mo) → le **kit Amazon non signé est prêt** à télécharger depuis l'onglet Actions (run 48652948963). Rien téléchargé ni signé par moi.
+**Pour Matt** : télécharger `besoinavocat-store-kit`, copier lui-même le `.pem`, lancer `SIGNER.bat`, resoumettre (étapes B.2–B.9 de `docs/AMAZON-PREUVE-LECTURE-SEULE-2026-12-10.md`) avant **2027-01-04**. **(855)** : variable seulement après portage prouvé.
+Rien fusionné/déployé/signé/soumis/payé par moi; aucun secret; contenu client/DNS/hébergement/WordPress intacts.

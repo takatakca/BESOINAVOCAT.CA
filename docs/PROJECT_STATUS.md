@@ -1,3 +1,7 @@
+## Ligne 855 — relance finale (2026-12-10 06:27 UTC)
+
+PR #268 head `b32e7eff` : Cursor neutral (solde prépayé épuisé), aucun run Actions, statut pending; pas de checks verts requis. Portail public accessible en instantané aujourd'hui mais « Connexion non activée » / « Non connecté ». `/api/health` inaccessible via le service web, `publicLine:true` non confirmé; dernière valeur documentée `false` (9 déc. 16:25 UTC). Aucun accès Coolify/MIMT/Twilio ni outil téléphonique exposé; groupe, appels entrants, transfert et voicemail non vérifiés. Drive Google : `DISABLED_BY_ADMIN`, installation `NOT_AVAILABLE`; notes Drive inaccessibles. Aucun paiement, secret, mot de passe, déploiement ou appel. NON LIVE; aucun courriel final.
+
 ## Ligne 855 — reprise sans frais (2026-12-10 01:24 UTC)
 
 PR #268 head `63d1be7` : un check Cursor `neutral` (solde prépayé épuisé), aucun workflow Actions, statut combiné pending; les cinq checks requis ne sont pas verts sur ce commit. `/api/health` inaccessible via l'accès web et aucun environnement Coolify/MIMT autorisé disponible; dernière valeur documentée `publicLine:false` (16:25 UTC, non revalidée). Portail public non authentifié affiche « Connexion non activée » / « Non connecté ». Aucun accès disponible pour synchroniser le groupe MIMT ou tester appels/voicemail. Pas de dépense, secret, mot de passe ou mutation fournisseur. NON LIVE; pas de courriel final. Drive désactivé par admin.

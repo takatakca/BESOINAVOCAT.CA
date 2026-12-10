@@ -244,3 +244,38 @@ Retirer `DATABASE_URL` dans Coolify et redéployer : le portail repart sur les f
 4. PR 262 (pg chargé à la demande) à rebaser : elle touche `lib/db.mjs`. PR 258 et 273 (notes anciennes) : à fermer, leur contenu est repris ici.
 5. Sauvegardes de la base PostgreSQL dans Coolify : à vérifier ou à mettre en place (les fichiers SQLite ne reçoivent plus rien).
 6. Résumé du dossier réel et certification passe 2 : ordre de Matt du 8 décembre, à reprendre.
+
+---
+
+# 10 décembre 2026 (10:45–11:00 UTC) — Sauvegardes PostgreSQL dans Coolify : configurées, restauration NON prouvée
+
+Lu dans Coolify (ressource `besoinavocat-postgres`, onglet Backups), sans rien modifier à la planification.
+
+| Point | Constat |
+|---|---|
+| Planification | 1, active : **quotidienne**, fuseau UTC, délai 3 600 s, base `besoinavocat_production` |
+| Exécutions | 4, toutes « Success » : 8 déc. 00:00 (911 o, base vide), 9 déc. 00:02 (911 o, base vide), 10 déc. 00:01 (8,86 Mo), 10 déc. 10:54 (8,86 Mo) |
+| Sauvegarde après la bascule | Celle de 00:01 UTC **précédait** la copie finale (02:43) et la bascule (02:52). J'ai lancé « Back Up Now » à **10:54:26 UTC** : Success, 10 s, 8,86 Mo. C'est la première sauvegarde qui contient l'état en service |
+| Destination | **« Local only »** : aucun stockage S3 validé. Les sauvegardes sont sur le même serveur (`vps1`) que la base. Si le serveur est perdu, la base et ses sauvegardes le sont ensemble |
+| Rétention | Tout à 0 (rien n'est jamais supprimé). Le disque `/data` était à 92 % le 8 décembre |
+| Alerte de sauvegarde manquante | 0 (désactivée) |
+
+**Restauration : NON vérifiée.** L'essai prévu (restaurer le fichier dans une base jetable, compter les tables et les lignes, supprimer la base jetable) demande le terminal de Coolify. Il n'a pas voulu s'ouvrir : la fenêtre Chrome pilotée ne s'affiche pas (aucune image rendue, fenêtre de 347 × 258 hors écran), et le terminal en a besoin. Trois essais, puis arrêt. Aucune base créée, rien à nettoyer.
+
+**À faire par une personne ou par un agent dont le terminal s'ouvre**, dans le conteneur de la base : `createdb ba_essai_restauration`, `pg_restore --no-owner -d ba_essai_restauration <fichier>`, compter (attendu : 81 tables, environ 12 624 lignes), puis `dropdb ba_essai_restauration`.
+
+**Décisions pour Matt** : (1) ajouter un stockage S3 pour une copie hors du serveur — c'est un service à payer, donc son geste; (2) fixer une rétention (par exemple 14 jours); (3) activer l'alerte de sauvegarde manquante.
+
+# 10 décembre 2026 — PR 262 réconciliée, certification passe 2, vérifications en direct
+
+**PR 262 (pg chargé à la demande, `/favicon.ico`)** : `main` fusionné dans la branche, sans réécriture d'historique (commit `a63b8ad`). Conflit dans `platform/lib/db.mjs` résolu en gardant tout le code de `main` (PR 271, 274, 275 : `ba_rowid`, `stripNul`, `INSERT OR`, introspection) et en déplaçant les deux parseurs de type (int8 et numeric) dans le chargement paresseux. Un test de garde ajouté. Suite locale 679/679; CI : validate, storefront, chromium et platform (PostgreSQL réel) verts, qa-sweep en cours à l'écriture. **Non fusionnée** : la fusion redéploie le portail, c'est un geste de Matt.
+
+**Attention — tout commit sur `main` redéploie le portail, même un commit de notes.** Constaté ce matin : le commit `e0404d5` (un seul fichier sous `docs/`) a déclenché un déploiement Coolify réussi à 10:51 UTC. `coolify-deploy.yml` suit chaque CI verte de `main`, sans filtre de chemins. Ces notes restent donc sur une branche.
+
+**Résumé du dossier réel** : le texte de la session « dossiers et pièces » reste introuvable (GitHub : journal, certification, décisions, invitation; Drive : dossier des journaux et recherche plein texte). `DECISIONS.md` dit qu'il est « à rédiger par le propriétaire (rien inventé) ». Deux documents de Drive pourraient servir de base à Matt : `PORTRAIT-HARMONY-MOVERS.md` (21 octobre) et le « Dossier financier et négociation A-Z — Sources cliquables » (12 novembre). Je n'en ai tiré aucun résumé : c'est la parole du client sur un litige en cours, et la publier exige une session connectée.
+
+**Certification passe 2** (`CERTIFICATION-110-2026-12-08.md`, §7) : les 11 points exigent une session connectée, sauf le point 9 (décision de Matt). Aucun n'est donc passé au vert aujourd'hui. Le point 11 (assistant) est en plus bloqué par `assistantConfigured: false`.
+
+**Vérifié en direct à 10:55 UTC, sans session** : `/api/health` 200, `status ok`, `production`, `databaseEngine postgres`, `emailTransport smtp`, `loginConfigured`, `emailCodeConfigured`, `googleSignIn`, `clientSignup` à vrai; `assistantConfigured`, `identityConfigured`, `apiKeysConfigured`, DocuSign à faux. Douze pages publiques en 200 (`/`, `/avocat`, `/avocats`, `/demande`, `/forfaits`, `/securite`, `/aide`, `/invitation`, `/confidentialite`, `/privacy`, `/privacidad`, icône). `/api/firms` 200. `/api/me`, `/api/cases`, `/api/capabilities`, `/api/lawyer/me`, `/api/lawyer/ready-cases` : 401 propres. `/favicon.ico` : 404 (corrigé par la PR 262, pas encore fusionnée).
+
+**Non touché** : `pg-url`, les fichiers SQLite, `DATABASE_URL`, la planification des sauvegardes.

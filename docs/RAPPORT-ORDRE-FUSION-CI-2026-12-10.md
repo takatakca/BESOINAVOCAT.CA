@@ -58,4 +58,16 @@ Après **chaque** fusion : attendre « BesoinAvocat Coolify deploy » = success,
 
 Aucune fusion, aucun push sur une branche d'autrui, aucune action sur Coolify, DNS, WordPress ou la console Amazon. Aucun secret dans ce rapport.
 
+## 6. Mise à jour — PR brouillon de réconciliation (10 décembre, ~13:00 UTC)
+
+Pour que la CI GitHub tourne sur les PR en conflit **sans toucher aux branches de leurs auteurs**, trois PR brouillon ont été ouvertes. Chacune reprend exactement la tête de la PR d'origine, intègre main `ce19c59` et ne résout que le journal (deux côtés gardés); aucun fichier de code édité à la main. Elles ne remplacent pas les PR d'origine et ne se fusionnent pas sans Matt.
+
+| Brouillon | Réconcilie | Branche | CI GitHub (platform, validate, chromium, storefront, qa-sweep) |
+|---|---|---|---|
+| #280 | #255 bulle d'aide | `claude/reconcilie-255-2026-12-10` | 5 / 5 succès, mergeable « clean » |
+| #281 | #256 finances TPS/TVQ | `claude/reconcilie-256-2026-12-10` | 5 / 5 succès, mergeable « clean » |
+| #282 | #261 SMTP seulement | `claude/reconcilie-261-2026-12-10` | 5 / 5 succès, mergeable « clean » |
+
+Conséquence : #255, #256 et #261 sont maintenant prouvées **vertes en CI GitHub une fois main intégré**. Chemin le plus court pour chaque auteur : intégrer main dans sa branche (même résolution du journal) ou, au choix de Matt, retenir le brouillon correspondant à la place. Dans l'ordre recommandé, rien d'autre ne change. Rappel : #261 et #277 restent en conflit de code dans `platform/server.mjs`; #281 (finances) n'a pas encore de relecture des montants par Matt.
+
 Signé : Claude (Claude Code, fil « Portal go-live steps »), 2026-12-10.

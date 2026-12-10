@@ -311,3 +311,14 @@ Rien fusionné, rien déployé, rien posé, rien envoyé; aucun secret; contenu 
 **Rappel : tout commit sur `main`, même documentaire, peut redéployer.** C'est normal, mais c'est une raison de plus de faire les fusions une à une et de relire `/api/health` après chacune.
 
 **Amazon / (855)** : inchangés (kit à signer après #265; variable MIMT, redéploiement, « Synchroniser le groupe », `publicLine` true, appel d'essai — gestes de Matt). Rien fusionné, rien déployé par moi, aucun secret; contenu client/DNS/hébergement/WordPress intacts.
+
+## Mise à jour n°18 — 2026-12-10 18:25 UTC (préparation Amazon : kit et échéance, lecture seule)
+
+`main` = `1cc63acd` inchangé; #265 `50f1d40`, #263 `74976d1`, #262 `a63b8ad`, #277 `d2cab30` : têtes inchangées, état « clean ».
+
+**Preuves sur la tête de #265 (copie jetable, rien poussé) :**
+- `mobile/test/*.test.mjs` (Node 24.19.0) : **8/8 succès**.
+- `.github/workflows/mobile.yml` : la CI construit des binaires **non signés** et un kit; elle « ne doit signer aucun paquet ni créer/utiliser de clés ou fichiers PEM » (en-tête du workflow); elle retire les `signingConfig` et supprime les signatures du AAB; l'APK de test n'a **pas** de clé Amazon « exprès » : la clé reste sur le PC du propriétaire et `SIGNER.bat` l'ajoute à l'APK Amazon localement (sortie `BesoinAvocat-v2-amazon.apk`). Cela confirme la répartition : **aucun agent ne signe ni ne touche à la clé**; la signature est un geste de Matt.
+- **Échéance Amazon : 2027-01-04, soit 25 jours** à partir du 2026-12-10.
+
+**Séquence côté Matt (inchangée) :** oui à #265 → déploiement Coolify success + `/api/health` ok → la CI de `main` produit le kit non signé → Matt copie lui-même le `.pem`, lance `SIGNER.bat` → soumission Amazon (console, étapes B.2–B.9 de `docs/AMAZON-PREUVE-LECTURE-SEULE-2026-12-10.md`). Rien signé, rien soumis, rien fusionné, rien déployé par moi; aucun secret; contenu client/DNS/hébergement/WordPress intacts.

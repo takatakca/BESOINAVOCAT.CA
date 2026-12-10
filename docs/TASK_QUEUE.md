@@ -1,3 +1,7 @@
+## Ligne 855 — prochaine action sans frais (2026-12-10 01:24 UTC)
+
+Matt autorise l'activation avec les accès existants seulement. PR #268 head `63d1be7` reste pending (Cursor neutral : solde Cursor prépayé épuisé; zéro workflow Actions). Ne pas payer ni recharger. Santé `/api/health` non lisible depuis les accès disponibles; `publicLine:true` non prouvé; dernier état connu `false`. Pas d'accès authentifié Coolify/MIMT ou membre avocat pour synchroniser le groupe. Pas d'appel ni voicemail testé. Attendre des accès existants autorisés / intervention d'un membre connecté; aucun courriel TERMINÉ.
+
 ## Ligne 855 BesoinAvocat/MIMT — contrôle 2026-12-09 21:55 UTC
 
 **BLOQUÉ avant certification.** Les cinq contrôles CI ont réussi sur le commit précédent `7d418b5`, mais pas encore sur le head PR actuel `333e58d` (statut pending, aucun des cinq contrôles présent sur ce SHA). La page publique du portail consultable affiche « Connexion non activée » / « Non connecté »; endpoint `/api/health` non lisible depuis le service web, aucune valeur actuelle de `publicLine`. Dernière valeur connue, non revalidée : `publicLine:false` (16:25 UTC). Prochaine étape : attendre les contrôles du dernier commit, puis obtenir une lecture directe de santé depuis un réseau autorisé et une confirmation de groupe MIMT par un membre autorisé; appels de test restent interdits par la consigne courante. Aucun paiement, secret, mot de passe ou appel. Rapport : [LIGNE-855-MIMT-2026-12-09](LIGNE-855-MIMT-2026-12-09.md).

@@ -96,12 +96,49 @@ clock_1UkuetQohqq0wAv0dZySYBrQ; TPS txr_1UkugDQohqq0wAv0n2KZ0Knv; TVQ txr_1UkuhV
 fois) et code FIRST10 promo_1UkujHQohqq0wAv0LZExQxRz (« premier achat seulement », comme en production);
 client A cus_VmThEDSSPcClWj (carte de test pm_card_visa, Québec).
 
-### Preuve 1 — FIRST10 et l'essai de 14 jours (en cours)
+### Preuve 1 — FIRST10 et l'essai de 14 jours : PROUVÉ (mode test, horloge de test)
 
-Abonnement sub_1UkukFQohqq0wAv0CalMzYQ0 : Membre annuel, essai 14 jours, FIRST10, TPS + TVQ. Résultat immédiat :
-statut « trialing », essai jusqu'au 23 déc., facture d'essai NHVVVAW2-0001 à **0,00 $ payée**, et le rabais
-« 10 % une facture » est **toujours attaché à l'abonnement après la facture à 0 $** — premier indice que FIRST10 n'est
-pas gaspillé sur l'essai. Reste à avancer l'horloge au-delà du 23 déc. pour lire la première vraie facture (attendu :
-150,00 − 15,00 = 135,00 $ + TPS 6,75 $ + TVQ 13,47 $ = 155,22 $), puis tenter FIRST10 une deuxième fois (attendu : refus).
+Abonnement sub_1UkukFQohqq0wAv0CalMzYQ0 (Membre annuel, essai 14 jours, FIRST10, TPS + TVQ), client A, horloge
+avancée du 9 décembre 2026 au 9 janvier 2027 :
 
-BLOCAGE au moment d'écrire : le Chrome de Matt ne répond plus (l'onglet du Shell Stripe a gelé le navigateur).
+| Étape | Résultat Stripe |
+|---|---|
+| Début (9 déc.) | statut « trialing », essai jusqu'au 23 déc.; facture **NHVVVAW2-0001 = 0,00 $**, payée; aucun prélèvement |
+| Pendant l'essai | rabais « 10 % une facture » toujours attaché; aperçu de la prochaine facture : 155,22 $ le 23 déc. |
+| Fin de l'essai (23 déc.) | facture **NHVVVAW2-0002**, créée le 23 déc. 23:53, finalisée 1 h plus tard, **payée 155,22 $** avec la carte enregistrée; abonnement « Active » |
+| Lignes de NHVVVAW2-0002 | Membre annuel 23 déc. 2026 – 23 déc. 2027 : 150,00 $ · **FIRST10 (10 %) −15,00 $** · total avant taxes 135,00 $ · **TPS 5 % sur 135,00 $ = 6,75 $** · **TVQ 9,975 % sur 135,00 $ = 13,47 $** · **total 155,22 $** |
+
+Conclusions :
+- **L'écart 1 du 9 décembre est levé** : FIRST10 n'est PAS consommé par la facture d'essai à 0 $; il s'applique à la
+  première vraie facture, une seule fois (coupon « once »).
+- Les taxes sont calculées **après** le rabais, au cent, et correspondent au total affiché par le portail
+  (`quebecTotal(13500)` = 155,22 $).
+- Essai de 14 jours : début, 0 $ pendant l'essai, conversion automatique en abonnement payé au jour 14 avec la carte
+  enregistrée — prouvé (forfait client; le mécanisme avocat est le même dans le code : `trial_period_days=14` +
+  `payment_method_collection=always`, lib/membership.mjs).
+- Facture : numérotation par client (préfixe NHVVVAW2-0001, -0002), « Liable for tax : ALKAO.CA », **mémo et pied
+  vides, aucun numéro de TPS ni de TVQ** (même réglage qu'en production).
+
+### Non prouvé — reste
+
+1. **Deuxième usage de FIRST10 refusé** pour le même client (attendu : refus « premier achat seulement », le client A a
+   maintenant un paiement réussi). À faire dans le Shell Stripe (mode test) :
+   `stripe subscriptions create -d customer=cus_VmThEDSSPcClWj -d "items[0][price]=price_1UkuhxQohqq0wAv0gtdzLpL7" -d "discounts[0][promotion_code]=promo_1UkujHQohqq0wAv0LZExQxRz"`.
+2. **Essai avocat annulé avant la fin, aucun frais** : client B sur l'horloge, abonnement 450 $/mois
+   (price_1UkuiGQohqq0wAv0avTgXd1b) avec 14 jours d'essai, annulation au jour 5, horloge avancée d'un mois : attendu
+   aucune facture payée autre que 0 $.
+3. **Remboursement** : chemin = tableau de bord Stripe (aucun dans le portail); à démontrer sur la facture de test
+   NHVVVAW2-0002 seulement si Matt le veut (remboursement de test, aucun argent réel).
+
+Blocage : la fenêtre Chrome de Matt est réduite à 276 × 258 px et ne se redimensionne pas; le Shell Stripe n'y
+affiche plus de champ de saisie. Les étapes ci-dessus demandent une fenêtre normale (ou une clé `rk_test`/`sk_test`
+et l'accès réseau à api.stripe.com pour la session).
+
+### Gestes de Matt (production, rien n'a été modifié par l'agent)
+
+1. Ajouter les numéros de **TPS et de TVQ** dans Réglages > Facturation > Factures > Tax ID (factures et reçus).
+2. Mettre un **pied de facture** (nom BesoinAvocat, courriel de soutien, « services non juridiques »), et décider du nom
+   public/libellé de relevé (ALKAO.CA / TAKATAK.CA aujourd'hui).
+3. Archiver le produit **Accès avocat (hebdomadaire)** en production.
+4. Écarts 2 (TVQ hors Québec) et 4 (module 30 $ sans facture) : décisions toujours en attente.
+5. Mettre le catalogue de **test** à jour (ancienne grille) si le portail doit un jour tourner avec une clé de test.

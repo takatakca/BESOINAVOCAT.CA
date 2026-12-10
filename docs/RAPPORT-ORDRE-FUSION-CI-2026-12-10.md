@@ -83,4 +83,18 @@ Conséquence : le conflit de code #261 ↔ #277 est **résolu et prouvé** (CI +
 
 Ordre de fusion inchangé : 265, 263, 262, puis 255 (ou #280), 261 (ou #282), 277 (ou #283/#284 selon le chemin), 256 (ou #281, montants relus), puis docs (#278 jamais sans Matt).
 
+## 8. Vérification CI + QA de démarrage des brouillons #283/#284 (10 décembre, ~13:50 UTC)
+
+- **CI GitHub relue** : #283 (`59461fb`) et #284 (`d19a7ac`) = platform, validate, chromium, storefront, qa-sweep tous en succès, mergeable « clean »; #279, #280, #281, #282 idem (têtes inchangées). 18 PR ouvertes; `main` = `ce19c59`.
+- **QA de démarrage local de #284** (Node 24.19.0, SQLite jetable, aucun secret réel) :
+
+| Cas | Résultat |
+|---|---|
+| Sans `BESOINAVOCAT_AUTH_EMAIL_HOOK_SECRET` (défaut) | `/api/health` → `status: ok`, `codeEmailSender: "identity"`; `POST /api/auth/email-hook` → **404** |
+| Avec un faux secret de test (valeur sans valeur réelle), sans SMTP | route active mais **401** sans signature et **401** avec signature invalide; `codeEmailSender` reste `"identity"` (l'envoi n'est « prêt » que si le SMTP des avis est configuré) |
+| Journaux de démarrage | aucune valeur de secret écrite |
+
+- **Pour activer #277 en production (gestes de Matt, après fusion)** : poser `BESOINAVOCAT_AUTH_EMAIL_HOOK_SECRET` et configurer le crochet d'envoi de courriel côté identité TAKATAK. L'envoi devient « prêt » (`codeEmailSender: "product"`) seulement si le transport SMTP des avis est configuré avec l'adresse `avis@besoinavocat.ca` comme expéditeur; la production déclare déjà `emailTransport: "smtp"`, à confirmer que l'adresse d'expédition configurée est bien celle-là. Contrôle après activation : `/api/health` → `codeEmailSender: "product"`, puis une demande de code de test.
+- Rien fusionné, aucune branche d'autrui touchée.
+
 Signé : Claude (Claude Code, fil « Portal go-live steps »), 2026-12-10.

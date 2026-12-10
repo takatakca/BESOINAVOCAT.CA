@@ -268,7 +268,7 @@ Lu dans Coolify (ressource `besoinavocat-postgres`, onglet Backups), sans rien m
 
 # 10 décembre 2026 — PR 262 réconciliée, certification passe 2, vérifications en direct
 
-**PR 262 (pg chargé à la demande, `/favicon.ico`)** : `main` fusionné dans la branche, sans réécriture d'historique (commit `a63b8ad`). Conflit dans `platform/lib/db.mjs` résolu en gardant tout le code de `main` (PR 271, 274, 275 : `ba_rowid`, `stripNul`, `INSERT OR`, introspection) et en déplaçant les deux parseurs de type (int8 et numeric) dans le chargement paresseux. Un test de garde ajouté. Suite locale 679/679; CI : validate, storefront, chromium et platform (PostgreSQL réel) verts, qa-sweep en cours à l'écriture. **Non fusionnée** : la fusion redéploie le portail, c'est un geste de Matt.
+**PR 262 (pg chargé à la demande, `/favicon.ico`)** : `main` fusionné dans la branche, sans réécriture d'historique (commit `a63b8ad`). Conflit dans `platform/lib/db.mjs` résolu en gardant tout le code de `main` (PR 271, 274, 275 : `ba_rowid`, `stripNul`, `INSERT OR`, introspection) et en déplaçant les deux parseurs de type (int8 et numeric) dans le chargement paresseux. Un test de garde ajouté. Suite locale 679/679; CI à cette tête : validate, storefront, chromium, platform (PostgreSQL réel) et qa-sweep verts; `mergeable_state: clean`. **Non fusionnée** : la fusion redéploie le portail, c'est un geste de Matt.
 
 **Attention — tout commit sur `main` redéploie le portail, même un commit de notes.** Constaté ce matin : le commit `e0404d5` (un seul fichier sous `docs/`) a déclenché un déploiement Coolify réussi à 10:51 UTC. `coolify-deploy.yml` suit chaque CI verte de `main`, sans filtre de chemins. Ces notes restent donc sur une branche.
 

@@ -145,3 +145,14 @@ Installation WordPress réussie et CI du code verte, y compris PHP; contrôle vi
 Le mode Amazon avait un défaut de navigation vers les politiques EN/ES; PR #263 ajoute `/privacy` et `/privacidad` à la liste blanche. CI en cours, non fusionnée/non déployée : après fusion, vérifier le déploiement Coolify et tester les trois liens avec `?app=amazon` avant resoumission. Voir [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md).
 
 PR #265 aligne l'app et le catalogue Amazon sur la décision de Matt « Premium mensuel seulement »; les SKU Premium semestriel/annuel restent acceptés seulement pour d'anciens reçus, pas proposés. Le kit 47489891318 n'est plus à signer/soumettre; un nouveau build Amazon est requis après fusion de #265. Voir [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md).
+
+
+## Recontrôle — 2026-12-10 15:46 UTC (PR #268 / ligne 855)
+
+PR #268 relue via GitHub : ouverte, non fusionnée; HEAD vérifié avant cette note : `6fb41e137a52ef51b6b2d3777fd9134b04bebb5e`. Sur ce SHA, l'API GitHub disponible retourne zéro exécution Actions liée au commit et zéro statut de commit publié; la liste des statuts est vide. L'historique de la PR rapporte un check Cursor `neutral` (solde prépayé épuisé), mais l'intégration présente ne fournit pas de lecture dédiée complète des check-runs; ne pas interpréter les cinq checks verts d'un ancien SHA comme validation du HEAD. Aucun paiement/rechargement.
+
+La lecture de production autorisée de `/api/health` n'a pas pu être faite depuis les environnements exposés; aucune nouvelle valeur de `publicLine` n'est confirmée. Le numéro visé demeure (855) 328-6228 / `+18553286228`, mais `publicLine:true` n'est pas prouvé. Aucun accès Coolify/MIMT ni session authentifiée d'avocat d'équipe n'est disponible dans les intégrations présentes; aucune synchronisation du groupe n'a été faite. Aucun secret, mot de passe, appel réel, appel simulé, paiement, déploiement, fusion ou annonce LIVE. Verdict : NON LIVE / BLOQUÉ.
+
+Google Drive demeure indiqué `DISABLED_BY_ADMIN` / `NOT_AVAILABLE` dans le dernier état d'intégration connu : notes Drive non relues et non modifiées. L'administrateur de l'espace doit rétablir l'accès si ces notes doivent être tenues à jour. Aucun courriel externe envoyé; aucun oui de Matt pour une communication externe n'a été reçu.
+
+À fournir par Matt / administrateur : (1) environnement de consultation de production autorisé pour `/api/health`; (2) accès autorisé à Coolify/MIMT et session d'un avocat d'équipe pour la synchronisation du groupe; (3) décision explicite avant toute communication publique ou courriel externe. Aucun test d'appel n'est tenté conformément à la consigne actuelle.

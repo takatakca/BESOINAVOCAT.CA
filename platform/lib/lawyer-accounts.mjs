@@ -248,7 +248,13 @@ export function createLawyerAccounts({ db, store, audit, config = lawyerAccounts
       if (!row) throw new HttpError(404, 'NOT_FOUND', 'Invitation introuvable.');
       if (row.usedAt) throw new HttpError(409, 'ALREADY_USED', 'Cette invitation a déjà servi.');
       if (!row.revokedAt) await transaction(async () => {
-        await sql('UPDATE case_invitations SET revokedAt=? WHERE id=?').run(now(), row.id);
+        const result = await sql('UPDATE case_invitations SET revokedAt=? WHERE id=? AND tenantId=? AND caseId=? AND usedAt IS NULL AND revokedAt IS NULL').run(now(), row.id, user.tenantId, caseId);
+        if (result.changes !== 1) {
+          const current = await sql('SELECT usedAt,revokedAt FROM case_invitations WHERE id=? AND tenantId=? AND caseId=?').get(row.id, user.tenantId, caseId);
+          if (current?.usedAt) throw new HttpError(409, 'ALREADY_USED', 'Cette invitation a déjà servi.');
+          if (current?.revokedAt) return;
+          throw new HttpError(404, 'NOT_FOUND', 'Invitation introuvable.');
+        }
         await audit(user, caseId, 'invitation.revoked', row.id, {});
       });
       return { invitation: publicInvitation(await sql('SELECT * FROM case_invitations WHERE id=?').get(row.id)) };
@@ -270,9 +276,11 @@ export function createLawyerAccounts({ db, store, audit, config = lawyerAccounts
       const refused = () => new HttpError(404, 'INVITATION_INVALID', 'Ce code est inconnu, expiré, révoqué ou déjà utilisé.');
       if (!row || row.tenantId !== user.tenantId || row.usedAt || row.revokedAt || Date.parse(row.expiresAt) <= at) throw refused();
       return transaction(async () => {
+        const claimedAt = now();
+        const claim = await sql('UPDATE case_invitations SET usedBy=?,usedAt=? WHERE id=? AND tenantId=? AND caseId=? AND usedAt IS NULL AND revokedAt IS NULL AND expiresAt>?').run(user.subject, claimedAt, row.id, user.tenantId, row.caseId, claimedAt);
+        if (claim.changes !== 1) throw refused();
         const existing = await sql('SELECT role FROM members WHERE tenantId=? AND caseId=? AND subject=?').get(user.tenantId, row.caseId, user.subject);
         if (!existing) await sql('INSERT INTO members VALUES (?,?,?,?)').run(user.tenantId, row.caseId, user.subject, row.role);
-        await sql('UPDATE case_invitations SET usedBy=?,usedAt=? WHERE id=?').run(user.subject, now(), row.id);
         await audit(user, row.caseId, 'invitation.accepted', row.id, { role: existing?.role ?? row.role, alreadyMember: Boolean(existing) });
         joinAttempts.delete(key);
         const item = await sql('SELECT c.*,m.role FROM cases c JOIN members m ON c.tenantId=m.tenantId AND c.id=m.caseId WHERE c.id=? AND c.tenantId=? AND m.subject=?').get(row.caseId, user.tenantId, user.subject);

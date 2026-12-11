@@ -334,7 +334,7 @@ export function createApp({
   integrationFetch = globalThis.fetch,
   telephonyFetch = globalThis.fetch,
   paymentsFetch = globalThis.fetch,
-  notificationFetch = globalThis.fetch,
+  notificationSmtpSend,
   pushFetch = globalThis.fetch,
   researchFetch = globalThis.fetch,
   assistantFetch = globalThis.fetch,
@@ -435,7 +435,7 @@ export function createApp({
   // jamais un montant inventé. Aucun montant n'y figure à ce jour : rien n'est affiché tant que le propriétaire n'a pas
   // créé le code promotionnel dans Stripe (le paiement accepte déjà les codes) et posé ces deux variables.
   const welcomeOffer = welcomeOfferConfiguration(env);
-  const notifications = createNotifications({ db: store.db, audit: store.audit, config: notificationConfiguration(env), fetch: notificationFetch, clock, log: message => console.warn(message) });
+  const notifications = createNotifications({ db: store.db, audit: store.audit, config: notificationConfiguration(env), smtpSend: notificationSmtpSend, clock, log: message => console.warn(message) });
   // Email notices never delay or fail the action that caused them.
   const push = createWebPush({ db: store.db, audit: store.audit, origin: notificationConfiguration(env).origin, fetch: pushFetch, clock, env, log: message => console.warn(message) });
   // Avis d'un événement de dossier : courriel (si l'adresse est confirmée) et appareils inscrits (Web Push, D-047).

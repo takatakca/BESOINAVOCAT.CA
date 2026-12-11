@@ -66,6 +66,7 @@ function memoryStore() {
     const id = randomBytes(16).toString('hex'); leases.set(id, { kind, expires: time + LEASE_MS }); return id;
   }
   return {
+    engine: 'memory',
     prune,
     reserveLogin(email, client, time) {
       prune(time);
@@ -89,6 +90,16 @@ function memoryStore() {
   };
 }
 
+// Schéma du magasin de sessions, écrit dans le dialecte SQLite et traduit par l'adaptateur.
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS ba_session_meta (name TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
+  CREATE TABLE IF NOT EXISTS ba_sessions (idHash TEXT PRIMARY KEY,payload BLOB NOT NULL,revision TEXT NOT NULL,expiresAt INTEGER NOT NULL) STRICT;
+  CREATE TABLE IF NOT EXISTS ba_session_limits (id TEXT PRIMARY KEY,count INTEGER NOT NULL,expiresAt INTEGER NOT NULL) STRICT;
+  CREATE TABLE IF NOT EXISTS ba_session_leases (id TEXT PRIMARY KEY,kind TEXT NOT NULL,expiresAt INTEGER NOT NULL) STRICT;
+`;
+// Clé du verrou consultatif PostgreSQL qui met à la file la pose de ce schéma (valeur arbitraire, propre à ce magasin).
+const PG_SCHEMA_LOCK = 4_771_126_011;
+
 function sqliteStore(config) {
   let db, secret;
   let fingerprint, binding;
@@ -102,26 +113,22 @@ function sqliteStore(config) {
     secret = createSecretKey(keyBytes); keyBytes.fill(0);
     binding = JSON.stringify([config.supabaseUrl, config.appOrigin]);
     if (config.databaseUrl) {
-      // PostgreSQL : les sessions vivent dans la base partagée du portail (mêmes tables).
+      // PostgreSQL : les sessions vivent dans la base partagée du portail (mêmes tables). Rien de
+      // synchrone n'est possible ici : le schéma et le contrôle de la clé se font au premier usage
+      // (ensureInit). Une promesse de DDL laissée sans suite ferait tomber le processus au moindre
+      // refus de la base.
       db = createDatabase({ databaseUrl: config.databaseUrl });
     } else {
       const dbPath = privatePath(config.sessionDbPath, { mayCreate: true });
       lockKey = `sqlite:${dbPath}`;
       if ((process.platform === 'win32' ? dbPath.toLowerCase() === keyPath.toLowerCase() : dbPath === keyPath)) throw unavailable();
       db = createDatabase({ sqliteDb: new DatabaseSync(dbPath) });
-    }
-    db.exec('PRAGMA busy_timeout=2000; PRAGMA synchronous=FULL; PRAGMA secure_delete=ON;');
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS ba_session_meta (name TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
-      CREATE TABLE IF NOT EXISTS ba_sessions (idHash TEXT PRIMARY KEY,payload BLOB NOT NULL,revision TEXT NOT NULL,expiresAt INTEGER NOT NULL) STRICT;
-      CREATE TABLE IF NOT EXISTS ba_session_limits (id TEXT PRIMARY KEY,count INTEGER NOT NULL,expiresAt INTEGER NOT NULL) STRICT;
-      CREATE TABLE IF NOT EXISTS ba_session_leases (id TEXT PRIMARY KEY,kind TEXT NOT NULL,expiresAt INTEGER NOT NULL) STRICT;
-    `);
-    // Contrôle synchrone à la construction (SQLite seulement) : une clé ou une liaison qui ne
-    // correspond plus à l'empreinte déjà stockée doit échouer fermé tout de suite, sans attendre
-    // le premier usage — sinon le portail annoncerait un stockage configuré qu'il ne peut pas ouvrir.
-    // PostgreSQL garde le contrôle paresseux (ensureInit), sans lecture synchrone possible.
-    if (!config.databaseUrl) {
+      db.exec('PRAGMA busy_timeout=2000; PRAGMA synchronous=FULL; PRAGMA secure_delete=ON;');
+      db.exec(SCHEMA);
+      // Contrôle synchrone à la construction (SQLite seulement) : une clé ou une liaison qui ne
+      // correspond plus à l'empreinte déjà stockée doit échouer fermé tout de suite, sans attendre
+      // le premier usage — sinon le portail annoncerait un stockage configuré qu'il ne peut pas ouvrir.
+      // PostgreSQL garde le contrôle paresseux (ensureInit), sans lecture synchrone possible.
       const meta = db.sqliteDb.prepare('SELECT value FROM ba_session_meta WHERE name=?');
       const fingerprintRow = meta.get('key_fingerprint');
       if (fingerprintRow && fingerprintRow.value !== fingerprint) throw unavailable();
@@ -135,9 +142,22 @@ function sqliteStore(config) {
   }
 
   // Vérification paresseuse de l'identité de la base (empreinte de la clé + liaison) : une
-  // seule fois, au premier usage, après le DDL.
+  // seule fois, au premier usage, après le DDL. Sur PostgreSQL, un échec n'est pas retenu : la
+  // base est un service distant, une coupure passagère ne doit pas fermer la connexion des
+  // utilisateurs jusqu'au prochain redémarrage. Une clé ou une liaison qui ne correspond pas
+  // échoue de la même façon à chaque essai (toujours fermé).
   let initPromise = null;
   const ensureInit = () => (initPromise ??= (async () => {
+    if (config.databaseUrl) {
+      // Deux instances qui démarrent ensemble sur une base neuve se marcheraient dessus :
+      // « CREATE TABLE IF NOT EXISTS » n'est pas atomique entre connexions PostgreSQL (23505 sur
+      // pg_type, ou 42710). Un verrou consultatif, tenu le temps du DDL, les met à la file. Sur une
+      // base qui a déjà ses tables (production), ces instructions sont sans effet.
+      await db.transaction(async () => {
+        await db.get('SELECT pg_advisory_xact_lock(?)', PG_SCHEMA_LOCK);
+        await db.exec(SCHEMA);
+      });
+    }
     await db.ready;
     if ((await db.get('PRAGMA journal_mode=WAL')).journal_mode !== 'wal') throw unavailable();
     await db.transaction(async () => {
@@ -147,7 +167,50 @@ function sqliteStore(config) {
         if ((await db.get('SELECT value FROM ba_session_meta WHERE name=?', name))?.value !== value) throw unavailable();
       }
     });
-  })());
+    if (config.databaseUrl && config.sessionDbPath) await adoptSqliteSessions();
+  })().catch(error => { if (config.databaseUrl) initPromise = null; throw error; }));
+
+  // Bascule PostgreSQL (correction du 11 décembre 2026). Jusque-là les sessions restaient dans le
+  // fichier SQLite même quand la base PostgreSQL était configurée. Au premier usage sur PostgreSQL,
+  // les sessions encore présentes dans ce fichier sont reprises, pour que personne ne soit
+  // déconnecté par la bascule.
+  // - UNE SEULE tentative, pour toujours (marqueur `sqlite_adopted`, posé dans la même transaction
+  //   que la copie) : une seconde reprise ferait revivre une session fermée entre-temps. Si la
+  //   copie échoue, le marqueur « failed » est posé et personne n'est repris (on se reconnecte).
+  // - Le fichier est ouvert en lecture seule et reste intact. Absent, illisible, ou créé avec une
+  //   autre clé ou pour une autre origine : rien n'est repris.
+  // - Les lignes déjà expirées partent à la prochaine purge, comme les autres.
+  // - Une reprise qui échoue ne ferme pas la connexion : elle est notée, et le magasin fonctionne.
+  function readSqliteSessions() {
+    try {
+      const source = new DatabaseSync(privatePath(config.sessionDbPath), { readOnly: true });
+      try {
+        const meta = Object.fromEntries(source.prepare('SELECT name,value FROM ba_session_meta').all().map(row => [row.name, row.value]));
+        if (meta.key_fingerprint !== fingerprint || meta.binding !== binding) return [];
+        return source.prepare('SELECT idHash,payload,revision,expiresAt FROM ba_sessions').all();
+      } finally { source.close(); }
+    } catch { return []; }
+  }
+  async function adoptSqliteSessions() {
+    try {
+      await db.transaction(async () => {
+        // Seul le premier arrivé pose le marqueur ; un marqueur déjà là = reprise déjà tentée.
+        const claim = await db.run('INSERT OR IGNORE INTO ba_session_meta(name,value) VALUES(?,?)', 'sqlite_adopted', 'pending');
+        if (claim.changes !== 1) return;
+        const rows = readSqliteSessions();
+        for (const row of rows) {
+          await db.run('INSERT INTO ba_sessions(idHash,payload,revision,expiresAt) VALUES(?,?,?,?) ON CONFLICT(idHash) DO NOTHING',
+            row.idHash, Buffer.from(row.payload), row.revision, Number(row.expiresAt));
+        }
+        await db.run('UPDATE ba_session_meta SET value=? WHERE name=?', String(rows.length), 'sqlite_adopted');
+      });
+    } catch {
+      // La copie a échoué (transaction annulée : aucune session reprise, aucun marqueur). On note
+      // la tentative. Si même cela échoue, la base est injoignable : l'erreur remonte, le premier
+      // usage sera rejoué en entier (reprise comprise) avant toute opération de session.
+      await db.run('INSERT OR IGNORE INTO ba_session_meta(name,value) VALUES(?,?)', 'sqlite_adopted', 'failed');
+    }
+  }
 
   const safe = action => async (...args) => withStoreLock(lockKey, async () => {
     try { if (!db) throw unavailable(); await ensureInit(); return await action(...args); }
@@ -179,6 +242,7 @@ function sqliteStore(config) {
     finally { plaintext.fill(0); }
   }
   return {
+    engine: config.databaseUrl ? 'postgres' : 'sqlite',
     prune: safe(prune),
     reserveLogin: safe(async (email, client, time) => db.transaction(async () => {
       await prune(time);
@@ -186,7 +250,10 @@ function sqliteStore(config) {
       if (await countLease('login') >= 4 || (await db.get('SELECT COUNT(*) AS n FROM ba_sessions')).n + await countLease('login') >= MAX_SESSIONS ||
           (await db.get('SELECT COUNT(*) AS n FROM ba_session_limits')).n + 3 > MAX_COUNTERS) throw limited();
       for (const [id, max] of keys) if (((await db.get('SELECT count FROM ba_session_limits WHERE id=?', id))?.count ?? 0) >= max) throw limited();
-      for (const [id, , ttl] of keys) await db.run('INSERT INTO ba_session_limits VALUES(?,1,?) ON CONFLICT(id) DO UPDATE SET count=count+1', id, time + ttl);
+      // `count=count+1` seul est refusé par PostgreSQL (42702, « column reference "count" is ambiguous » :
+      // ligne existante ou ligne proposée ?). Le nom de la table lève l'ambiguïté sur les deux moteurs.
+      // Constat du 11 décembre 2026 : sans cela, toute connexion aurait répondu 503 sur PostgreSQL.
+      for (const [id, , ttl] of keys) await db.run('INSERT INTO ba_session_limits VALUES(?,1,?) ON CONFLICT(id) DO UPDATE SET count=ba_session_limits.count+1', id, time + ttl);
       return lease('login', time);
     })),
     reserveResolve: safe(async time => db.transaction(async () => { await prune(time); if (await countLease('resolve') >= 32) throw unavailable(); return lease('resolve', time); })),

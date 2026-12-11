@@ -114,13 +114,13 @@ test('createApp reads both authentication configurations from its injected envir
   const f = await fixture(t);
   const env = { TAKATAK_SUPABASE_URL: 'https://auth.example.test', TAKATAK_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_SYNTHETIC_NOT_A_REAL_KEY',
     BESOINAVOCAT_GRANTS_FILE: f.grantsFile, APP_ORIGIN: ORIGIN,
-    TAKATAK_IDENTITY_URL: 'https://identity.example.test/introspect', TAKATAK_SERVICE_TOKEN: 'SYNTHETIC_SERVICE_ONLY' };
+    TAKATAK_IDENTITY_URL: 'https://identity.example.test/introspect', TAKATAK_SERVICE_TOKEN: 'SYNTHETIC_SERVICE_ONLY', SOURCE_COMMIT: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' };
   const app = createApp({ dbPath: ':memory:', blobDir: path.join(f.directory, 'env-blobs'), env });
   await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
   try {
     const response = await fetch(`http://127.0.0.1:${(await app.address()).port}/api/health`);
-    assert.deepEqual(await response.json(), { status: 'ok', mode: 'production', databaseEngine: 'sqlite', identityConfigured: true, loginConfigured: true, emailCodeConfigured: false, intakeConfigured: false, apiKeysConfigured: false, assistantConfigured: false, lawyerSpace: { url: '/avocat', trialDays: 14 }, clientSignup: false, googleSignIn: false, connectorsReady: false, connectors: { zoom: false, microsoft365: false, google: false, docusign: false, clio: false, quickbooks: false }, telephonyConfigured: false, publicLine: false, amazonBilling: false, amazonSandbox: false, emailTransport: null, welcomeOffer: null });
+    assert.deepEqual(await response.json(), { status: 'ok', mode: 'production', databaseEngine: 'sqlite', runtimeSha: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', identityConfigured: true, loginConfigured: true, emailCodeConfigured: false, intakeConfigured: false, apiKeysConfigured: false, assistantConfigured: false, lawyerSpace: { url: '/avocat', trialDays: 14 }, clientSignup: false, googleSignIn: false, connectorsReady: false, connectors: { zoom: false, microsoft365: false, google: false, docusign: false, clio: false, quickbooks: false }, telephonyConfigured: false, publicLine: false, amazonBilling: false, amazonSandbox: false, emailTransport: null, welcomeOffer: null });
   } finally { await new Promise(async (resolve, reject) => await app.close(error => error ? reject(error) : resolve())); }
 });
 

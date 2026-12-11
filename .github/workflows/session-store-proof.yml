@@ -1,0 +1,89 @@
+name: BesoinAvocat session store proof
+
+# Preuve en direct que les sessions de connexion du portail sont dans PostgreSQL
+# (correction du 11 décembre 2026, PR 303). Lecture seule, sans secret, sans compte :
+#   1. /api/health annonce sessionEngine "postgres" (et la version attendue, si elle est donnée);
+#   2. /api/me sans témoin répond 401;
+#   3. /api/me avec un témoin de session INCONNU (valeur aléatoire, la session de personne)
+#      répond 401 : le magasin de sessions a été interrogé et a répondu « inconnu ».
+#      Un 503 voudrait dire que le magasin de sessions est indisponible.
+#
+# Lancement à la main (Actions > Run workflow), après un déploiement.
+# Sur une PR qui touche ce fichier : simple constat de l'état en service, jamais bloquant.
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: "runtimeSha attendu (40 caractères hexadécimaux). Vide : la version n'est pas vérifiée."
+        required: false
+        default: ''
+  pull_request:
+    paths:
+      - '.github/workflows/session-store-proof.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      PORTAL: https://portail.besoinavocat.ca
+      EXPECTED_SHA: ${{ github.event.inputs.expected_sha }}
+      STRICT: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+    steps:
+      - name: Verify where the portal keeps its sign-in sessions
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { randomBytes } from 'node:crypto';
+          const base = process.env.PORTAL;
+          const expected = process.env.EXPECTED_SHA || '';
+          const strict = process.env.STRICT === '1';
+          if (expected && !/^[0-9a-f]{40}$/u.test(expected)) throw new Error('expected_sha must be a full 40-character commit SHA');
+          const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+          const get = (path, headers = {}) => fetch(new URL(path, base), { redirect: 'manual', signal: AbortSignal.timeout(10000),
+            headers: { 'cache-control': 'no-cache', 'user-agent': 'besoinavocat-session-proof/1', ...headers } });
+
+          // 1. Santé : on attend la version demandée (un déploiement peut être en cours), sinon une seule lecture.
+          let health = null, last = 'no response';
+          for (let attempt = 1; attempt <= (expected ? 36 : 3); attempt += 1) {
+            try {
+              const response = await get('/api/health');
+              const body = await response.json();
+              last = `HTTP ${response.status}; sha=${body.runtimeSha ?? 'missing'}; db=${body.databaseEngine ?? 'missing'}; sessions=${body.sessionEngine ?? 'missing'}; login=${body.loginConfigured ?? 'missing'}`;
+              console.log(`attempt ${attempt}: ${last}`);
+              if (response.status === 200 && (!expected || body.runtimeSha === expected)) { health = body; break; }
+            } catch (error) {
+              last = error instanceof Error ? error.message : String(error);
+              console.log(`attempt ${attempt}: ${last}`);
+            }
+            await sleep(10000);
+          }
+          const failures = [];
+          if (!health) failures.push(`/api/health did not converge${expected ? ` to ${expected}` : ''}: ${last}`);
+          else {
+            if (health.status !== 'ok') failures.push(`status is ${health.status}`);
+            if (health.databaseEngine !== 'postgres') failures.push(`databaseEngine is ${health.databaseEngine ?? 'missing'}, expected postgres`);
+            if (health.loginConfigured !== true) failures.push(`loginConfigured is ${health.loginConfigured ?? 'missing'}, expected true`);
+            if (health.sessionEngine !== 'postgres') failures.push(`sessionEngine is ${health.sessionEngine ?? 'missing'}, expected postgres`);
+          }
+
+          // 2 et 3. Sans témoin, puis avec un témoin de session inconnu (aléatoire : la session de personne).
+          const anonymous = await get('/api/me');
+          const stranger = await get('/api/me', { cookie: `__Host-ba_session=${randomBytes(32).toString('base64url')}` });
+          console.log(`/api/me without cookie: HTTP ${anonymous.status}`);
+          console.log(`/api/me with an unknown session cookie: HTTP ${stranger.status}`);
+          if (anonymous.status !== 401) failures.push(`/api/me must reject anonymous access with 401, got ${anonymous.status}`);
+          if (stranger.status !== 401) failures.push(`an unknown session cookie must be refused with 401, got ${stranger.status} (503 = session store unavailable)`);
+
+          if (failures.length === 0) {
+            console.log(`SESSION_PROOF_OK sha=${health.runtimeSha ?? 'unknown'} databaseEngine=postgres sessionEngine=postgres anonymous=401 unknownSession=401`);
+            process.exit(0);
+          }
+          for (const failure of failures) console.log(`- ${failure}`);
+          if (strict) { console.log('SESSION_PROOF_FAILED'); process.exit(1); }
+          console.log('SESSION_PROOF_BASELINE (pull request: reported only, the fix is not deployed yet)');
+          NODE

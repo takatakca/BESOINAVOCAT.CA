@@ -131,3 +131,58 @@ Ce qui change (branche `invitation-sans-inscription-2026-12-10`) :
   isolation stricte au dossier invité, aucune écriture invité, accès et téléchargements journalisés.
 - Les deux modes du 2026-12-08 coexistent toujours : offre ouverte aux avocats du domaine et
   invitation directe à un avocat précis.
+
+## Preuve LIVE du 11 décembre 2026 (06:00 UTC) — accès direct sans inscription : VÉRIFIÉ en production
+
+Par Claude (session 01Hdrs2VvZzrZmkCsUdbdBW8, signé Taktak), sur ordre de Matt relayé à 00:31 HNE.
+
+**1. Le portail sert bien le correctif (#297).**
+
+| Contrôle | Résultat |
+|---|---|
+| Déploiement Coolify de `e00590d` | « Success », 35 min 15 s. Il a attendu derrière deux autres déploiements du même serveur (`vps1` construit un projet à la fois); terminé vers 05:56 UTC |
+| `/api/health` à 05:58 UTC | `status ok`, `databaseEngine postgres`, **`runtimeSha` = `e00590d4440219b00055dfc82b905ec8da957e83`** (le commit de fusion de #297) |
+| `/invitation.js` servi | 10 957 octets, SHA-256 `58e92fd10da63ba0…` : identique au fichier de `main`. À 05:32 UTC, avant le déploiement, c'était encore l'ancien fichier (8 123 octets, `e10b3b84…`) |
+| `/avocat.css` servi | SHA-256 `d4455804db0c1d07…` : identique à `main` |
+| Route de téléchargement invité | Avant : 401 (route inconnue). Après : répond par elle-même (400 sur un identifiant invalide, 404 sur un code inconnu) |
+
+**2. Clic test avec un code neuf, créé pour ce test.** Aucun code de Matt ni de son ami n'a été lu ni utilisé.
+
+Comme aucune session n'est ouverte dans le navigateur piloté, le code a été créé dans le conteneur du portail (terminal Coolify) par les fonctions du portail lui-même (`store.createCase`, `store.addDocument`, `accounts.createInvitation`), sur un **dossier fictif** : espace `qa-invitation-20261211`, dossier `e2dd0d8b-baca-43d0-ad35-b98ed80a4ef6` « DOSSIER DE TEST - invitation sans inscription (2026-12-11) », deux pièces texte de 53 octets (« Données fictives. Aucun client réel. »), invitation `395d62fb-eab4-4651-9d82-9a858f9599e6`, valide jusqu'au 25 décembre 2026. Le code lui-même n'est écrit dans aucune note.
+
+| Attendu par Matt | Constat à 06:01 UTC |
+|---|---|
+| Le dossier s'ouvre directement, sans inscription | **Oui.** Le lien ouvre le dossier : « accès direct, sans compte », « Vous êtes entré directement dans ce dossier, en lecture seule, sans créer de compte ». Aucun champ courriel ni mot de passe. Aucun témoin, rien dans le stockage du navigateur |
+| Pièces visibles | **Oui.** « 2 pièces en lecture seule » listées; les deux se téléchargent (200, contenu exact) |
+| Aucun autre dossier accessible | **Oui.** Avec le code de test, la pièce d'un autre dossier répond 404, le même refus que pour un code inconnu. `/api/cases`, `/api/me`, `/api/lawyer/ready-cases` et le dossier de test par la route connectée : 401 |
+| Déconnexion = proposition de créer un compte | **Oui.** « Quitter le dossier » affiche « Vous avez quitté le dossier… » puis « Créez votre compte pour continuer à consulter ce dossier », avec « Créer mon compte avocat » et « Retourner au dossier ». Les pièces ne sont plus affichées |
+| Retour par le même lien | Le dossier se rouvre directement (D-061), avec la proposition de compte en bas de page, sans formulaire imposé |
+
+**À savoir.**
+- Le dossier fictif et son invitation restent en production (invitation ouverte jusqu'au 25 décembre) pour que Matt puisse refaire le clic. Rien n'est supprimé sans son accord; l'invitation peut être révoquée.
+- Le bouton « Accepter ce dossier » n'a pas été cliqué : il écrit dans le dossier.
+- La création de compte après la sortie n'a pas été menée (elle demande un code reçu par courriel).
+- Vu en passant, largeur 1 107 px : la bulle d'aide « ? » recouvre le bord droit du bouton « Quitter le dossier » tant que la page n'est pas défilée.
+- Chaque commit sur `main` redéploie le portail (35 minutes cette nuit). Cette note est donc sur une branche.
+
+## Suite du 11 décembre 2026 (14:24–14:26 UTC) — révocation et journal : VÉRIFIÉS en production
+
+Par Claude (session 01Hdrs2VvZzrZmkCsUdbdBW8, signé Taktak). Portail en service : `runtimeSha` `1e26991ac2d35f071ebc33020c4d82edb940ff98`, `databaseEngine postgres`. Même dossier fictif que ci-dessus. Aucun code de Matt ni de son ami; les codes de test ne sont dans aucune note.
+
+Une **deuxième invitation de test** a été créée à 14:24:10 UTC sur le dossier fictif, par la fonction du portail (`accounts.createInvitation`), puis révoquée.
+
+| Étape | Constat |
+|---|---|
+| Lien neuf, ouvert sans compte | Le dossier s'ouvre directement : titre, « accès direct, sans compte », 2 pièces, aucun formulaire d'inscription, proposition de compte présente. 0 témoin, 0 entrée dans le stockage du navigateur |
+| Téléchargements | Les deux pièces : 200, contenu exact |
+| Pièce d'un autre dossier, avec ce code | 404 `INVITATION_INVALID`, le même refus que pour un code inconnu |
+| Appels faits par la page | Un seul : `GET /api/guest/invitations`, 200 |
+| Aucune session créée | Avec les témoins du navigateur joints : `/api/me`, `/api/cases`, `/api/lawyer/me`, `/api/lawyer/ready-cases` et le dossier de test par la route connectée répondent tous 401 |
+| **Révocation** à 14:25:24 UTC (`accounts.revokeInvitation`, statut `revoked`) | Le même lien affiche « Invitation invalide. Ce lien n'est plus valide… », 0 pièce. L'aperçu et le téléchargement répondent 404, sans distinguer « révoqué » d'« inconnu » |
+| La première invitation (06:00 UTC) | Toujours ouverte : 200, 2 pièces, lecture seule |
+
+**Journal du dossier de test, lu dans la base** : `case.created` 1, `document.version_added` 2, `invitation.created` 2, `invitation.revoked` 1, `invitation.viewed` (invité) 6, `document.downloaded` (invité) 4. Les consultations et les téléchargements par invitation sont donc journalisés. Une tentative refusée (pièce d'un autre dossier, lien révoqué) n'est pas journalisée comme un accès.
+
+**Laissé en production** : le dossier fictif (espace `qa-invitation-20261211`), la première invitation (ouverte jusqu'au 25 décembre, pour que Matt refasse le clic) et la deuxième (révoquée). Suppression ou révocation sur son accord.
+
+**Défaut signalé plus haut** (la bulle d'aide recouvre « Quitter le dossier ») : une autre session Claude a ouvert la PR 300 pour le corriger.

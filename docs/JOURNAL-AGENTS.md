@@ -973,3 +973,5 @@ Suite : corriger ces deux incompatibilités de tests sur la branche PR #265, pui
 - 2026-12-11 · ChatGPT · DÉBUT / ÉTAPE · journal uniquement · Notes relues; sources comptables privées rouvertes, contrôle des doublons et des totaux en cours. Aucun envoi ni import.
 
 - 2026-12-11 · ChatGPT · FIN PARTIELLE · journal uniquement · Dix pièces techniques relues, cinq numéros distincts; versions divergentes conservées sans double comptage. Deux classeurs ventes ouverts, totaux mensuels rapprochés; quatre PDF de communications ouverts, extraits textuels contrôlés. Deux fichiers historiques XLS bloqués par lecteur indisponible. Recherche bancaire et preuves de transmission restent à compléter. Google Docs a retourné HTTP 429 lors de l'écriture intermédiaire; nouvelle tentative finale nécessaire. Aucun courriel, paiement, signature ou import.
+
+- 2026-12-11 · ChatGPT · DÉBUT · journal uniquement · Notes relues; reprise lecture des formats historiques et recherche de justificatifs privés. Aucun envoi.

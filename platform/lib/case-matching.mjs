@@ -140,12 +140,18 @@ export function createCaseMatching({ db, access, audit, clock = Date.now }) {
     // le dit à la personne. Les conditions du mandat se conviennent ensuite entre eux, dans le dossier.
     async accept(user, caseId, { lawyerName = '' } = {}) {
       identifier(caseId);
-      const row = await rowOf(user.tenantId, caseId);
-      if (!row || row.status !== 'pret') throw new HttpError(404, 'CASE_NOT_READY', 'Ce dossier n’est pas, ou plus, offert aux avocats.');
       return transaction(async () => {
+        // L’exclusivité se décide dans la base, pas par un SELECT préalable : deux avocats qui cliquent
+        // au même instant ne peuvent jamais devenir tous les deux membres du même dossier prêt.
+        const acceptedAt = now();
+        const claim = await sql(`UPDATE case_profiles
+          SET status='accepte',acceptedBy=?,acceptedAt=?,updatedAt=?
+          WHERE tenantId=? AND caseId=? AND status='pret'`)
+          .run(user.subject, acceptedAt, acceptedAt, user.tenantId, caseId);
+        if (claim.changes !== 1) throw new HttpError(404, 'CASE_NOT_READY', 'Ce dossier n’est pas, ou plus, offert aux avocats.');
         const existing = await sql('SELECT role FROM members WHERE tenantId=? AND caseId=? AND subject=?').get(user.tenantId, caseId, user.subject);
         if (!existing) await sql('INSERT INTO members VALUES (?,?,?,?)').run(user.tenantId, caseId, user.subject, 'lawyer');
-        const profile = await upsert(user.tenantId, caseId, { status: 'accepte', acceptedBy: user.subject, acceptedAt: now() });
+        const profile = publicProfile(await rowOf(user.tenantId, caseId));
         // Lot 47 : un nom déjà saisi avec « Me » ne devient pas « Me Me ».
         const bare = String(lawyerName || '').trim().replace(/^(?:Me|Maître)\.?\s+/iu, '');
         const who = bare ? `Me ${bare}` : 'Un avocat';

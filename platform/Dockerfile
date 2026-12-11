@@ -27,6 +27,10 @@ COPY tools/import-corpus.mjs tools/execute-corpus-import.mjs tools/deploy-readin
 # A new named volume mounted on /data starts with this owner and mode.
 RUN install -d -o node -g node -m 0700 /data
 
+# Preuve LIVE du SHA servi : Coolify fournit SOURCE_COMMIT à la construction; le déclarer ici le rend visible à l'exécution,
+# où /api/health le publie (runtimeSha). Placé en fin de fichier : aucune couche précédente n'est invalidée.
+ARG SOURCE_COMMIT=""
+ENV SOURCE_COMMIT=${SOURCE_COMMIT}
 USER node
 EXPOSE 8787
 # Lot 35 : contrôle toutes les 10 s (au lieu de 30) pour que Coolify sorte de « Degraded » en quelques secondes après une bascule.

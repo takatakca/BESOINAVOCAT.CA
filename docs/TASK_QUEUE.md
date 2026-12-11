@@ -1,3 +1,7 @@
+## Vitrine et portail · 2026-12-10 22:29 UTC · [PR nº 286](https://github.com/takatakca/BESOINAVOCAT.CA/pull/286)
+
+Valider le build Docker des 353 pages, les quatre formats Chromium et le contrôle des liens de la PR. Confirmer le routage réel de l’apex, de www et des articles. La validation authentifiée du passage de la demande au dossier accepté demeure ouverte. **LIVE non certifié.**
+
 ## Resoumission Amazon Appstore — 9 décembre 2026
 
 **Bloqué au propriétaire.** Suivre [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md). Kit valide (run 47489891318, artefact 15920801063), aucun changement `mobile/` depuis le commit du kit; code IAP fusionné. Matt doit relire la console et les deux motifs, trancher le SKU Premium semestriel contradictoire avec la décision « mensuel seulement », soumettre les articles, copier le PEM localement, signer le kit, remplacer l'APK du brouillon et soumettre l'app. Attendre ensuite l'approbation et vérifier l'URL publique. Aucune resoumission ou publication prouvée. Correctif navigation confidentialité EN/ES soumis en PR #263 (CI en cours, pas déployé); captures disponibles issues du mode démo à comparer à l'APK Fire avant envoi.

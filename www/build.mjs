@@ -1,20 +1,8 @@
-// Builds the deployable besoinavocat.ca from www/site, the exact copy of the WordPress site (tools/mirror-wordpress.mjs).
-//   node www/build.mjs           BA_REQUEST_URL overrides the request page (default: portal /demande)
-//                                BA_STYLE=wordpress (default, D-031) keeps the WordPress colours, logo and cookie banner;
-//                                BA_STYLE=legal applies the D-026 legal colours and the French cookie labels.
-//   With the default style the copy is exact (D-032): no button destination is added or changed, no head tag, heading level or
-//   language is changed, forms look and behave as on WordPress (no notice), and the sitemaps, robots.txt and feeds are WordPress's own.
-// The owner's design and every word stay as built on WordPress. Only these changes are made:
-//  - with BA_STYLE=legal only: colours move to legal tones (palette.mjs), and the recoloured logo and icon come from overrides/;
-//  - links to the site work on any host (canonical and sharing tags keep the real address);
-//  - the call to action reads "Préparer mon dossier" (D-035) and, with BA_STYLE=legal, leads to the portal request page with the page's law domain preselected;
-//    buttons that had no destination on WordPress get one;
-//  - WordPress-only parts that cannot work without WordPress are bridged (forms, login, cookie consent) or removed (REST, feeds);
-//  - with BA_STYLE=legal only: the cookie banner's own labels are in French (consent.mjs);
-//  - search metadata is added in <head> (seo.mjs).
+// The archive in www/site is immutable. BA_STYLE selects the theme only.
+// Both builds use the same public links, consent controls, form protection and search metadata.
+import { publicPage } from './public-page.mjs';
+import { domainsOf } from './routing.mjs';
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { frenchConsent } from './consent.mjs';
-import { withSearchMetadata } from './seo.mjs';
 import { createHash } from 'node:crypto';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,13 +10,10 @@ import { keepReadable as legalReadable, recolour as legalRecolour } from './pale
 
 const STYLE = process.env.BA_STYLE === 'legal' ? 'legal' : 'wordpress';
 const LEGAL = STYLE === 'legal';
-// D-032: with the WordPress style the copy changes nothing a visitor or a crawler can see; only what cannot work without WordPress is bridged.
+// Preserve the source palette by default.
 const EXACT = !LEGAL;
-// WordPress style: colours, logo and cookie labels stay exactly as served by WordPress.
 const recolour = LEGAL ? legalRecolour : (text) => text;
 const keepReadable = LEGAL ? legalReadable : (text) => text;
-const consentLabels = LEGAL ? frenchConsent : (html) => html;
-
 const ROOT = fileURLToPath(new URL('./', import.meta.url));
 const SITE = join(ROOT, 'site'), DIST = join(ROOT, 'dist'), OVERRIDES = join(ROOT, 'overrides');
 // The recoloured logo and icon (overrides/wp-content/) and the palette fixes belong to the legal style only.
@@ -38,10 +23,6 @@ const ORIGIN = 'https://besoinavocat.ca';
 const REQUEST_URL = process.env.BA_REQUEST_URL || 'https://portail.besoinavocat.ca/demande';
 const PORTAL = new URL('/', REQUEST_URL).href;
 const PHONE = 'tel:+15148252825';
-// Footer domain groups of the WordPress site -> domain identifiers of the portal request page.
-const DOMAIN_IDS = { 'Criminel et pénal': 'criminal', 'Affaires': 'business', 'Famille et jeunesse': 'family', 'Immigration et citoyenneté': 'immigration',
-  'Immobilier': 'civil', 'Travail': 'employment', 'Succession': 'civil', 'Responsabilité civile': 'civil', 'Civil (général)': 'civil', 'Logement': 'housing', 'Autres': 'other' };
-
 const manifest = JSON.parse(readFileSync(join(SITE, 'manifest.json'), 'utf8'));
 const decode = (text) => text.replace(/&#0?38;|&amp;/g, '&').replace(/&#8217;/g, '’').replace(/&#8211;/g, '–').replace(/&nbsp;/g, ' ');
 const plain = (html) => decode(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
@@ -53,21 +34,6 @@ function walk(dir, out = []) {
     if (statSync(file).isDirectory()) walk(file, out); else out.push(file);
   }
   return out;
-}
-
-// Domain of each page, from the footer of the home page: a heading, then the links of that group.
-function domainsOf(home) {
-  const start = home.indexOf('data-elementor-type="footer"');
-  const footer = start < 0 ? '' : home.slice(start);
-  const byPath = new Map();
-  let group = null;
-  for (const m of footer.matchAll(/elementor-heading-title[^>]*>([^<]+)<|<a\b[^>]*href="([^"]+)"/g)) {
-    if (m[1]) { group = decode(m[1]).trim(); continue; }
-    if (!group || !DOMAIN_IDS[group]) continue;
-    const path = m[2].replace(/^https?:\/\/(www\.)?besoinavocat\.ca/, '').replace(/([^/])$/, '$1/');
-    if (!byPath.has(path)) byPath.set(path, DOMAIN_IDS[group]);
-  }
-  return byPath;
 }
 
 function requestHref(domainId) {
@@ -147,7 +113,7 @@ function repairKnownReferences(html, { loginLinks = true } = {}) {
 }
 
 // D-034: there is no WordPress back end (no wp-login, no wp-admin). No page keeps a link, an address or a rule that names them.
-// The cookie banner's save address becomes this site's own root, which has no handler: saving fails as on the live site.
+// Remove legacy endpoint strings from settings. Only the local consent adapter persists choices.
 function withoutAdminTraces(html) {
   return html
     .replace(/(?:https:\\?\/\\?\/besoinavocat\.ca)?\\?\/wp-admin\\?\/admin-ajax\.php/g, (m) => (m.includes('\\') ? '\\/' : '/'))
@@ -181,21 +147,17 @@ function prepareLegacyForms(html) {
     const noticeId = `ba-migration-form-${++count}`;
     const destination = professional ? new URL('/demande?role=professional', PORTAL).href : PORTAL;
     const label = professional ? 'Préparer ma demande professionnelle dans le portail' : 'Accéder au portail';
-    const notice = `<aside data-ba-migration-notice="true" id="${noticeId}" lang="fr"><p>Ce formulaire est conservé pour référence et ses champs sont inactifs. Ouvrez le portail pour saisir vos informations.</p><p><a class="elementor-button" href="${destination}">${label}</a></p></aside>`;
-    return notice + `<${element}${attrs} inert aria-disabled="true" aria-describedby="${noticeId}" data-ba-legacy-form="true">`;
+    const notice = `<aside data-ba-migration-notice="true" id="${noticeId}" lang="fr"><p>${professional ? 'Présentez votre pratique et précisez les demandes que vous souhaitez recevoir dans le portail.' : 'Connectez-vous directement dans le portail pour retrouver votre dossier.'}</p><p><a class="elementor-button" href="${destination}">${label}</a></p></aside>`;
+    return notice + `<${element}${attrs} hidden inert aria-disabled="true" aria-describedby="${noticeId}" data-ba-legacy-form="true">`;
   });
 }
 
 // The defensive submit handler never transfers values from the archived forms.
-// Exact copy (D-032): the forms look and read as on WordPress (no notice, fields usable); only the submission, which needs WordPress,
-// goes to the portal without any value. The legal style keeps the inert forms with their notice.
 function bridge(html) {
-  if (!/metform|elementor-login|elementor-form|lostpasswordform/i.test(html)) return html;
-  const mode = EXACT ? ' data-mode="exact"' : '';
-  const tag = `<script src="/assets/static-bridge.js"${mode} data-professional="${new URL('/demande?role=professional', PORTAL).href}" data-portal="${PORTAL}" defer></script>`;
-  return (EXACT ? html : prepareLegacyForms(html)).replace(/<\/body>/i, `${tag}\n</body>`);
+  if (!/mf-form-wrapper|elementor-login|elementor-form[\s"']|lostpasswordform/i.test(html)) return html;
+  const tag = '<script src="/assets/static-bridge.js" defer></script>';
+  return prepareLegacyForms(html).replace(/<\/body>/i, `${tag}\n</body>`);
 }
-
 
 // WordPress sent its styles and images with a one-year cache. Every file the copy changes gets a new address
 // (?ba=<hash of its content>), so a browser that visited the WordPress site does not reuse the orange version.
@@ -221,6 +183,11 @@ for (const { file, path } of files) {
   if (changedFrom(path, svg)) stamp(path, svg);
 }
 for (const { file, path } of files) {
+  if (path === '/wp-content/plugins/besoinavocat-experience/assets/experience.js') {
+    const js = readFileSync(file, 'utf8').replace('Le futur tableau de bord', 'Le tableau de bord');
+    writeFileSync(file, js);
+    stamp(path, js);
+  }
   if (!/\.css$/i.test(file) || overridden(path)) continue;
   const css = keepReadable(recolour(readFileSync(file, 'utf8'))).replace(/https:\/\/fonts\.gstatic\.com\//g, '/vendor/fonts.gstatic.com/').replace(/https?:\/\/(?:www\.)?besoinavocat\.ca\//g, '/');
   const out = withFreshAddresses(css);
@@ -231,23 +198,31 @@ for (const { file, path } of files) {
 for (const { file, path } of files) {
   if (!/\.html$/i.test(file)) continue;
   const pagePath = path.replace(/index\.html$/, '');
-  let html = readFileSync(file, 'utf8');
+  let html = publicPage(readFileSync(file, 'utf8'), pagePath, PORTAL);
   html = localFonts(relativeLinks(html));
   // D-033: even in the exact copy, the two dead jurigo.ca images and the dead /contact/ link work (they are broken on WordPress too).
-  html = EXACT ? repairKnownReferences(html) : repairKnownReferences(withoutWordPressEndpoints(html));
+  html = repairKnownReferences(withoutWordPressEndpoints(html));
   html = withoutAdminTraces(html);
   html = toPortal(html, domains.get(pagePath));
   html = withPaletteFixes(bridge(recolourHtml(repositionCta(EXACT ? html : wireButtons(html, domains.get(pagePath), pagePath)))));
-  html = consentLabels(html);
-  if (!EXACT && pagePath.endsWith('/') && html.includes('rel="canonical"')) html = withSearchMetadata(html, pagePath);
+  html = html.replace(/<\/head>/i, '<link rel="stylesheet" href="/assets/public-page.css">\n</head>');
   writeFileSync(file, withFreshAddresses(html));
   report.pages++;
 }
 const today = new Date().toISOString().slice(0, 10);
-const pages = manifest.pages.filter((p) => p.status === 200).map((p) => p.path).sort();
+const indexed = (path) => !/^\/(?:metform-form|author|category|log-in|tableau-de-bord|demande|find-a-lawyer|consultations)(?:\/|$)/.test(path);
+const pages = manifest.pages.filter((p) => p.status === 200 && indexed(p.path)).map((p) => p.path).sort();
 if (EXACT) {
-  // WordPress's own robots.txt, sitemaps and feeds, as served at besoinavocat.ca (parity/, refreshed by tools/mirror-parity.mjs).
+  // Retain each article's archived date and remove retired forms and account pages from the sitemap.
   if (existsSync(join(ROOT, 'parity'))) cpSync(join(ROOT, 'parity'), DIST, { recursive: true });
+  const listing = join(DIST, 'wp-sitemap-posts-page-1.xml');
+  const index = join(DIST, 'wp-sitemap.xml');
+  if (existsSync(listing) && existsSync(index)) {
+    const urls = readFileSync(listing, 'utf8').replace(/<url><loc>([^<]+)<\/loc>[\s\S]*?<\/url>/g,
+      (tag, href) => indexed(new URL(href).pathname) ? tag : '');
+    writeFileSync(listing, urls);
+    writeFileSync(index, readFileSync(index, 'utf8').replace(/<sitemap><loc>[^<]*wp-sitemap-(?:posts-metform-form|users)-1\.xml<\/loc><\/sitemap>/g, ''));
+  }
 } else {
   writeFileSync(join(DIST, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map((p) => `<url><loc>${ORIGIN}${p}</loc><lastmod>${today}</lastmod></url>`).join('\n')}\n</urlset>\n`);
   writeFileSync(join(DIST, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.xml\n`);

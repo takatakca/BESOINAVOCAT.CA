@@ -1,3 +1,7 @@
+## Vitrine et portail · 2026-12-10 22:29 UTC · [PR nº 286](https://github.com/takatakca/BESOINAVOCAT.CA/pull/286)
+
+Le [job 149562905642](https://github.com/takatakca/BESOINAVOCAT.CA/actions/runs/48659308980/job/149562905642) indique que la demande pour le portail est en file. Vérifier la fin dans Coolify puis les destinations de /demande, /faq, /professionnels et /tableau-de-bord. La cible storefront ne remplace pas le raccordement prévu au portail. Protéger les anciennes URL des articles avant la bascule. **LIVE non certifié.**
+
 ## Resoumission Amazon Appstore — 9 décembre 2026
 
 L'état de l'API Amazon et du portail en direct n'a pas pu être revalidé dans cette session. Dernière preuve datée : `docs/GO-LIVE-PORTAIL-2026-12-05.md` relit le 6 décembre (`amazonBilling:true`, `amazonSandbox:false`); déploiement Coolify `35c901e` noté sain le 8 décembre. Contrôle live actuel requis avant la soumission. Détails et blocages : [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md).

@@ -80,8 +80,11 @@ export function createCspReports({ db, clock = Date.now }) {
       if (used >= PER_MINUTE) break;
       used++; kept++;
       const iso = new Date(at).toISOString();
+      // `count=count+1` seul est refusé par PostgreSQL (42702, « column reference "count" is ambiguous » : ligne
+      // existante ou ligne proposée ?). Le nom de la table lève l'ambiguïté sur les deux moteurs. Constat du
+      // 11 décembre 2026 : depuis la bascule PostgreSQL, ce rapport répondait 500 au lieu de 204.
       await sql(`INSERT INTO csp_reports (directive,blocked,page,count,firstSeen,lastSeen) VALUES (?,?,?,1,?,?)
-        ON CONFLICT(directive,blocked,page) DO UPDATE SET count=count+1, lastSeen=excluded.lastSeen`).run(r.directive, r.blocked, r.page, iso, iso);
+        ON CONFLICT(directive,blocked,page) DO UPDATE SET count=csp_reports.count+1, lastSeen=excluded.lastSeen`).run(r.directive, r.blocked, r.page, iso, iso);
     }
     if (kept) await sql(`DELETE FROM csp_reports WHERE rowid IN (SELECT rowid FROM csp_reports ORDER BY lastSeen DESC LIMIT -1 OFFSET ${MAX_ROWS})`).run();
     return kept;

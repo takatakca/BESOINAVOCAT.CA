@@ -418,7 +418,10 @@ export function createIntake({ config, excludedPaths = [], excludedDirs = [], no
     await db.run('DELETE FROM ba_intake_limits WHERE expiresAt<=?', time);
     if ((await db.get('SELECT COUNT(*) AS n FROM ba_intake_limits')).n + keys.length > MAX_COUNTERS) throw limited();
     for (const [id, maximum] of keys) if (((await db.get('SELECT count FROM ba_intake_limits WHERE id=?', id))?.count ?? 0) >= maximum) throw limited();
-    for (const [id, , ttl] of keys) await db.run('INSERT INTO ba_intake_limits VALUES(?,1,?) ON CONFLICT(id) DO UPDATE SET count=count+1', id, time + ttl);
+    // `count=count+1` seul est refusé par PostgreSQL (42702, « column reference "count" is ambiguous » : ligne
+    // existante ou ligne proposée ?). Le nom de la table lève l'ambiguïté sur les deux moteurs. Constat du
+    // 11 décembre 2026 : depuis la bascule PostgreSQL, toute demande publique (POST /api/intake) répondait 503.
+    for (const [id, , ttl] of keys) await db.run('INSERT INTO ba_intake_limits VALUES(?,1,?) ON CONFLICT(id) DO UPDATE SET count=ba_intake_limits.count+1', id, time + ttl);
   }
   function uniqueHeader(req, name) {
     if (Array.isArray(req.rawHeaders) && req.rawHeaders.filter((value, index) => index % 2 === 0 && value.toLowerCase() === name).length > 1) throw forbidden();

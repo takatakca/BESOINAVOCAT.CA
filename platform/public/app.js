@@ -2026,7 +2026,7 @@
   function guestLink(code) { return `${location.origin}/invitation?code=${encodeURIComponent(code)}`; }
   function inviteMailto(caseTitle, code) {
     const subject = `Invitation à voir mon dossier BesoinAvocat — ${caseTitle}`;
-    const body = `Bonjour,\n\nJe vous invite à voir mon dossier « ${caseTitle} » sur BesoinAvocat, sans créer de compte :\n${guestLink(code)}\n\nLe lien montre le titre, le domaine, le résumé et le nombre de pièces. Il vaut 14 jours et ne sert qu’une fois. Pour voir les pièces, vous créerez votre espace avocat depuis ce lien.\n\nMerci,`;
+    const body = `Bonjour,\n\nJe vous invite à voir mon dossier « ${caseTitle} » sur BesoinAvocat, sans créer de compte :\n${guestLink(code)}\n\nLe lien vous fait entrer directement dans le dossier, sans inscription : vous pouvez consulter et télécharger les pièces en lecture seule. Il vaut 14 jours et rouvre le dossier sans compte pendant toute sa validité. La création d’un compte vous sera proposée après la consultation, jamais avant.\n\nMerci,`;
     return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   }
   async function openCaseInvite() {
@@ -2044,7 +2044,7 @@
       return `<li data-status="${esc(i.status)}"><span><span class="invite-status" data-status="${esc(i.status)}">${esc(label)}</span> <small>créée le ${esc(date(i.createdAt, true))}${i.status === 'open' ? `, valide jusqu’au ${esc(date(i.expiresAt))}` : i.usedAt ? `, acceptée le ${esc(date(i.usedAt, true))}` : ''}</small></span>${i.status === 'open' ? `<button type="button" class="button secondary small" data-action="case-invite-revoke" data-case="${esc(caseId)}" data-id="${esc(i.id)}" data-title="${esc(title)}">Révoquer</button>` : ''}</li>`;
     }).join('')}</ul>` : '<p>Aucun code n’a encore été créé pour ce dossier.</p>';
     showDialog('Inviter un avocat précis', 'Un code à remettre à un avocat en particulier — le portail n’envoie aucun courriel.',
-      `<p>Dossier « ${esc(title)} ». Remettez ce code à votre avocat : il ouvre le lien invité sans créer de compte, voit le titre, le domaine, le résumé et le nombre de pièces, puis crée son espace avocat pour voir les pièces. Le code vaut 14 jours et ne sert qu’une fois.</p>` +
+      `<p>Dossier « ${esc(title)} ». Remettez ce lien à votre avocat : il entre directement dans ce dossier, sans créer de compte, et peut consulter et télécharger les pièces en lecture seule. Le lien vaut 14 jours et rouvre le dossier sans inscription pendant toute sa validité. La création d’un compte lui est proposée après la consultation, jamais avant.</p>` +
       (code ? `<div class="invite-code">${esc(code)}</div><div class="form-actions is-start"><button type="button" class="button secondary small" data-action="case-invite-copy" data-code="${esc(code)}">Copier le code</button><button type="button" class="button secondary small" data-action="case-invite-copy-link" data-link="${esc(guestLink(code))}">Copier le lien invité</button><a class="button secondary small" href="${esc(inviteMailto(title, code))}">Écrire le courriel</a></div><p>Ce code ne sera plus affiché : notez-le ou copiez-le maintenant. Le courriel s’ouvre dans votre messagerie : c’est vous qui l’envoyez.</p>` : '') +
       items +
       `<div class="form-actions"><button class="button secondary" type="button" data-action="close-dialog">Fermer</button><button class="button" type="button" data-action="case-invite-create" data-case="${esc(caseId)}" data-title="${esc(title)}">Créer un nouveau code</button></div>`);

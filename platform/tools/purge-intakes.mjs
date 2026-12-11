@@ -81,12 +81,20 @@ async function openIntake({ dbPath, databaseUrl }, readOnly) {
 // Requests whose current status is closed or spam, unchanged since more than `days` days before `now`.
 async function candidates(db, days, now) {
   const cutoff = new Date(now - days * 86_400_000).toISOString();
-  return db.prepare(`SELECT r.reference, r.status, r.updatedAt FROM ba_intake_reviews r JOIN ba_intakes i ON i.reference=r.reference
+  // The alias keeps the name `updatedAt` on PostgreSQL, which otherwise answers `updatedat` to a tool that has
+  // not loaded the schema (the date then read as undefined, here and in the re-check below).
+  return db.prepare(`SELECT r.reference, r.status, r.updatedAt AS updatedAt FROM ba_intake_reviews r JOIN ba_intakes i ON i.reference=r.reference
     WHERE r.status IN ('closed','spam') AND r.updatedAt < ? ORDER BY r.updatedAt, r.reference`).all(cutoff);
 }
 
 // Returns counts only. The references are never printed: the access log keeps the trace of each purge.
 export async function purgeIntakes({ dbPath, databaseUrl, days, execute = false, now = Date.now() }) {
+  // On PostgreSQL the purge itself is CLOSED for now (measured on a real PostgreSQL, 2026-12-11): the triggers are
+  // lifted and recreated through db.exec, which runs on other connections than the open transaction. The triggers
+  // were therefore dropped outside the transaction, and recreating them waited forever on the transaction's own
+  // locks: the tool hung, and stopping it left the append-only triggers dropped until the next portal start.
+  // The dry run (counts only) works on both engines. Refusing here changes nothing in the database.
+  if (execute && databaseUrl) throw new Error('--execute is not available on PostgreSQL yet (it would hang and leave the append-only triggers dropped). The dry run works: run without --execute.');
   const db = await openIntake({ dbPath, databaseUrl }, !execute);
   try {
     const rows = await candidates(db, days, now);
@@ -116,7 +124,7 @@ export async function purgeIntakes({ dbPath, databaseUrl, days, execute = false,
       const log = db.prepare('INSERT INTO ba_intake_access VALUES(?,?,?,?,?)');
       for (const row of rows) {
         // Re-check inside the transaction: a reviewer may have reopened the request meanwhile.
-        const current = await db.prepare('SELECT status, updatedAt FROM ba_intake_reviews WHERE reference=?').get(row.reference);
+        const current = await db.prepare('SELECT status, updatedAt AS updatedAt FROM ba_intake_reviews WHERE reference=?').get(row.reference);
         if (!current || !PURGEABLE.includes(current.status) || current.updatedAt !== row.updatedAt) continue;
         result.notes += (await deleteNotes.run(row.reference)).changes;
         if (deleteAssignments) result.assignments += (await deleteAssignments.run(row.reference)).changes;

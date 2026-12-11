@@ -751,14 +751,31 @@ export function createApp({
       } finally { intakesInFlight--; }
     }
 
-    // Invitation directe par courriel, mode invité (phase 2, lib/lawyer-accounts.mjs) : aucune session, aucun
-    // compte, aucun cookie. Le code est la seule clé, pour ce seul dossier, en lecture seule; il n'est jamais
-    // journalisé et ne brûle qu'au join authentifié. Réponse identique (404) que le code soit inconnu, expiré,
-    // révoqué ou déjà utilisé, pour ne rien révéler.
+    // Invitation directe, mode invité (lib/lawyer-accounts.mjs) : aucune session, aucun compte, aucun cookie.
+    // Ordre Matt 2026-12-10 23:49 EST : le premier clic rentre directement dans le dossier invité, pièces
+    // comprises, en lecture seule; l'inscription est proposée après, jamais exigée. Le code est la seule clé,
+    // pour ce seul dossier; il n'est jamais journalisé, ne brûle pas à la consultation (le même lien rouvre
+    // le dossier pendant sa validité) et ne s'éteint qu'au join authentifié, à l'expiration ou à la révocation.
+    // Réponse identique (404) que le code soit inconnu, expiré, révoqué ou déjà utilisé, pour ne rien révéler.
     if (path === '/api/guest/invitations' && method === 'GET') {
       if ([...url.searchParams.keys()].some(key => key !== 'code') || url.searchParams.getAll('code').length !== 1) throw invalid('Paramètre URL non autorisé.');
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
       return json(res, 200, await accounts.validateGuest(url.searchParams.get('code') ?? '', { caller: clientAddress(req, trustProxy) }));
+    }
+    const guestDownload = /^\/api\/guest\/invitations\/documents\/([^/]+)\/download$/u.exec(path);
+    if (guestDownload && method === 'GET') {
+      if ([...url.searchParams.keys()].some(key => key !== 'code') || url.searchParams.getAll('code').length !== 1) throw invalid('Paramètre URL non autorisé.');
+      const { document, content } = await accounts.guestDocument(url.searchParams.get('code') ?? '', identifier(guestDownload[1]), { caller: clientAddress(req, trustProxy) });
+      const fallback = document.name.replace(/[^a-zA-Z0-9._-]/gu, '_').slice(0, 100) || 'document';
+      const encoded = encodeURIComponent(document.name).replace(/[!'()*]/gu, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('Content-Disposition', `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`);
+      res.setHeader('Content-Length', content.length);
+      res.setHeader('X-Content-SHA256', document.sha256);
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.end(content);
     }
     if (path === '/api/guest/invitations/accept' && method === 'POST') {
       if (url.search) throw invalid('Paramètre URL non autorisé.');

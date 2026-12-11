@@ -294,6 +294,17 @@ export function createStore({ dbPath, blobDir, blobKey = null, databaseUrl = nul
       await audit(user, caseId, 'document.downloaded', documentId, { sha256: row.sha256 });
       return { document: await publicDocument(row), content };
     },
+    // Accès invité par lien d'invitation (ordre Matt 2026-12-10 23:49 EST) : l'appelant
+    // (lib/lawyer-accounts.mjs) a déjà validé le code, son expiration et sa révocation, et
+    // borne l'accès à ce seul dossier. Ici, lecture seule : aucun rôle membre n'est créé.
+    async guestDownload(tenantId, caseId, documentId) {
+      identifier(caseId); identifier(documentId);
+      const row = await sql('SELECT * FROM documents WHERE id=? AND tenantId=? AND caseId=?').get(documentId, tenantId, caseId);
+      if (!row) throw missing();
+      const content = readBlob(tenantId, row.sha256, row.bytes);
+      await audit({ tenantId, subject: 'guest' }, caseId, 'document.downloaded', documentId, { sha256: row.sha256, guest: true });
+      return { document: { id: row.id, name: row.name, mimeType: row.mimeType, bytes: row.bytes, sha256: row.sha256 }, content };
+    },
     // Dernière version de chaque pièce, dans l'ordre de dépôt de la première version (paquet prêt à déposer, lib/court-package.mjs).
     async packageDocuments(user, caseId) {
       const item = await access(user, caseId);

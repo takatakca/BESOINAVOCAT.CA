@@ -153,3 +153,9 @@
   .lawyer .panel > *, .lawyer .auth-form { min-width: 0; }
   .lawyer .auth-form .button { white-space: normal; height: auto; min-height: 44px; text-align: center; }
 }
+
+/* Invitation invité : liste des pièces en lecture seule (accès direct sans compte). */
+.guest-documents { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: .5rem; }
+.guest-documents li { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; padding: .6rem .75rem; border: 1px solid var(--border, #ddd); border-radius: .5rem; }
+.guest-document-name { font-weight: 600; overflow-wrap: anywhere; }
+.guest-document-meta { opacity: .75; font-size: .9em; margin-inline-end: auto; }

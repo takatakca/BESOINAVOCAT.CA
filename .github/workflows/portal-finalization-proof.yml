@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   live:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.status == 'completed' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
@@ -67,7 +67,7 @@ jobs:
           NODE
 
   postgres-backups:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.status == 'completed' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     environment: production

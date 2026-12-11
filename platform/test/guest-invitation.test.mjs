@@ -218,6 +218,10 @@ test('the public invitation page and script are served; the client invite UI exi
   assert.match(appSource, /mailto:/u, 'the client sends the email from their own mailbox');
   assert.match(appSource, /Copier le lien invité/u);
   const avocatSource = fs.readFileSync(new URL('../public/avocat.js', import.meta.url), 'utf8');
-  assert.match(avocatSource, /Copier le lien public/u, 'the lawyer-space dialog copies the public guest link');
+  assert.match(avocatSource, /Copier le lien invité/u, 'the lawyer-space dialog copies the guest link');
+  assert.match(appSource, /il entre directement dans ce dossier, sans créer de compte/u, 'the client dialog describes direct entry');
+  assert.match(avocatSource, /il entre directement dans ce dossier, sans créer de compte/u, 'the lawyer-space dialog describes direct entry');
+  assert.doesNotMatch(appSource, /puis crée son espace avocat pour voir les pièces|ne sert qu’une fois/u, 'no stale one-time wording in the client dialog or email');
+  assert.doesNotMatch(avocatSource, /ne sert qu’une fois|aperçu invité/u, 'no stale one-time wording in the lawyer space');
   assert.match(avocatSource, /lawyer-join-pending/u, 'a code holder can enter the code before opening the lawyer space');
 });

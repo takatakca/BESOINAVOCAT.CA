@@ -82,8 +82,9 @@ export function createLawyerAccounts({ db, store, audit, config = lawyerAccounts
   const guestAttempts = new Map();
   const guestCallerAttempts = new Map();
   const guestBrief = async (tenantId, caseId) => {
-    // Ce que l'invité lit avant d'accepter : titre, domaine, résumé, nombre de pièces, état — jamais les pièces,
-    // jamais l'identité de la personne cliente (même projection que les dossiers prêts de /api/lawyer/ready-cases).
+    // Ce que l'invité lit en entrant directement dans le dossier : titre, domaine, résumé, nombre de pièces,
+    // état — jamais l'identité de la personne cliente. Les pièces elles-mêmes sont listées par guestDocuments
+    // (ordre Matt 2026-12-10 23:49 EST : aucun compte exigé pour consulter le dossier invité).
     const query = `SELECT c.title, c.reference, p.domain, p.summary, p.status, p.readyAt,
         (SELECT COUNT(*) FROM documents d WHERE d.tenantId=c.tenantId AND d.caseId=c.id) AS documents
       FROM cases c LEFT JOIN case_profiles p ON p.tenantId=c.tenantId AND p.caseId=c.id
@@ -290,17 +291,37 @@ export function createLawyerAccounts({ db, store, audit, config = lawyerAccounts
     clear() { joinAttempts.clear(); guestAttempts.clear(); guestCallerAttempts.clear(); },
     // Mode invité (phase 2) : l'avocat ouvre le lien reçu par courriel, sans session ni compte. La consultation
     // est journalisée (`invitation.viewed`, sans le code ni l'adresse appelante); le code reste ouvert.
+    // Ordre Matt 2026-12-10 23:49 EST : le premier clic sur le lien valide rentre DIRECTEMENT dans le
+    // dossier invité, en lecture seule, sans inscription. Le code n'est pas brûlé par la consultation :
+    // le même lien rouvre le dossier pendant toute sa validité (14 jours), jusqu'à révocation ou join
+    // authentifié. La création de compte est proposée après, jamais exigée pour consulter.
     async validateGuest(code, { caller = 'unknown' } = {}) {
       await ensureColumns();
       const { row, clearAttempts } = await lookupGuest(code, caller);
       const brief = await guestBrief(row.tenantId, row.caseId);
       if (!brief) throw guestRefused();
+      const documents = (await sql('SELECT id,name,mimeType,bytes,versionNumber,createdAt FROM documents WHERE tenantId=? AND caseId=? ORDER BY createdAt,id').all(row.tenantId, row.caseId))
+        .map(d => ({ id: d.id, name: d.name, mimeType: d.mimeType, bytes: d.bytes, versionNumber: d.versionNumber, createdAt: d.createdAt }));
       await audit({ tenantId: row.tenantId, subject: 'guest' }, row.caseId, 'invitation.viewed', row.id, {});
       clearAttempts();
-      return { invitation: { id: row.id, caseId: row.caseId, role: row.role, createdAt: row.createdAt, expiresAt: row.expiresAt, status: 'open' }, case: brief };
+      return { invitation: { id: row.id, caseId: row.caseId, role: row.role, createdAt: row.createdAt, expiresAt: row.expiresAt, status: 'open' }, case: brief, documents, guestAccess: 'read-only' };
+    },
+    // Téléchargement d'une pièce par l'invité : le code borne l'accès à ce seul dossier; une pièce
+    // d'un autre dossier est introuvable. Lecture seule, journalisée, code non brûlé.
+    async guestDocument(code, documentId, { caller = 'unknown' } = {}) {
+      await ensureColumns();
+      const { row, clearAttempts } = await lookupGuest(code, caller);
+      try {
+        const result = await store.guestDownload(row.tenantId, row.caseId, documentId);
+        clearAttempts();
+        return result;
+      } catch (error) {
+        if (error && error.status === 404) throw guestRefused();
+        throw error;
+      }
     },
     // L'invité dit « j'accepte ce dossier » : intention journalisée (`invitation.guest_accepted`), code toujours
-    // ouvert — les pièces ne s'ouvrent qu'après la création de l'espace avocat et le join, qui seul brûle le code.
+    // ouvert — la consultation directe ne dépend pas de cette acceptation; seul le join authentifié brûle le code.
     async acceptGuest(code, { caller = 'unknown' } = {}) {
       await ensureColumns();
       const { row, clearAttempts } = await lookupGuest(code, caller);

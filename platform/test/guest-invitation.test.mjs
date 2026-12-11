@@ -1,7 +1,7 @@
-// Phase 2 : invitation directe par courriel + mode invité, sans compte.
-// Le lien public valide le code (empreinte, 14 jours, révocation, usage unique) et n'ouvre qu'un aperçu
-// en lecture seule : titre, domaine, résumé, nombre de pièces — jamais les pièces, jamais l'identité du client.
-// L'aperçu et l'acceptation invité ne brûlent jamais le code : seul le join authentifié (espace avocat) le fait.
+// Invitation directe + mode invité, sans compte. Ordre Matt 2026-12-10 23:49 EST : le premier clic
+// rentre DIRECTEMENT dans le dossier invité, pièces comprises, en lecture seule; l'inscription est
+// proposée après la consultation, jamais exigée. Jamais l'identité du client, jamais un autre dossier.
+// La consultation et l'acceptation invité ne brûlent jamais le code : seul le join authentifié le fait.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -89,7 +89,7 @@ async function fixture(t) {
   return { app, base, request, signup, makeCase, makeInvitation, audit, guest, advance: ms => { time += ms; } };
 }
 
-test('the client creates a code; the guest preview shows the brief and no pieces, and the code stays open', async t => {
+test('the client creates a code; the guest enters the case directly with its pieces, read-only, and the code stays open', async t => {
   const f = await fixture(t);
   const { caseId, documentId } = await f.makeCase();
   const code = await f.makeInvitation(caseId);
@@ -106,17 +106,34 @@ test('the client creates a code; the guest preview shows the brief and no pieces
   assert.equal(preview.json.case.domain, 'business');
   assert.equal(preview.json.case.domainLabel, 'Affaires et entreprises');
   assert.equal(preview.json.case.summary, 'Un bail commercial contesté.');
-  assert.equal(preview.json.case.documents, 1, 'the guest sees the number of pieces, never the pieces');
+  assert.equal(preview.json.case.documents, 1);
+  assert.equal(preview.json.guestAccess, 'read-only');
+  assert.equal(preview.json.documents.length, 1, 'the guest enters directly and sees the pieces, no account');
+  assert.equal(preview.json.documents[0].id, documentId);
+  assert.equal(preview.json.documents[0].name, 'bail.pdf');
   assert.equal(preview.json.invitation.status, 'open');
   assert.equal(preview.json.invitation.createdBy, undefined, 'no client identity in the guest payload');
   assert.equal(preview.json.invitation.usedBy, undefined);
-  assert.doesNotMatch(preview.text, /bail\.pdf|download|sha256|client-1|example\.test/iu, 'no piece, no download, no client identity leaks');
-  assert.ok(!(documentId && preview.text.includes(documentId)), 'no document id leaks');
+  assert.doesNotMatch(preview.text, /sha256|client-1|example\.test/iu, 'no client identity leaks');
   assert.ok((await f.audit(caseId)).includes('invitation.viewed'), 'every consultation is logged');
 
-  // A preview never burns the code.
+  // The guest downloads the piece of this case only, without any account.
+  const download = await f.request(`/api/guest/invitations/documents/${documentId}/download?code=${encodeURIComponent(code)}`);
+  assert.equal(download.status, 200, download.text);
+  assert.match(download.text, /%PDF-1\.4 Synthetic/u);
+  assert.equal(download.headers.get('set-cookie'), null);
+  // Isolation: a piece of another case is unreachable with this code.
+  const other = await f.makeCase('Autre dossier');
+  const foreign = await f.request(`/api/guest/invitations/documents/${other.documentId}/download?code=${encodeURIComponent(code)}`);
+  assert.equal(foreign.status, 404);
+  assert.equal(foreign.json.error.code, 'INVITATION_INVALID');
+  // Read-only: no guest route writes to the case.
+  assert.equal((await f.request(`/api/guest/invitations/documents/${documentId}/download?code=${encodeURIComponent(code)}`, { method: 'POST', body: {} })).status, 401, 'no guest write route exists');
+  assert.equal((await f.request(`/api/cases/${caseId}/documents`, { method: 'POST', body: { name: 'x.pdf' } })).status, 401);
+
+  // Consultation never burns the code: the same link reopens the case.
   assert.equal((await f.request(`/api/cases/${caseId}/invitations`, { token: 'client' })).json.invitations[0].status, 'open');
-  assert.equal((await f.guest(code)).status, 200, 'the same code previews again');
+  assert.equal((await f.guest(code)).status, 200, 'the same link reopens the case without signup');
 });
 
 test('unknown, expired, revoked and used codes all refuse the guest link with the same generic 404', async t => {
@@ -191,6 +208,9 @@ test('the public invitation page and script are served; the client invite UI exi
   const script = await f.request('/invitation.js');
   assert.equal(script.status, 200);
   assert.match(script.text, /api\/guest\/invitations/u);
+  assert.match(script.text, /accès direct, sans compte/u, 'the guest page enters the case directly');
+  assert.match(script.text, /Créez votre compte pour continuer à consulter ce dossier/u, 'account creation is proposed after consultation');
+  assert.doesNotMatch(script.text, /après la création de son espace avocat|pour voir les pièces, créez/u, 'no signup barrier before the pieces');
 
   const appSource = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(appSource, /Inviter un avocat précis/u, 'the case view offers a direct invitation');

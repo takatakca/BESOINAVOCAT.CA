@@ -1,5 +1,29 @@
 # TABLEAU DE VÉRITÉ DU PORTAIL — vérification indépendante (mission du 8 décembre 2026)
 
+## Mise à jour du 11 décembre 2026 (reprise sur ordre de Matt, 01:10 EST — sans courriel)
+
+**Prouvé en direct ce 11 décembre (06:12 UTC), lecture publique de `/api/health` :**
+
+| Fonction | Verdict |
+|---|---|
+| **Bascule PostgreSQL FAITE en production** | **PROUVÉE** : `databaseEngine: "postgres"`, `status: ok`, `mode: production` — la production tourne sur PostgreSQL (geste `DATABASE_URL` de Matt accompli; issues #259/#260 fermées par la PR 271 fusionnée, qui avait corrigé l'ordre `ba_rowid` et les NUL) |
+| Preuve LIVE du SHA (PR 294) | **PROUVÉE** : `runtimeSha: bbfea84…` = alors le dernier main fusionné — la production exécute exactement le code de main, vérifiable désormais à chaque lecture |
+| SMTP seulement | **PROUVÉE** encore : `emailTransport: "smtp"` |
+| FIRST10 10 % | **PROUVÉE** encore : `welcomeOffer {10, FIRST10}` |
+| Expéditeur du code par produit (D-060) | **PROUVÉE côté serveur** : clé `codeEmailSender: "identity"` LIVE — le code de #277 est sur main, **inactif par défaut** (bascule « product » = décision/secret de Matt) |
+| Toujours false (gestes humains) | `identityConfigured`, `apiKeysConfigured`, `assistantConfigured`, `publicLine`, `connectors.docusign` |
+
+**Suites sur main `8b1ca02` (11 déc.)** : plateforme **688/690** SQLite et **699/702** PostgreSQL 16 réel — les 3 échecs sont les 2 tests environnementaux connus de mon banc (Node 22 tronque U+0000 dans `node:sqlite`; prouvé le 10 déc.) + leur doublon; **zéro échec réel**; la CI (Node 24.19 + service PG) est verte sur main.
+
+**Défaut réel trouvé ce 11 décembre** : le workflow « portal finalization proof » échoue en rafale par **course de convergence** (EXPECTED_SHA figé pendant que les commits de notes s'empilent et redéploient) — production saine pendant les échecs. **Issue #301** avec reproduction et pistes. À savoir : **tout commit sur main redéploie le portail**, même une note (raison pour laquelle les fils laissent les PR de notes 278/298 ouvertes exprès — et pour laquelle cette session groupe ses notes en un seul push).
+
+**PR jugées le 11 décembre (verdicts en commentaire sur chacune)** : **299** APPROUVÉE (CI 5/5, tests 5/5, textes alignés sur le flux #297 d'entrée directe); **281** techniquement PRÊTE (CI 5/5, 682/683, les 10 totaux TPS/TVQ exacts au cent — porteur vivant de #256, brouillon : décision Matt); **279** CADUQUE (déjà dans main); **283/284** delta réel confirmé (variante « envoi par BesoinAvocat », 85 commits derrière main — réconciliation nécessaire, décision Matt); **295** **ALERTE vie privée** : dossier judiciaire réel (note + manifeste) vers le dépôt PUBLIC, contraire à AGENTS.md — décision éclairée de Matt requise, version anonymisée recommandée; **298/278** notes laissées ouvertes exprès par leurs auteurs (chaque commit redéploie); **264/268/269/270** audits documentaires ouverts, cohérents avec mes constats là où ils se recoupent (NO-GO des gestes humains).
+
+**Fusions du 10–11 déc. constatées** (faites par d'autres, non rejouées) : #285 (A07 invitations atomiques, déployée, CI verte), #293 (notes D-060), #294 (runtimeSha), #297 (invitation avocat : entrée directe sans inscription, ordre Matt 23:49 EST). Le « reste humain » de la section B du 9 décembre demeure, moins la bascule PostgreSQL (faite) : recette avocat réelle, saisie du code par une personne, identité/API keys/assistant/MIMT/DocuSign/Amazon.
+
+---
+
+
 Fil « Vérification indépendante 100 % » (ordre de Matt du 8 décembre). Règle de preuve : **PROUVÉE en direct** = constatée par cette session sur `portail.besoinavocat.ca` ou reproduite sur banc réel, avec date; **ANNONCÉE** = livrée et testée par un fil de construction, mais non revérifiée en direct par cette session (la source datée est citée); **CASSÉE** = défaut réel constaté, avec issue. Aucune donnée réelle touchée, aucun compte créé, aucun courriel envoyé depuis le portail, aucune fusion faite par cette session (la sécurité de session refuse le bouton Merge : chaque fusion reste le geste de Matt).
 
 ## A. Prouvé en direct par cette session

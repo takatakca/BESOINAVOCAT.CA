@@ -159,7 +159,7 @@ test('deployed ZIP layout permits private sibling storage while refusing files i
   const f = await fixture(t);
   const appRoot = path.join(f.directory, 'application');
   await mkdir(path.join(appRoot, 'lib'), { recursive: true });
-  for (const name of ['browser-session.mjs', 'browser-session-store.mjs', 'validation.mjs', 'db.mjs']) {
+  for (const name of ['browser-session.mjs', 'browser-session-store.mjs', 'auth-email-secret.mjs', 'validation.mjs', 'db.mjs']) {
     await copyFile(new URL('../lib/' + name, import.meta.url), path.join(appRoot, 'lib', name));
   }
   // db.mjs importe 'pg' : on le résout depuis les dépendances de la plateforme, sans copier tout node_modules.

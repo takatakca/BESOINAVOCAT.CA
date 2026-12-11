@@ -1,3 +1,7 @@
+## Vitrine et portail · 2026-12-10 22:29 UTC · [PR nº 286](https://github.com/takatakca/BESOINAVOCAT.CA/pull/286)
+
+Relire [le suivi #243](https://github.com/takatakca/BESOINAVOCAT.CA/issues/243) et la tête de la PR. Distinguer www/ de la production WordPress et du portail. L’écran 3 coordonne la chaîne #265, #263, #262 et #277. Ne pas rejouer les fusions. Reprendre au premier contrôle non prouvé. **LIVE non certifié.**
+
 ## Reprise Amazon Appstore — 9 décembre 2026
 
 Audit : [AMAZON-RESOUMISSION-2026-12-09](AMAZON-RESOUMISSION-2026-12-09.md). État BLOQUÉ, aucune soumission. L'intégration IAP et le mode Amazon sont fusionnés; run 47489891318 et kit de signature valides. Aucune modification mobile après ce kit. L'audit a trouvé que `app-mode.js` neutralisait les liens de politique EN/ES; [PR #263](https://github.com/takatakca/BESOINAVOCAT.CA/pull/263) ajoute les deux routes et tests, CI en cours. Les captures existantes viennent du mode démo et nécessitent comparaison à l'APK sur Fire. Reprendre après CI : fusionner/déployer #263, puis gestes de Matt dans console Amazon/PC (trancher Premium mensuel vs semestriel, soumettre les IAP, signature locale, remplacer l'APK, répondre au rejet, Submit for review). Ne pas toucher au PEM ni demander un mot de passe. Aucun accès Amazon Console, Coolify ou PC du propriétaire dans cette session.

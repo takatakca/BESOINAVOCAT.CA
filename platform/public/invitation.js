@@ -1,11 +1,12 @@
-// Invitation directe par courriel, mode invité (phase 2, docs/INVITATION-GUEST-2026-12-08.md).
-// Page publique : aucune session, aucun compte. Le code de l'adresse (?code=AV-XXXX-XXXX) est la seule clé,
-// pour ce seul dossier, en lecture seule. L'aperçu ne brûle pas le code; l'acceptation ici est une intention
-// journalisée — les pièces ne s'ouvrent qu'après la création de l'espace avocat et le join avec le même code.
-// Le code n'est jamais écrit dans un journal : il ne voyage que dans cette page et dans l'appel qui le valide.
+// Invitation directe, mode invité — ordre Matt 2026-12-10 23:49 EST.
+// Page publique : aucune session, aucun compte. Le premier clic sur le lien valide rentre DIRECTEMENT
+// dans le dossier invité, pièces comprises, en lecture seule : l'inscription est proposée après la
+// consultation (à la sortie et au retour), jamais exigée pour voir le dossier. Le code de l'adresse
+// (?code=AV-XXXX-XXXX) est la seule clé, pour ce seul dossier; la consultation ne le brûle pas, le même
+// lien rouvre le dossier pendant sa validité. Le code n'est jamais écrit dans un journal.
 (function () {
   'use strict';
-  var state = { code: '', preview: null, accepted: null, busy: false, error: false };
+  var state = { code: '', preview: null, accepted: null, busy: false, error: false, left: false, filter: '' };
   var $ = function (id) { return document.getElementById(id); };
 
   function esc(value) {
@@ -49,22 +50,58 @@
     if (c.status === 'pret') return 'Dossier offert aux avocats' + (c.readyAt ? ' depuis le ' + when(c.readyAt) : '') + '.';
     return 'Dossier en préparation : la personne cliente vous l’a adressé directement.';
   }
+  function sizeLabel(bytes) {
+    var n = Number(bytes) || 0;
+    if (n < 1024) return n + ' o';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1).replace('.', ',') + ' Ko';
+    return (n / (1024 * 1024)).toFixed(1).replace('.', ',') + ' Mo';
+  }
+  function documentsHtml() {
+    var docs = (state.preview.documents || []).filter(function (d) {
+      return !state.filter || String(d.name || '').toLowerCase().indexOf(state.filter) !== -1;
+    });
+    if (!docs.length) return '<p>' + (state.filter ? 'Aucune pièce ne correspond à la recherche.' : 'Ce dossier ne contient encore aucune pièce.') + '</p>';
+    return '<ul class="guest-documents">' + docs.map(function (d) {
+      var href = '/api/guest/invitations/documents/' + encodeURIComponent(d.id) + '/download?code=' + encodeURIComponent(state.code);
+      return '<li><span class="guest-document-name">' + esc(d.name) + '</span>'
+        + '<span class="guest-document-meta">' + esc(sizeLabel(d.bytes)) + (d.createdAt ? ' · ' + esc(when(d.createdAt)) : '') + '</span>'
+        + '<a class="button secondary small" href="' + esc(href) + '">Télécharger</a></li>';
+    }).join('') + '</ul>';
+  }
+  function accountProposalHtml() {
+    return '<section class="panel"><div class="panel-body"><h2>Créez votre compte pour continuer à consulter ce dossier</h2>'
+      + '<p>Vous pouvez consulter ce dossier dès maintenant, sans compte, avec ce lien. Si vous voulez le retrouver dans votre espace avocat, échanger avec la personne cliente et suivre les échéances, créez votre compte — c’est une proposition, jamais une obligation pour consulter.</p>'
+      + '<div class="form-actions is-start"><a class="button" href="/avocat?code=' + encodeURIComponent(state.code) + '">Créer mon compte avocat</a></div></div></section>';
+  }
+  function leftHtml() {
+    var c = state.preview.case;
+    return '<div class="lawyer-hero"><span class="lawyer-trial-pill">Invitation d’un client · sans compte</span><h1>Vous avez quitté le dossier ' + esc(c.title || '') + '.</h1>'
+      + '<p>Le même lien vous y ramène directement, sans inscription, pendant la validité de l’invitation.</p></div>'
+      + accountProposalHtml()
+      + '<section class="panel"><div class="panel-body"><div class="form-actions is-start"><button type="button" class="button secondary" data-action="reopen">Retourner au dossier</button></div></div></section>';
+  }
   function previewHtml() {
+    if (state.left) return leftHtml();
     var c = state.preview.case, inv = state.preview.invitation;
     var accepted = state.accepted;
-    var body = '<div class="lawyer-hero"><span class="lawyer-trial-pill">Invitation d’un client · sans compte</span><h1>' + esc(c.title || 'Dossier sans titre') + '</h1><p>' + esc(statusLine(c)) + ' Vous voyez le titre, le domaine, le résumé et le nombre de pièces. Les pièces s’ouvrent seulement pour l’avocat qui accepte le dossier, après la création de son espace avocat.</p></div>'
-      + '<section class="panel"><div class="panel-heading"><div><h2>Ce que vous pouvez voir</h2><p>Lecture seule, pour ce dossier seulement. Aucune autre information du client n’est montrée.</p></div><span class="badge neutral">' + esc(c.domainLabel || 'Domaine à préciser') + '</span></div><div class="panel-body">'
+    var total = (state.preview.documents || []).length;
+    var body = '<div class="lawyer-hero"><span class="lawyer-trial-pill">Invitation d’un client · accès direct, sans compte</span><h1>' + esc(c.title || 'Dossier sans titre') + '</h1><p>' + esc(statusLine(c)) + ' Vous êtes entré directement dans ce dossier, en lecture seule, sans créer de compte.</p></div>'
+      + '<section class="panel"><div class="panel-heading"><div><h2>Le dossier</h2><p>Lecture seule, pour ce dossier seulement. Aucune autre information du client n’est montrée.</p></div><span class="badge neutral">' + esc(c.domainLabel || 'Domaine à préciser') + '</span></div><div class="panel-body">'
       + '<dl class="metadata-grid"><div><dt>Domaine</dt><dd>' + esc(c.domainLabel || 'Domaine à préciser') + '</dd></div>'
-      + '<div><dt>Pièces</dt><dd>' + esc(c.documents) + ' pièce' + (Number(c.documents) > 1 ? 's' : '') + ' — visibles après l’acceptation</dd></div>'
+      + '<div><dt>Pièces</dt><dd>' + esc(total) + ' pièce' + (total > 1 ? 's' : '') + ' — consultables ci-dessous</dd></div>'
       + (c.reference ? '<div><dt>Référence</dt><dd>' + esc(c.reference) + '</dd></div>' : '')
       + '<div class="full-width"><dt>Résumé</dt><dd>' + (c.summary ? esc(c.summary) : '<em>Aucun résumé fourni.</em>') + '</dd></div>'
-      + '<div><dt>Invitation</dt><dd>Valide jusqu’au ' + esc(when(inv.expiresAt)) + ' · un seul usage</dd></div></dl>'
+      + '<div><dt>Invitation</dt><dd>Valide jusqu’au ' + esc(when(inv.expiresAt)) + ' · ce lien rouvre le dossier sans inscription</dd></div></dl>'
       + (accepted
-        ? '<div class="callout success"><p><strong>Intention enregistrée.</strong> La personne cliente en est avisée dans le journal du dossier. Pour voir les pièces, créez votre espace avocat, puis saisissez ce code dans « Rejoindre le dossier d’un client ».</p></div>'
-          + '<div class="invite-code" id="guest-code">' + esc(accepted.code) + '</div><div class="form-actions is-start"><button type="button" class="button secondary small" data-action="copy" data-code="' + esc(accepted.code) + '">Copier le code</button><a class="button" href="/avocat?code=' + encodeURIComponent(accepted.code) + '">Créer mon espace avocat</a></div><p>Ce code ne sert qu’une fois : il s’éteint quand vous rejoignez le dossier.</p>'
-        : '<div class="form-actions"><button type="button" class="button" data-action="accept"' + (state.busy || c.status === 'accepte' ? ' disabled' : '') + '>Accepter ce dossier</button><a class="button secondary" href="/avocat">Ouvrir l’espace avocat</a></div>'
-          + '<p class="lawyer-help">En acceptant, vous dites à la personne cliente que vous prenez le dossier. Les pièces, les échanges et les échéances s’ouvrent dans votre espace avocat, une fois le dossier rejoint avec ce code. BesoinAvocat n’est pas un cabinet d’avocats; les conditions du mandat se conviennent entre vous et votre client.</p>')
-      + '</div></section>';
+        ? '<div class="callout success"><p><strong>Intention enregistrée.</strong> La personne cliente en est avisée dans le journal du dossier. Vous pouvez continuer à consulter les pièces ici même, sans compte.</p></div>'
+        : '<div class="form-actions"><button type="button" class="button" data-action="accept"' + (state.busy || c.status === 'accepte' ? ' disabled' : '') + '>Accepter ce dossier</button><button type="button" class="button secondary" data-action="leave">Quitter le dossier</button></div>'
+          + '<p class="lawyer-help">En acceptant, vous dites à la personne cliente que vous prenez le dossier. BesoinAvocat n’est pas un cabinet d’avocats; les conditions du mandat se conviennent entre vous et votre client.</p>')
+      + '</div></section>'
+      + '<section class="panel"><div class="panel-heading"><div><h2>Pièces du dossier</h2><p>' + esc(total) + ' pièce' + (total > 1 ? 's' : '') + ' en lecture seule. Cliquez pour télécharger.</p></div></div><div class="panel-body">'
+      + '<label class="field"><span>Rechercher une pièce</span><input type="search" id="guest-filter" value="' + esc(state.filter) + '" placeholder="Nom de la pièce"></label>'
+      + '<div id="guest-documents">' + documentsHtml() + '</div>'
+      + '</div></section>'
+      + accountProposalHtml();
     return body;
   }
   function invalidHtml() {
@@ -95,16 +132,27 @@
     try {
       if (action === 'copy') {
         try { await navigator.clipboard.writeText(button.dataset.code); toast('Code copié.'); } catch (e) { toast('Copie impossible : notez le code affiché.', true); }
+      } else if (action === 'leave') {
+        state.left = true; render();
+      } else if (action === 'reopen') {
+        state.left = false; render();
       } else if (action === 'accept') {
         if (state.busy || !state.preview || state.accepted) return;
         state.busy = true; render();
         try {
           state.accepted = await api('/api/guest/invitations/accept', { method: 'POST', body: { code: state.code } });
           state.busy = false; render();
-          toast('Intention enregistrée. Créez votre espace avocat pour voir les pièces.');
+          toast('Intention enregistrée. Vous pouvez continuer à consulter les pièces ici.');
         } catch (error) { state.busy = false; render(); throw error; }
       }
     } catch (error) { toast(error.message, true); }
+  });
+  document.addEventListener('input', function (event) {
+    if (event.target && event.target.id === 'guest-filter') {
+      state.filter = String(event.target.value || '').toLowerCase();
+      var box = $('guest-documents');
+      if (box) box.innerHTML = documentsHtml();
+    }
   });
   void load();
 })();

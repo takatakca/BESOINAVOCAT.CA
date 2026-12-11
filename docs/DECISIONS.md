@@ -480,3 +480,13 @@ SQLite et les blobs privés servent au pilote sur un même hôte; les sessions c
 - Les liens « mot de passe oublié » et « inscription » de `/log-in/` mènent au portail; l'action du formulaire de connexion vise le portail.
 - L'adresse d'enregistrement du bandeau de cookies devient la racine du site, sans gestionnaire : l'enregistrement échoue comme en production. `consent-local.js` est supprimé.
 - Limite : noms de variables CSS `--wp-admin-*` et un test de chaîne dans un fichier tiers minifié d'Elementor sont laissés tels quels.
+
+## D-061 — Invitation avocat : accès direct au dossier sans inscription (10 décembre 2026)
+- Décision de Matt, 2026-12-10 23:49 EST, après test réel d'un lien : le premier clic sur le lien
+  d'invitation rentre directement dans le dossier invité, pièces comprises, en lecture seule, sans
+  création de compte. La création de compte se propose après la consultation (sortie et retour),
+  jamais comme barrière avant la première consultation.
+- Le code reste la seule clé, bornée à ce seul dossier, valable 14 jours, révocable; la consultation
+  ne le brûle pas, le même lien rouvre le dossier pendant sa validité. Seul le join authentifié
+  (compte créé) marque le code utilisé et rattache le dossier à l'espace avocat.
+- Détail et mots de Matt : docs/INVITATION-GUEST-2026-12-08.md, mise à jour du 2026-12-10.

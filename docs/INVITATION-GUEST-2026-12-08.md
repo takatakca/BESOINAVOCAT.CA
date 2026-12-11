@@ -104,3 +104,30 @@ Ordre de Matt, 2026-12-08 12:48 EST. Deux modes coexistent (« enlève rien ») 
 - `platform/test/demande.test.mjs` : la vérification de la réception ne reste pas bloquée (délai).
 - `platform/test/cockpit.test.mjs` : nouveaux libellés des voyants, placeholder Academy retiré.
 - Suite complète du portail : voir le rapport de la PR (nombres exacts).
+
+## Mise à jour 2026-12-10 23:49 EST — accès direct au dossier, inscription après seulement
+
+Matt a testé lui-même un lien d'invitation et constaté que le flux forçait la création d'un espace
+avocat avant de voir les pièces. Sa décision, mot pour mot : « quand il clique sur le lien-là, ça
+devrait bypasser l'inscription, ça doit automatiquement le rentrer dans mon dossier parce qu'il y
+aura pas des avocats qui vont vouloir s'inscrire pour le voir... ils vont vouloir voir qu'est-ce
+qu'il y a à voir pis après ça, même qu'ils log out, s'ils vont vouloir retourner, c'est là qu'on
+peut aller lui proposer créer votre compte pour continuer à consulter ces dossiers... pour la
+première fois qu'il clique là ça rentre directement, il a accès au dossier direct. Une chance j'ai
+vérifié parce que sinon l'avocat il aurait juste dit fuck that. »
+
+Ce qui change (branche `invitation-sans-inscription-2026-12-10`) :
+- Le premier clic sur un lien valide rentre **directement dans le dossier invité**, pièces listées
+  et téléchargeables, en **lecture seule**, sans compte ni mot de passe
+  (`GET /api/guest/invitations?code=…` renvoie le dossier + la liste des pièces;
+  `GET /api/guest/invitations/documents/:id/download?code=…` sert la pièce, bornée à ce seul dossier).
+- La consultation ne brûle pas le code : le même lien rouvre le dossier pendant sa validité
+  (14 jours), jusqu'à révocation, expiration ou join authentifié. Les codes déjà créés bénéficient
+  du nouveau flux sans être recréés.
+- La création de compte est **proposée après** la consultation (bandeau dans le dossier et écran de
+  sortie « Créez votre compte pour continuer à consulter ce dossier »), jamais exigée pour consulter.
+  Si l'avocat crée son compte, le rattachement passe par le join existant avec le même code.
+- Sécurité inchangée par ailleurs : 404 générique, limite d'essais, révocation = accès coupé,
+  isolation stricte au dossier invité, aucune écriture invité, accès et téléchargements journalisés.
+- Les deux modes du 2026-12-08 coexistent toujours : offre ouverte aux avocats du domaine et
+  invitation directe à un avocat précis.

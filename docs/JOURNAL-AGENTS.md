@@ -977,3 +977,5 @@ Suite : corriger ces deux incompatibilités de tests sur la branche PR #265, pui
 - 2026-12-11 · ChatGPT · DÉBUT · journal uniquement · Notes relues; reprise lecture des formats historiques et recherche de justificatifs privés. Aucun envoi.
 
 - 2026-12-11 · ChatGPT · FIN PARTIELLE · journal uniquement · Sources historiques accessibles mais installation du lecteur XLS impossible (aucune distribution disponible). Contrôle des 21 pages au niveau extraction et inventaire des pièces jointes intégrées : aucune intégrée; lecture exhaustive et rapprochement transactionnel non certifiés. Recherche ciblée dans correspondances privées : rappels de solde, aucune nouvelle preuve bancaire ni bordereau identifié. Détails en Drive privé. Aucun envoi, paiement, signature ou import.
+
+- 2026-12-11 · ChatGPT · DÉBUT/ÉTAPE/FIN PARTIELLE · journal uniquement · Notes relues; lecteur historique alternatif FreeXL opérationnel, comparaison exhaustive des lignes non vides par contenu et multiplicité réalisée. Différences documentées exclusivement dans Drive privé. Autres rapprochements et justificatifs restent ouverts. Aucun envoi, paiement, signature, import ni changement production.

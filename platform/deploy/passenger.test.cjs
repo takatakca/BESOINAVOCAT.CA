@@ -85,7 +85,7 @@ test('CommonJS launcher loads the real ESM backend with no identity or secret an
   const base = `http://127.0.0.1:${ready.port}`;
   const health = await fetch(base + '/api/health');
   assert.equal(health.status, 200);
-  assert.deepEqual(await health.json(), { status: 'ok', mode: 'production', databaseEngine: 'sqlite', runtimeSha: null, identityConfigured: false, loginConfigured: false, emailCodeConfigured: false, intakeConfigured: false, apiKeysConfigured: false, assistantConfigured: false, lawyerSpace: { url: '/avocat', trialDays: 14 }, clientSignup: false, googleSignIn: false, connectorsReady: false, connectors: { zoom: false, microsoft365: false, google: false, docusign: false, clio: false, quickbooks: false }, telephonyConfigured: false, publicLine: false, amazonBilling: false, amazonSandbox: false, emailTransport: null, welcomeOffer: null });
+  assert.deepEqual(await health.json(), { status: 'ok', mode: 'production', databaseEngine: 'sqlite', runtimeSha: null, identityConfigured: false, loginConfigured: false, emailCodeConfigured: false, intakeConfigured: false, apiKeysConfigured: false, assistantConfigured: false, lawyerSpace: { url: '/avocat', trialDays: 14 }, clientSignup: false, googleSignIn: false, connectorsReady: false, connectors: { zoom: false, microsoft365: false, google: false, docusign: false, clio: false, quickbooks: false }, telephonyConfigured: false, publicLine: false, amazonBilling: false, amazonSandbox: false, emailTransport: null, welcomeOffer: null, codeEmailSender: 'identity' });
   assert.equal((await fetch(base + '/api/cases')).status, 401);
   const rejected = await fetch(base + '/api/cases', { headers: { Authorization: 'Bearer synthetic-no-identity' } });
   assert.equal(rejected.status, 503);

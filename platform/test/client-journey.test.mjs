@@ -183,6 +183,36 @@ test('a person creates their dashboard with an email code, prepares a case, mark
   assert.equal((await f.request(`/api/cases/${bare.id}`, { cookie: taxAgain })).status, 200, 'accepted cases stay readable');
 });
 
+
+test('two lawyers racing for one ready case produce exactly one acceptance and one member', async t => {
+  const f = await fixture(t);
+  const { cookie: client } = await f.clientSignup('cliente@example.test');
+  const family = await f.lawyerSignup('famille@example.test', { name: 'Famille', domains: ['family'] });
+  const tax = await f.lawyerSignup('fiscal@example.test', { name: 'Fiscal', domains: ['tax'] });
+  const created = await f.request('/api/cases', { method: 'POST', cookie: client, body: { title: 'Dossier exclusif', reference: 'RACE-ACCEPT', domain: 'family', summary: 'Dossier synthétique pour concurrence.' } });
+  assert.equal(created.status, 201, created.text);
+  const caseId = created.json.case.id;
+  assert.equal((await f.request(`/api/cases/${caseId}/ready`, { method: 'POST', cookie: client, body: {} })).status, 200);
+
+  const attempts = await Promise.all([
+    f.request('/api/lawyer/accept', { method: 'POST', cookie: family, body: { caseId } }),
+    f.request('/api/lawyer/accept', { method: 'POST', cookie: tax, body: { caseId } }),
+  ]);
+  assert.deepEqual(attempts.map(item => item.status).sort((a, b) => a - b), [200, 404]);
+
+  const profile = await f.app.store.db.prepare('SELECT status,acceptedBy FROM case_profiles WHERE tenantId=? AND caseId=?').get(TENANT, caseId);
+  assert.equal(profile.status, 'accepte');
+  assert.ok([LAWYER_FAMILY, LAWYER_TAX].includes(profile.acceptedBy));
+  assert.equal((await f.app.store.db.prepare("SELECT COUNT(*) AS n FROM members WHERE tenantId=? AND caseId=? AND role='lawyer'").get(TENANT, caseId)).n, 1);
+  assert.equal((await f.app.store.db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE tenantId=? AND caseId=? AND action='case.accepted'").get(TENANT, caseId)).n, 1);
+  assert.equal((await f.app.store.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE tenantId=? AND caseId=? AND body LIKE '%a accepté votre dossier%'").get(TENANT, caseId)).n, 1);
+
+  const winner = attempts[0].status === 200 ? family : tax;
+  const loser = attempts[0].status === 200 ? tax : family;
+  assert.equal((await f.request(`/api/cases/${caseId}`, { cookie: winner })).status, 200);
+  assert.equal((await f.request(`/api/cases/${caseId}`, { cookie: loser })).status, 404);
+});
+
 test('an existing account without a pending signup does not become a client, a stranger stays out, and client sign-up needs the email code', async t => {
   const f = await fixture(t);
   assert.equal((await f.request('/api/auth/client/verify', { method: 'POST', headers: csrf, body: { email: 'inconnu@example.test', code: '00123456' } })).json.error.code, 'NO_PENDING_SIGNUP');

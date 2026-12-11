@@ -16,10 +16,10 @@ const NOW = Date.parse('2026-11-04T15:00:00Z');
 async function fixture(t, env = { APP_ORIGIN: 'https://portail.example.test', BESOINAVOCAT_CALENDAR_FEED_ENABLED: 'true' }) {
   const directory = await mkdtemp(path.join(tmpdir(), 'besoinavocat-feed-test-'));
   const app = createApp({ dbPath: path.join(directory, 'db.sqlite'), blobDir: path.join(directory, 'blobs'), clock: () => NOW, env, authenticate: async token => users[token] ?? null });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(directory, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(directory, { recursive: true, force: true }); });
   async function request(route, { token = 'lawyer', method = 'GET', body, key } = {}) {
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
     if (key) headers['Idempotency-Key'] = key;
@@ -31,7 +31,7 @@ async function fixture(t, env = { APP_ORIGIN: 'https://portail.example.test', BE
   }
   const created = await request('/api/cases', { token: 'client', method: 'POST', body: { title: 'Succession Tremblay', reference: 'SYN-9' } });
   const caseId = created.json.case.id;
-  app.store.provisionMembership({ tenantId: 'tenant-a', caseId, subject: 'lawyer-1', role: 'lawyer' });
+  await app.store.provisionMembership({ tenantId: 'tenant-a', caseId, subject: 'lawyer-1', role: 'lawyer' });
   return { app, request, caseId, base: `/api/cases/${caseId}`, origin: base };
 }
 const feedPath = url => new URL(url).pathname;
@@ -49,7 +49,7 @@ test('private calendar link: discreet by default, role-filtered, revocable, and 
   assert.match(made.json.url, /^https:\/\/portail\.example\.test\/api\/calendar\/[A-Za-z0-9_-]{43}\.ics$/u);
   assert.ok(made.json.webcalUrl.startsWith('webcal://'));
   const token = made.json.url.split('/').pop().slice(0, -4);
-  const stored = f.app.store.db.prepare('SELECT tokenHash FROM calendar_feeds').all();
+  const stored = await f.app.store.db.prepare('SELECT tokenHash FROM calendar_feeds').all();
   assert.equal(stored.length, 1);
   assert.notEqual(stored[0].tokenHash, token);
   assert.ok(!JSON.stringify((await f.request('/api/calendar-feed')).json).includes(token));

@@ -6,7 +6,7 @@ import vm from 'node:vm';
 
 const read = path => readFile(new URL(path, import.meta.url), 'utf8');
 // /securite garde sa page sans aucun script (test du lot 60) : en mode Amazon, son lien n'est simplement plus cliquable.
-const PAGES = ['aide.html', 'aide-zoom.html', 'conditions.html', 'confidentialite.html', 'suppression-compte.html'];
+const PAGES = ['aide.html', 'aide-zoom.html', 'conditions.html', 'confidentialite.html', 'privacy.html', 'privacidad.html', 'suppression-compte.html'];
 
 function fakeLink(href) {
   const attrs = new Map([['href', href]]);
@@ -27,7 +27,7 @@ async function run(search, hrefs) {
   return { links: links.map(link => link.href()), prepended, dataset: document.documentElement.dataset };
 }
 
-const HREFS = ['/', '/forfaits', '/?signup=1', '/avocat', '/securite', '/aide', '/confidentialite', '/aide/zoom', '#section-2', 'mailto:support@takatak.ca', 'tel:+15148252825', 'https://www.barreau.qc.ca/'];
+const HREFS = ['/', '/forfaits', '/?signup=1', '/avocat', '/securite', '/aide', '/confidentialite', '/privacy', '/privacidad', '/aide/zoom', '#section-2', 'mailto:support@takatak.ca', 'tel:+15148252825', 'https://www.barreau.qc.ca/'];
 
 test('app-mode: without ?app=amazon, nothing changes on the page', async () => {
   const result = await run('', HREFS);
@@ -38,7 +38,7 @@ test('app-mode: without ?app=amazon, nothing changes on the page', async () => {
 
 test('app-mode: with ?app=amazon, no link leads to the portal, the plans or signup, and help pages keep the mode', async () => {
   const result = await run('?app=amazon', HREFS);
-  assert.deepEqual(result.links, [null, null, null, null, null, '/aide?app=amazon', '/confidentialite?app=amazon', '/aide/zoom?app=amazon', '#section-2', 'mailto:support@takatak.ca', 'tel:+15148252825', 'https://www.barreau.qc.ca/']);
+  assert.deepEqual(result.links, [null, null, null, null, null, '/aide?app=amazon', '/confidentialite?app=amazon', '/privacy?app=amazon', '/privacidad?app=amazon', '/aide/zoom?app=amazon', '#section-2', 'mailto:support@takatak.ca', 'tel:+15148252825', 'https://www.barreau.qc.ca/']);
   assert.equal(result.dataset.app, 'amazon');
   assert.equal(result.prepended.length, 1);
   assert.match(result.prepended[0].textContent, /achat intégré d’Amazon/);

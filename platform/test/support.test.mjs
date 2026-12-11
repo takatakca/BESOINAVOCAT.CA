@@ -16,9 +16,9 @@ const USERS = {
 test('lot 52: a person opens a help request, the support team answers from its queue, the person replies, closes or reopens; nobody else sees it', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-support-'));
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), authenticate: async t => USERS[t] ?? null, env: { BESOINAVOCAT_SUPPORT_AGENTS: JSON.stringify(['agent-fictif']) } });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
   try {
-    const base = `http://127.0.0.1:${app.address().port}`;
+    const base = `http://127.0.0.1:${(await app.address()).port}`;
     const req = (route, token, method = 'GET', body) => fetch(base + route, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } : {}) }, body: body ? JSON.stringify(body) : undefined }).then(async r => ({ status: r.status, json: await r.json().catch(() => null) }));
     const empty = await req('/api/support', 'client');
     assert.equal(empty.status, 200);
@@ -65,10 +65,10 @@ test('lot 52: a person opens a help request, the support team answers from its q
     for (let i = 0; i < 3; i += 1) assert.equal((await req('/api/support', 'client', 'POST', { category: 'autre', title: `Q${i}`, body: 'x' })).status, 201);
     assert.equal((await req('/api/support', 'client', 'POST', { category: 'autre', title: 'Trop', body: 'x' })).status, 429, 'five open requests at most');
 
-    assert.throws(() => app.store.db.prepare('DELETE FROM support_messages').run(), /append-only/u);
-    const actions = app.store.db.prepare("SELECT action FROM audit_events WHERE action LIKE 'support.%'").all().map(r => r.action);
+    await assert.rejects(async () => await app.store.db.prepare('DELETE FROM support_messages').run(), /append-only/u);
+    const actions = (await app.store.db.prepare("SELECT action FROM audit_events WHERE action LIKE 'support.%'").all()).map(r => r.action);
     for (const a of ['support.ticket.created', 'support.ticket.answered', 'support.ticket.status', 'support.ticket.message']) assert.ok(actions.includes(a), a);
-  } finally { app.close(); await rm(dir, { recursive: true, force: true }); }
+  } finally { await app.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
 test('lot 55: a team answer notifies the person; a « sécurité » request notifies the team; never the author, never by case membership', async () => {
@@ -79,28 +79,28 @@ test('lot 55: a team answer notifies the person; a « sécurité » request noti
   const events = [];
   const support = createSupport({ db, audit: () => {}, isAgent: u => u.subject === 'agent', onEvent: (kind, actor, ticket) => events.push([kind, actor.subject, ticket.subject]) });
   const person = { tenantId: 't1', subject: 'personne', active: true }, agent = { tenantId: 't1', subject: 'agent', active: true };
-  const normal = support.create(person, { category: 'technique', title: 'Écran', body: 'Bonjour' }).ticket;
+  const normal = (await support.create(person, { category: 'technique', title: 'Écran', body: 'Bonjour' })).ticket;
   assert.deepEqual(events, [], 'a normal request does not page the team');
-  support.create(person, { category: 'securite', title: 'Appel suspect', body: 'On m’a appelé' });
+  await support.create(person, { category: 'securite', title: 'Appel suspect', body: 'On m’a appelé' });
   assert.deepEqual(events, [['support_urgent', 'personne', 'personne']]);
-  support.reply(person, normal.id, { body: 'Encore moi' });
+  await support.reply(person, normal.id, { body: 'Encore moi' });
   assert.equal(events.length, 1, 'the person writing again does not notify themself');
-  support.reply(agent, normal.id, { body: 'Réponse de l’équipe' });
+  await support.reply(agent, normal.id, { body: 'Réponse de l’équipe' });
   assert.deepEqual(events.at(-1), ['support_answered', 'agent', 'personne']);
   assert.equal(NOTICE_KINDS.support_answered.audience, 'direct');
-  db.exec('CREATE TABLE IF NOT EXISTS members (tenantId TEXT, caseId TEXT, subject TEXT, role TEXT)');
-  db.prepare('INSERT INTO members VALUES (?,?,?,?)').run('t1', 'c1', 'avocate', 'lawyer');
-  assert.deepEqual(caseAudience(db, person, 'c1', 'support_answered'), [], 'direct notices never fan out to a dossier');
+  await db.exec('CREATE TABLE IF NOT EXISTS members (tenantId TEXT, caseId TEXT, subject TEXT, role TEXT)');
+  await db.prepare('INSERT INTO members VALUES (?,?,?,?)').run('t1', 'c1', 'avocate', 'lawyer');
+  assert.deepEqual(await caseAudience(db, person, 'c1', 'support_answered'), [], 'direct notices never fan out to a dossier');
   // Courriel : seulement aux personnes nommées dont l'adresse est confirmée, jamais à l'auteur.
   const { createNotifications } = await import('../lib/notifications.mjs');
   const sent = [];
   const notifications = createNotifications({ db, audit: () => {}, clock: () => Date.UTC(2026, 10, 30, 22),
-    config: { configured: true, provider: 'resend', apiKey: 'k', from: 'BesoinAvocat <avis@example.test>', origin: 'https://portail.example.test', missing: [] },
-    fetch: async (url, init) => { sent.push(JSON.parse(init.body)); return new Response(JSON.stringify({ id: 'x' }), { status: 200 }); } });
-  db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('t1','personne','p@example.test','verified',0,'x','x')").run();
-  db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('t1','agent','a@example.test','verified',0,'x','x')").run();
+    config: { configured: true, provider: 'smtp', smtp: { host: 'mail.example.test', port: 465, secure: true, user: 'avis@example.test', password: 'synthetic-test-password' }, from: 'BesoinAvocat <avis@example.test>', origin: 'https://portail.example.test', missing: [] },
+    smtpSend: async message => { sent.push(message); return { ok: true, detail: 'synthetic accepted' }; } });
+  await db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('t1','personne','p@example.test','verified',0,'x','x')").run();
+  await db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('t1','agent','a@example.test','verified',0,'x','x')").run();
   assert.deepEqual(await notifications.direct(agent, ['personne', 'agent'], 'support_answered'), { sent: 1 });
-  assert.deepEqual(sent.map(m => m.to[0]), ['p@example.test']);
+  assert.deepEqual(sent.map(m => m.to), ['p@example.test']);
   assert.match(sent[0].subject, /service à la clientèle vous a répondu/u);
   assert.deepEqual(await notifications.direct(agent, ['personne'], 'support_answered'), { sent: 0 }, 'deduplicated for 10 minutes');
   assert.deepEqual(await notifications.direct(agent, ['personne'], 'message_posted'), { sent: 0 }, 'only direct kinds go through direct()');
@@ -112,12 +112,12 @@ test('lot 61: the team sees who wrote (name, client or lawyer, account email); t
   const db = new DatabaseSync(':memory:');
   const support = createSupport({ db, audit: () => {}, isAgent: u => u.subject === 'agent', who: (tenantId, subject) => (subject === 'personne' ? { name: 'Personne Fictive', kind: 'Client', email: 'p@example.test' } : null) });
   const person = { tenantId: 't1', subject: 'personne' }, agent = { tenantId: 't1', subject: 'agent' };
-  const made = support.create(person, { category: 'acces', title: 'Connexion', body: 'Je ne reçois pas le code' }).ticket;
+  const made = (await support.create(person, { category: 'acces', title: 'Connexion', body: 'Je ne reçois pas le code' })).ticket;
   assert.equal(made.requesterInfo, undefined);
-  assert.equal(support.overview(person).tickets[0].requesterInfo, undefined);
-  assert.deepEqual(support.overview(agent).queue[0].requesterInfo, { name: 'Personne Fictive', kind: 'Client', email: 'p@example.test' });
+  assert.equal((await support.overview(person)).tickets[0].requesterInfo, undefined);
+  assert.deepEqual((await support.overview(agent)).queue[0].requesterInfo, { name: 'Personne Fictive', kind: 'Client', email: 'p@example.test' });
   const broken = createSupport({ db, audit: () => {}, isAgent: () => true, who: () => { throw new Error('x'); } });
-  assert.equal(broken.overview(agent).queue[0].requesterInfo, null, 'a lookup failure never breaks the queue');
+  assert.equal((await broken.overview(agent)).queue[0].requesterInfo, null, 'a lookup failure never breaks the queue');
 });
 
 test('lot 68: after a resolved request the person says if it is settled; « pas réglé » reopens it for the team', async () => {
@@ -128,22 +128,22 @@ test('lot 68: after a resolved request the person says if it is settled; « pas 
   const support = createSupport({ db, audit: (u, c, action, t, d) => audits.push([action, d?.rating]), isAgent: u => u.subject === 'agent', clock: () => Date.UTC(2026, 11, 1, 2) });
   const person = { tenantId: 't1', subject: 'personne' }, agent = { tenantId: 't1', subject: 'agent' }, other = { tenantId: 't1', subject: 'autre' };
   assert.deepEqual(Object.keys(RATINGS), ['regle', 'partiel', 'non_regle']);
-  const t = support.create(person, { category: 'technique', title: 'Écran', body: 'Bonjour' }).ticket;
-  assert.throws(() => support.rate(person, t.id, { rating: 'regle' }), e => e.status === 409, 'only a resolved request is rated');
-  support.reply(agent, t.id, { body: 'C’est corrigé.' });
-  support.setStatus(agent, t.id, { status: 'resolu' });
-  assert.throws(() => support.rate(agent, t.id, { rating: 'regle' }), e => e.status === 403, 'the team never rates for the person');
-  assert.throws(() => support.rate(other, t.id, { rating: 'regle' }), e => e.status === 404);
-  assert.throws(() => support.rate(person, t.id, { rating: 'super' }), e => e.status === 400);
-  const rated = support.rate(person, t.id, { rating: 'partiel', comment: '  Presque  ' });
+  const t = (await support.create(person, { category: 'technique', title: 'Écran', body: 'Bonjour' })).ticket;
+  await assert.rejects(async () => await support.rate(person, t.id, { rating: 'regle' }), e => e.status === 409, 'only a resolved request is rated');
+  await support.reply(agent, t.id, { body: 'C’est corrigé.' });
+  await support.setStatus(agent, t.id, { status: 'resolu' });
+  await assert.rejects(async () => await support.rate(agent, t.id, { rating: 'regle' }), e => e.status === 403, 'the team never rates for the person');
+  await assert.rejects(async () => await support.rate(other, t.id, { rating: 'regle' }), e => e.status === 404);
+  await assert.rejects(async () => await support.rate(person, t.id, { rating: 'super' }), e => e.status === 400);
+  const rated = await support.rate(person, t.id, { rating: 'partiel', comment: '  Presque  ' });
   assert.deepEqual({ rating: rated.ticket.rating.rating, comment: rated.ticket.rating.comment, status: rated.ticket.status }, { rating: 'partiel', comment: 'Presque', status: 'resolu' });
-  assert.deepEqual(support.overview(agent).satisfaction, { regle: 0, partiel: 1, non_regle: 0 });
-  const again = support.rate(person, t.id, { rating: 'non_regle', comment: 'Toujours bloqué' });
+  assert.deepEqual((await support.overview(agent)).satisfaction, { regle: 0, partiel: 1, non_regle: 0 });
+  const again = await support.rate(person, t.id, { rating: 'non_regle', comment: 'Toujours bloqué' });
   assert.equal(again.ticket.status, 'ouvert');
   assert.equal(again.ticket.awaitingTeam, true, 'back in the team’s to-answer list');
   assert.equal(again.messages.at(-1).body, 'Pas réglé : Toujours bloqué');
-  assert.deepEqual(support.overview(agent).satisfaction, { regle: 0, partiel: 0, non_regle: 1 }, 'one answer per request, the latest counts');
-  assert.equal(support.overview(person).satisfaction, undefined, 'only the team sees the tally');
+  assert.deepEqual((await support.overview(agent)).satisfaction, { regle: 0, partiel: 0, non_regle: 1 }, 'one answer per request, the latest counts');
+  assert.equal((await support.overview(person)).satisfaction, undefined, 'only the team sees the tally');
   assert.deepEqual(audits.filter(a => a[0] === 'support.ticket.rated').map(a => a[1]), ['partiel', 'non_regle']);
 });
 
@@ -154,5 +154,5 @@ test('lot 68: the thread asks « Votre demande est-elle réglée ? » to the per
   assert.match(live, /const ask = t\.mine && t\.status === 'resolu' \?/u);
   assert.match(live, /Votre demande est-elle réglée \?/u);
   assert.match(live, /data-live-action="support-rate"/u);
-  assert.match(server, /supportRoute\[2\] === '\/rating' && method === 'POST'\) return json\(res, 200, support\.rate\(/u);
+  assert.match(server, /supportRoute\[2\] === '\/rating' && method === 'POST'\) return json\(res, 200, await support\.rate\(/u);
 });

@@ -26,17 +26,17 @@ async function fixture(t, override = {}) {
   const env = { BESOINAVOCAT_INTAKE_DB_PATH: file, BESOINAVOCAT_INTAKE_ALLOWED_ORIGINS: JSON.stringify([WP]),
     BESOINAVOCAT_API_KEYS: keyset([site, ['intake:write', 'catalog:read'], { name: 'Site besoinavocat.ca' }], [reader, ['intakes:read']]), ...override };
   const app = createApp({ dbPath: path.join(root, 'cases.sqlite'), blobDir: path.join(root, 'blobs'), env });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   const request = async (route, { method = 'GET', body, headers = {} } = {}) => {
     const response = await fetch(base + route, { method, headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
     const text = await response.text();
     return { status: response.status, json: text ? JSON.parse(text) : null, headers: response.headers };
   };
   const bearer = key => ({ Authorization: `Bearer ${key}` });
-  const rows = () => { const db = new DatabaseSync(file, { readOnly: true }); try { return db.prepare('SELECT reference,origin FROM ba_intakes').all(); } finally { db.close(); } };
+  const rows = async () => { const db = new DatabaseSync(file, { readOnly: true }); try { return await db.prepare('SELECT reference,origin FROM ba_intakes').all(); } finally { await db.close(); } };
   t.after(async () => {
-    if (app.listening) await new Promise(resolve => app.close(resolve));
+    if (app.listening) await new Promise(async resolve => await app.close(resolve));
     assert.match(path.basename(root), /^ba-apikey-test-/);
     await rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   });
@@ -64,12 +64,12 @@ test('one malformed entry disables every key; absent variable means not configur
   assert.equal(apiKeyConfiguration({ BESOINAVOCAT_API_KEYS: '[]' }).malformed, true);
 });
 
-test('authentication compares digests, refuses browsers and unknown ids, and enforces scopes and limits', () => {
+test('authentication compares digests, refuses browsers and unknown ids, and enforces scopes and limits', async () => {
   const generated = generateApiKey('site-wordpress');
   let time = 1_000_000;
   const keys = createApiKeys({ config: apiKeyConfiguration({ BESOINAVOCAT_API_KEYS: JSON.stringify([{ id: 'site-wordpress', sha256: generated.sha256, scopes: ['intake:write'] }]) }), now: () => time });
   const req = (headers, rawHeaders) => ({ headers, rawHeaders: rawHeaders ?? Object.entries(headers).flat() });
-  const client = keys.authenticate(req({ authorization: `Bearer ${generated.key}` }));
+  const client = await keys.authenticate(req({ authorization: `Bearer ${generated.key}` }));
   assert.deepEqual(client, { id: 'site-wordpress', name: 'site-wordpress', scopes: ['intake:write'] });
   assert.throws(() => keys.authenticate(req({})), { status: 401, code: 'API_KEY_REQUIRED' });
   for (const headers of [{ authorization: 'Bearer ba_site-wordpress_' + 'a'.repeat(43) }, { authorization: 'Bearer ba_other_' + generated.key.split('_')[2] }, { authorization: 'Basic abc' },
@@ -110,7 +110,7 @@ test('/api/v1 deposits a request server to server, replays idempotently and keep
   assert.equal(replay.status, 201); assert.equal(replay.json.reference, created.json.reference);
   const conflict = await f.request('/api/v1/intake', { method: 'POST', body: { ...contact(), name: 'Autre Personne' }, headers: { ...f.bearer(f.site), 'Idempotency-Key': key } });
   assert.equal(conflict.status, 409); assert.equal(conflict.json.error.code, 'IDEMPOTENCY_CONFLICT');
-  assert.deepEqual(f.rows().map(row => row.origin), ['apikey:site-wordpress']);
+  assert.deepEqual((await f.rows()).map(row => row.origin), ['apikey:site-wordpress']);
   const noKey = await f.request('/api/v1/intake', { method: 'POST', body: contact(), headers: f.bearer(f.site) });
   assert.equal(noKey.status, 400);
   const badKey = await f.request('/api/v1/intake', { method: 'POST', body: contact(), headers: { ...f.bearer(f.site), 'Idempotency-Key': 'not-a-uuid' } });
@@ -120,7 +120,7 @@ test('/api/v1 deposits a request server to server, replays idempotently and keep
   // A browser idempotency key never collides with a platform one: same key, different origin -> conflict, no second row.
   const browser = await f.request('/api/intake', { method: 'POST', body: contact(), headers: { Origin: WP, 'X-Requested-With': 'XMLHttpRequest', 'Idempotency-Key': key } });
   assert.equal(browser.status, 409);
-  assert.equal(f.rows().length, 1);
+  assert.equal((await f.rows()).length, 1);
 
   const scoped = await f.request('/api/v1/intakes/summary', { headers: f.bearer(f.site) });
   assert.equal(scoped.status, 403); assert.equal(scoped.json.error.code, 'API_SCOPE_MISSING');

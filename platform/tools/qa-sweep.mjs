@@ -49,10 +49,10 @@ async function boot() {
   const req = (route, token, method = 'GET', body) => fetch(base + route, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } : {}) }, body: body ? JSON.stringify(body) : undefined }).then(r => r.json().catch(() => null));
   const created = await req('/api/cases', 'alice', 'POST', { title: 'Litige de bail (essai)', reference: 'ESSAI-24' });
   const id = created.case.id;
-  app.store.provisionMembership({ tenantId: 'tenant-a', caseId: id, subject: 'lawyer', role: 'lawyer' });
+  await app.store.provisionMembership({ tenantId: 'tenant-a', caseId: id, subject: 'lawyer', role: 'lawyer' });
   const now = new Date().toISOString(); const db = app.store.db;
-  db.prepare('INSERT INTO client_accounts (subject, tenantId, email, name, active, createdAt, updatedAt) VALUES (?,?,?,?,1,?,?)').run('alice', 'tenant-a', 'alice@exemple.test', 'Jeanne Tremblay (essai)', now, now);
-  db.prepare("INSERT INTO lawyer_accounts (subject, tenantId, email, name, barNumber, firm, active, createdAt, updatedAt, source) VALUES (?,?,?,?,?,?,1,?,?,'signup')").run('lawyer', 'tenant-a', 'avocat@exemple.test', 'Me Paul Essai', '000000', 'Cabinet Essai', now, now);
+  await db.prepare('INSERT INTO client_accounts (subject, tenantId, email, name, active, createdAt, updatedAt) VALUES (?,?,?,?,1,?,?)').run('alice', 'tenant-a', 'alice@exemple.test', 'Jeanne Tremblay (essai)', now, now);
+  await db.prepare("INSERT INTO lawyer_accounts (subject, tenantId, email, name, barNumber, firm, active, createdAt, updatedAt, source) VALUES (?,?,?,?,?,?,1,?,?,'signup')").run('lawyer', 'tenant-a', 'avocat@exemple.test', 'Me Paul Essai', '000000', 'Cabinet Essai', now, now);
   const plus = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
   await req(`/api/cases/${id}/deadlines`, 'lawyer', 'POST', { title: 'Audience au fond', kind: 'audience', dueDate: plus(3), dueTime: '09:30', visibleToClient: true });
   await req(`/api/cases/${id}/deadlines`, 'lawyer', 'POST', { title: 'Note interne', kind: 'autre', dueDate: plus(1) });
@@ -60,7 +60,7 @@ async function boot() {
   await req(`/api/cases/${id}/messages`, 'lawyer', 'POST', { body: 'Bonjour, merci pour le bail. Pouvez-vous aussi fournir le relevé ?' });
   await req(`/api/cases/${id}/messages`, 'alice', 'POST', { body: 'Oui, je l’envoie demain.' });
   await req(`/api/cases/${id}/time`, 'lawyer', 'POST', { description: 'Lecture du bail', minutes: 30 });
-  db.prepare("INSERT INTO telephony_calls (id,tenantId,caseId,kind,callerSubject,calleeSubject,via,status,createdAt,durationSeconds) VALUES (?,?,?,'case_call',?,?,'app','completed',?,?)").run('qa-call', 'tenant-a', id, 'lawyer', 'alice', now, 125);
+  await db.prepare("INSERT INTO telephony_calls (id,tenantId,caseId,kind,callerSubject,calleeSubject,via,status,createdAt,durationSeconds) VALUES (?,?,?,'case_call',?,?,'app','completed',?,?)").run('qa-call', 'tenant-a', id, 'lawyer', 'alice', now, 125);
   return { app, base };
 }
 
@@ -217,6 +217,6 @@ if (wanted.has('pages')) {
     }
   }
 }
-await browser.close(); app.close();
+await browser.close(); await app.close();
 console.log(findings.length ? `${findings.length} constat(s).` : `Aucun constat (${[...wanted].join(', ')}).`);
 process.exit(findings.length ? 1 : 0);

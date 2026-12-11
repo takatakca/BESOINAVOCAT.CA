@@ -46,7 +46,7 @@ Le même `.apk` signé par cette clé sert aux trois magasins hors Google. Pour 
 - **Conditions d'utilisation :** https://portail.besoinavocat.ca/conditions
 - **Suppression du compte :** https://portail.besoinavocat.ca/suppression-compte
 - **Soutien :** https://portail.besoinavocat.ca/aide · support@takatak.ca
-- **Prix :** gratuit au téléchargement. Pas d'achat dans l'app : les forfaits se prennent sur le site.
+- **Prix :** téléchargement gratuit. **Exception Amazon Appstore :** les forfaits Membre (mensuel/annuel) et Premium (mensuel seulement) sont vendus uniquement par Amazon IAP, avec essai de 14 jours; aucun lien de paiement externe. Google Play et iOS n'intègrent aucun achat; le changement de forfait s'y fait sur le portail Web.
 - **Publicité :** aucune.
 - **Public :** adultes (18 ans et plus). Ne vise pas les enfants.
 - **Classification d'âge :** mêmes réponses que Google Play.

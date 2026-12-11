@@ -30,7 +30,7 @@ BesoinAvocat **n'est pas un cabinet d'avocats**, n'exerce pas le droit et ne don
 ## 5. Forfaits, essai et paiement
 
 - Le forfait **Découverte** est gratuit. Les forfaits payants, leurs limites (dossiers, espace de stockage, visioconférence) et leurs prix, taxes en sus, sont affichés à la page [Forfaits](/forfaits) et dans « Mon forfait » avant tout paiement.
-- Un **essai Premium de 14 jours** est offert sans carte de crédit. À la fin de l'essai, rien n'est facturé si vous ne choisissez pas de forfait payant; votre compte revient au forfait Découverte.
+- Un **essai gratuit de 14 jours** est offert sur le forfait choisi. Une carte de crédit est demandée au moment de l'inscription. Sauf annulation dans « Mon forfait » avant la fin de l'essai, le forfait est alors facturé automatiquement pour une année complète (ou pour le mois, si vous avez choisi le paiement mensuel). Le montant, taxes en sus, est affiché avant que vous donniez votre carte.
 - Le paiement est traité par notre prestataire de paiement (Stripe). BesoinAvocat ne voit jamais votre carte. Un abonnement mensuel ou annuel se renouvelle automatiquement jusqu'à ce que vous l'annuliez dans « Mon forfait ». L'annulation prend effet à la fin de la période payée.
 - Les droits que vous accorde la *Loi sur la protection du consommateur* (Québec) s'appliquent malgré toute clause contraire.
 

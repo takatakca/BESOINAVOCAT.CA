@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, createSecretKey, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { toDatabase } from './db.mjs';
 import { closeSync, existsSync, openSync, readFileSync, statSync, writeSync } from 'node:fs';
 import { dirname, isAbsolute } from 'node:path';
 import { privatePath } from './browser-session-store.mjs';
@@ -210,6 +211,7 @@ export async function readWebhookBody(req) {
 }
 
 export function createIntegrations({ db, access, audit, config = integrationConfiguration(), fetch: fetchImpl = globalThis.fetch, clock = Date.now }) {
+  db = toDatabase(db);
   if (!db || typeof access !== 'function' || typeof audit !== 'function' || typeof fetchImpl !== 'function') throw new Error('Integrations require db, access, audit and fetch');
   const vault = loadVault(config.keyFile, { create: Object.keys(config.oauth).length > 0 });
   db.exec(`
@@ -241,18 +243,14 @@ export function createIntegrations({ db, access, audit, config = integrationConf
   `);
   const sql = statement => db.prepare(statement);
   const iso = () => new Date(clock()).toISOString();
-  const transaction = fn => {
-    db.exec('BEGIN IMMEDIATE');
-    try { const value = fn(); db.exec('COMMIT'); return value; }
-    catch (error) { db.exec('ROLLBACK'); throw error; }
-  };
-  if (vault.ready) transaction(() => {
-    sql('INSERT OR IGNORE INTO integration_meta(name,value) VALUES (?,?)').run('key_fingerprint', vault.fingerprint);
+  const transaction = fn => db.transaction(fn);
+  if (vault.ready) transaction(async () => {
+    await sql('INSERT OR IGNORE INTO integration_meta(name,value) VALUES (?,?)').run('key_fingerprint', vault.fingerprint);
     // A new key cannot open tokens sealed with the old one: those accounts are asked to reconnect.
-    if (sql('SELECT value FROM integration_meta WHERE name=?').get('key_fingerprint').value !== vault.fingerprint) {
-      sql("UPDATE integration_connections SET status='reconnect_required', tokens=X'', accessExpiresAt=NULL, revision=?, updatedAt=?").run(randomUUID(), iso());
-      sql('DELETE FROM integration_states').run();
-      sql('UPDATE integration_meta SET value=? WHERE name=?').run(vault.fingerprint, 'key_fingerprint');
+    if ((await sql('SELECT value FROM integration_meta WHERE name=?').get('key_fingerprint')).value !== vault.fingerprint) {
+      await sql("UPDATE integration_connections SET status='reconnect_required', tokens=X'', accessExpiresAt=NULL, revision=?, updatedAt=?").run(randomUUID(), iso());
+      await sql('DELETE FROM integration_states').run();
+      await sql('UPDATE integration_meta SET value=? WHERE name=?').run(vault.fingerprint, 'key_fingerprint');
     }
   });
   const engineReady = () => vault.ready && Boolean(config.redirectUri);
@@ -264,10 +262,10 @@ export function createIntegrations({ db, access, audit, config = integrationConf
     if (!provider) throw notConfigured();
     return provider;
   }
-  const connectionRow = (user, provider) => sql('SELECT * FROM integration_connections WHERE tenantId=? AND subject=? AND provider=?').get(user.tenantId, user.subject, provider);
+  const connectionRow = async (user, provider) => await sql('SELECT * FROM integration_connections WHERE tenantId=? AND subject=? AND provider=?').get(user.tenantId, user.subject, provider);
   const tokenBinding = row => aad('token', row.tenantId, row.subject, row.provider);
-  function markReconnect(row) {
-    sql("UPDATE integration_connections SET status='reconnect_required', tokens=X'', accessExpiresAt=NULL, revision=?, updatedAt=? WHERE tenantId=? AND subject=? AND provider=?")
+  async function markReconnect(row) {
+    await sql("UPDATE integration_connections SET status='reconnect_required', tokens=X'', accessExpiresAt=NULL, revision=?, updatedAt=? WHERE tenantId=? AND subject=? AND provider=?")
       .run(randomUUID(), iso(), row.tenantId, row.subject, row.provider);
   }
 
@@ -313,24 +311,24 @@ export function createIntegrations({ db, access, audit, config = integrationConf
   const refreshing = new Map();
   async function accessToken(user, id, { force = false } = {}) {
     const provider = oauthProvider(id); requireEngine();
-    const row = connectionRow(user, id);
+    const row = await connectionRow(user, id);
     if (!row) throw new HttpError(409, 'NOT_CONNECTED', `Connectez d’abord ${item(id).label} dans Intégrations.`);
     if (row.status !== 'connected') throw reconnect();
     let tokens;
-    try { tokens = unseal(vault.key, row.tokens, tokenBinding(row)); } catch { markReconnect(row); throw reconnect(); }
+    try { tokens = unseal(vault.key, row.tokens, tokenBinding(row)); } catch { await markReconnect(row); throw reconnect(); }
     if (!force && (!row.accessExpiresAt || row.accessExpiresAt - REFRESH_MARGIN_MS > clock())) return tokens.accessToken;
-    if (!tokens.refreshToken) { markReconnect(row); throw reconnect(); }
+    if (!tokens.refreshToken) { await markReconnect(row); throw reconnect(); }
     const key = `${row.tenantId}\n${row.subject}\n${id}`;
     if (!refreshing.has(key)) refreshing.set(key, (async () => {
       let next;
       try { next = await tokenRequest(provider, { grant_type: 'refresh_token', refresh_token: tokens.refreshToken }); }
       catch (error) {
         if (!(error instanceof GrantRejected)) throw error;
-        markReconnect(row); audit(user, null, 'integration.reconnect_required', null, { provider: id });
+        await markReconnect(row); await audit(user, null, 'integration.reconnect_required', null, { provider: id });
         throw reconnect();
       }
       const sealed = seal(vault.key, { accessToken: next.accessToken, refreshToken: next.refreshToken ?? tokens.refreshToken }, tokenBinding(row));
-      const result = sql('UPDATE integration_connections SET tokens=?, accessExpiresAt=?, revision=?, updatedAt=? WHERE tenantId=? AND subject=? AND provider=? AND revision=?')
+      const result = await sql('UPDATE integration_connections SET tokens=?, accessExpiresAt=?, revision=?, updatedAt=? WHERE tenantId=? AND subject=? AND provider=? AND revision=?')
         .run(sealed, next.expiresAt, randomUUID(), iso(), row.tenantId, row.subject, id, row.revision);
       if (result.changes !== 1) throw conflict('La connexion a changé pendant l’opération. Réessayez.');
       return next.accessToken;
@@ -341,7 +339,7 @@ export function createIntegrations({ db, access, audit, config = integrationConf
     let response = await call(url, { ...options, headers: { ...options.headers, Authorization: `Bearer ${await accessToken(user, id)}` } });
     if (response.status === 401) {
       response = await call(url, { ...options, headers: { ...options.headers, Authorization: `Bearer ${await accessToken(user, id, { force: true })}` } });
-      if (response.status === 401) { const row = connectionRow(user, id); if (row) markReconnect(row); throw reconnect(); }
+      if (response.status === 401) { const row = await connectionRow(user, id); if (row) await markReconnect(row); throw reconnect(); }
     }
     if (response.status >= 500) throw unavailable();
     return response;
@@ -350,36 +348,36 @@ export function createIntegrations({ db, access, audit, config = integrationConf
   function publicConnection(row) {
     return row ? { status: row.status, account: row.accountLabel, connectedAt: row.connectedAt, scopes: row.scopes ? row.scopes.split(/\s+/u) : [] } : null;
   }
-  function list(user) {
-    const rows = new Map(sql('SELECT * FROM integration_connections WHERE tenantId=? AND subject=?').all(user.tenantId, user.subject).map(row => [row.provider, row]));
+  async function list(user) {
+    const rows = new Map((await sql('SELECT * FROM integration_connections WHERE tenantId=? AND subject=?').all(user.tenantId, user.subject)).map(row => [row.provider, row]));
     const engine = { ready: engineReady(), reason: !config.redirectUri ? 'origin_not_configured' : vault.ready ? null : vault.reason, redirectUri: config.redirectUri };
-    return { version: '2026-10-29.1', engine, providers: CATALOG.map(entry => {
+    return { version: '2026-10-29.1', engine, providers: await Promise.all(CATALOG.map(async entry => {
       const configured = entry.status !== 'planned' && (entry.connectionType === 'oauth' ? Boolean(config.oauth[entry.id]) : entry.connectionType === 'platform' ? config.platform[entry.id] : false);
-      const connection = entry.connectionType === 'oauth' ? publicConnection(rows.get(entry.id)) : null;
+      const connection = entry.connectionType === 'oauth' ? publicConnection((await rows.get(entry.id))) : null;
       const state = entry.status === 'planned' ? 'planned' : connection ? connection.status : !configured ? 'not_configured'
         : entry.connectionType === 'platform' ? 'active_on_server' : engine.ready ? 'available' : 'not_configured';
       return { ...entry, actions: [...entry.actions], configured, state, connection,
         webhook: WEBHOOK_PROVIDERS.includes(entry.id) ? { configured: Boolean(config.webhooks[entry.id]), url: config.origin ? `${config.origin}/api/webhooks/${entry.id}` : null } : null };
-    }) };
+    })) };
   }
 
-  function connect(user, id) {
+  async function connect(user, id) {
     const provider = oauthProvider(id); requireEngine();
     const state = randomBytes(32).toString('base64url'), verifier = provider.pkce ? randomBytes(48).toString('base64url') : null;
     const time = clock();
-    transaction(() => {
-      sql('DELETE FROM integration_states WHERE expiresAt<=?').run(time);
-      if (sql('SELECT COUNT(*) AS count FROM integration_states WHERE tenantId=? AND subject=?').get(user.tenantId, user.subject).count >= MAX_PENDING_STATES) {
+    await transaction(async () => {
+      await sql('DELETE FROM integration_states WHERE expiresAt<=?').run(time);
+      if ((await sql('SELECT COUNT(*) AS count FROM integration_states WHERE tenantId=? AND subject=?').get(user.tenantId, user.subject)).count >= MAX_PENDING_STATES) {
         throw new HttpError(429, 'INTEGRATION_RATE_LIMIT', 'Trop de connexions en attente. Réessayez dans quelques minutes.');
       }
-      sql('INSERT INTO integration_states VALUES (?,?,?,?,?,?,?)').run(sha256(state), user.tenantId, user.subject, id,
+      await sql('INSERT INTO integration_states VALUES (?,?,?,?,?,?,?)').run(sha256(state), user.tenantId, user.subject, id,
         seal(vault.key, { verifier }, aad('state', user.tenantId, user.subject, id)), time, time + STATE_TTL_MS);
     });
     const url = new URL(provider.authorize);
     const params = { response_type: 'code', client_id: provider.clientId, redirect_uri: config.redirectUri, state, ...(provider.scope ? { scope: provider.scope } : {}),
       ...(verifier ? { code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' } : {}), ...provider.extra };
     for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
-    audit(user, null, 'integration.connect_started', null, { provider: id });
+    await audit(user, null, 'integration.connect_started', null, { provider: id });
     return { provider: id, authorizationUrl: url.href, expiresAt: new Date(time + STATE_TTL_MS).toISOString() };
   }
 
@@ -390,19 +388,19 @@ export function createIntegrations({ db, access, audit, config = integrationConf
     const state = text(body.state, 'Autorisation', 64);
     if (!/^[A-Za-z0-9_-]{43}$/u.test(state)) throw expired();
     const time = clock();
-    const row = transaction(() => {
-      const found = sql('SELECT * FROM integration_states WHERE stateHash=?').get(sha256(state));
-      if (found) sql('DELETE FROM integration_states WHERE stateHash=?').run(sha256(state));
+    const row = await transaction(async () => {
+      const found = await sql('SELECT * FROM integration_states WHERE stateHash=?').get(sha256(state));
+      if (found) await sql('DELETE FROM integration_states WHERE stateHash=?').run(sha256(state));
       return found;
     });
     if (!row || row.expiresAt <= time || row.tenantId !== user.tenantId || row.subject !== user.subject) {
-      audit(user, null, 'integration.state_rejected', null, {});
+      await audit(user, null, 'integration.state_rejected', null, {});
       throw expired();
     }
     const id = row.provider;
     if (body.error !== undefined) {
       text(body.error, 'Erreur', 200);
-      audit(user, null, 'integration.consent_refused', null, { provider: id });
+      await audit(user, null, 'integration.consent_refused', null, { provider: id });
       throw new HttpError(400, 'CONSENT_REFUSED', 'L’autorisation a été refusée ou annulée sur le site du fournisseur.');
     }
     const code = text(body.code, 'Code d’autorisation', 4096);
@@ -426,18 +424,18 @@ export function createIntegrations({ db, access, audit, config = integrationConf
     const label = accountValue(account.body, provider.account.label) || accountId;
     const stamp = iso();
     const binding = aad('token', user.tenantId, user.subject, id);
-    sql(`INSERT INTO integration_connections VALUES (?,?,?,'connected',?,?,?,?,?,?,?,?)
+    await sql(`INSERT INTO integration_connections VALUES (?,?,?,'connected',?,?,?,?,?,?,?,?)
       ON CONFLICT(tenantId,subject,provider) DO UPDATE SET status='connected', accountId=excluded.accountId, accountLabel=excluded.accountLabel,
       scopes=excluded.scopes, tokens=excluded.tokens, accessExpiresAt=excluded.accessExpiresAt, revision=excluded.revision, connectedAt=excluded.connectedAt, updatedAt=excluded.updatedAt`)
       .run(user.tenantId, user.subject, id, accountId, label, tokens.scope, seal(vault.key, { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken }, binding),
         tokens.expiresAt, randomUUID(), stamp, stamp);
-    audit(user, null, 'integration.connected', null, { provider: id, scopes: tokens.scope });
-    return { provider: id, connection: publicConnection(connectionRow(user, id)) };
+    await audit(user, null, 'integration.connected', null, { provider: id, scopes: tokens.scope });
+    return { provider: id, connection: publicConnection(await connectionRow(user, id)) };
   }
 
   async function disconnect(user, id) {
     if (typeof id !== 'string' || item(id)?.connectionType !== 'oauth') throw unknown();
-    const row = connectionRow(user, id);
+    const row = await connectionRow(user, id);
     if (!row) return { provider: id, disconnected: false };
     let revocation = 'not_supported_by_provider';
     const provider = config.oauth[id];
@@ -453,8 +451,8 @@ export function createIntegrations({ db, access, audit, config = integrationConf
         revocation = response.status >= 200 && response.status < 300 ? 'revoked' : 'failed';
       } catch { revocation = 'failed'; }
     }
-    sql('DELETE FROM integration_connections WHERE tenantId=? AND subject=? AND provider=?').run(user.tenantId, user.subject, id);
-    audit(user, null, 'integration.disconnected', null, { provider: id, revocation });
+    await sql('DELETE FROM integration_connections WHERE tenantId=? AND subject=? AND provider=?').run(user.tenantId, user.subject, id);
+    await audit(user, null, 'integration.disconnected', null, { provider: id, revocation });
     return { provider: id, disconnected: true, revocation };
   }
 
@@ -507,13 +505,13 @@ export function createIntegrations({ db, access, audit, config = integrationConf
     },
   };
   const publicLink = (row, user) => ({ id: row.id, sessionId: row.sessionId, provider: row.provider, kind: row.kind, url: row.url, mine: row.subject === user.subject, createdAt: row.createdAt });
-  function appointment(user, caseId, sessionId, id) {
+  async function appointment(user, caseId, sessionId, id) {
     identifier(caseId); identifier(sessionId);
     if (typeof id !== 'string' || !Object.hasOwn(ACTIONS, id)) throw unknown();
     // A Zoom meeting is shared by the whole case, so a manager creates it. A calendar entry goes in the person's own
     // calendar only, so every member of the case, the client included, may add the appointment to theirs.
-    if (ACTIONS[id].kind === 'meeting') access(user, caseId, MANAGERS); else access(user, caseId);
-    const session = sql('SELECT * FROM communication_sessions WHERE tenantId=? AND caseId=? AND id=?').get(user.tenantId, caseId, sessionId);
+    if (ACTIONS[id].kind === 'meeting') await access(user, caseId, MANAGERS); else await access(user, caseId);
+    const session = await sql('SELECT * FROM communication_sessions WHERE tenantId=? AND caseId=? AND id=?').get(user.tenantId, caseId, sessionId);
     if (!session) throw new HttpError(404, 'NOT_FOUND', 'Rendez-vous introuvable ou non accessible.');
     return session;
   }
@@ -522,61 +520,67 @@ export function createIntegrations({ db, access, audit, config = integrationConf
     fields(body, ['durationMinutes']);
     const minutes = body.durationMinutes ?? 60;
     if (!Number.isSafeInteger(minutes) || minutes < 15 || minutes > 480) throw invalid('Durée attendue entre 15 et 480 minutes.');
-    const session = appointment(user, caseId, sessionId, id);
+    const session = await appointment(user, caseId, sessionId, id);
     if (session.status !== 'scheduled') throw conflict('Ce rendez-vous est annulé.');
     oauthProvider(id); requireEngine();
     const action = ACTIONS[id];
     const linkId = randomUUID();
-    const reserved = transaction(() => {
-      const existing = sql('SELECT * FROM integration_links WHERE tenantId=? AND caseId=? AND sessionId=? AND provider=? AND subject=?').get(user.tenantId, caseId, sessionId, id, user.subject);
-      if (existing?.status === 'active') return existing;
-      // A creation interrupted by a restart leaves a pending row; it no longer blocks after two minutes.
-      if (existing && Date.parse(existing.createdAt) > clock() - PENDING_LINK_MS) throw conflict('Création déjà en cours pour ce rendez-vous.');
-      if (existing) sql('DELETE FROM integration_links WHERE id=?').run(existing.id);
-      sql("INSERT INTO integration_links VALUES (?,?,?,?,?,?,?,'pending',NULL,NULL,?)").run(linkId, user.tenantId, caseId, sessionId, id, user.subject, action.kind, iso());
-      return null;
-    });
-    if (reserved) return { link: publicLink(reserved, user), created: false };
-    const meeting = sql("SELECT url FROM integration_links WHERE tenantId=? AND caseId=? AND sessionId=? AND kind='meeting' AND status='active' AND url IS NOT NULL ORDER BY createdAt LIMIT 1")
-      .get(user.tenantId, caseId, sessionId)?.url ?? session.joinUrl ?? null;
+    // Pas de transaction ici : l'adaptateur exécute un `db.transaction` arrivé pendant qu'une autre
+    // transaction tourne sans passer par sa file, donc la réservation avorterait dès qu'un autre
+    // module (par exemple la création du rendez-vous elle-même) écrit en même temps. La garde
+    // atomique est la contrainte UNIQUE(tenantId,caseId,sessionId,provider,subject) : le perdant
+    // d'une création concurrente reçoit le même conflit que s'il avait vu la ligne en attente.
+    const existing = await sql('SELECT * FROM integration_links WHERE tenantId=? AND caseId=? AND sessionId=? AND provider=? AND subject=?').get(user.tenantId, caseId, sessionId, id, user.subject);
+    if (existing?.status === 'active') return { link: publicLink(existing, user), created: false };
+    // A creation interrupted by a restart leaves a pending row; it no longer blocks after two minutes.
+    if (existing && Date.parse(existing.createdAt) > clock() - PENDING_LINK_MS) throw conflict('Création déjà en cours pour ce rendez-vous.');
+    if (existing) await sql('DELETE FROM integration_links WHERE id=?').run(existing.id);
+    try {
+      await sql("INSERT INTO integration_links VALUES (?,?,?,?,?,?,?,'pending',NULL,NULL,?)").run(linkId, user.tenantId, caseId, sessionId, id, user.subject, action.kind, iso());
+    } catch (error) {
+      if (error?.code === '23505' || /UNIQUE constraint failed/iu.test(error?.message ?? '')) throw conflict('Création déjà en cours pour ce rendez-vous.');
+      throw error;
+    }
+    const meeting = (await sql("SELECT url FROM integration_links WHERE tenantId=? AND caseId=? AND sessionId=? AND kind='meeting' AND status='active' AND url IS NOT NULL ORDER BY createdAt LIMIT 1")
+      .get(user.tenantId, caseId, sessionId))?.url ?? session.joinUrl ?? null;
     let result;
     try { result = await action.create(user, session, minutes, meeting); }
-    catch (error) { sql("DELETE FROM integration_links WHERE id=? AND status='pending'").run(linkId); throw error; }
-    sql("UPDATE integration_links SET status='active', externalId=?, url=? WHERE id=?").run(result.externalId, result.url, linkId);
-    audit(user, caseId, 'integration.link_created', sessionId, { provider: id, kind: action.kind });
-    return { link: publicLink(sql('SELECT * FROM integration_links WHERE id=?').get(linkId), user), created: true };
+    catch (error) { await sql("DELETE FROM integration_links WHERE id=? AND status='pending'").run(linkId); throw error; }
+    await sql("UPDATE integration_links SET status='active', externalId=?, url=? WHERE id=?").run(result.externalId, result.url, linkId);
+    await audit(user, caseId, 'integration.link_created', sessionId, { provider: id, kind: action.kind });
+    return { link: publicLink(await sql('SELECT * FROM integration_links WHERE id=?').get(linkId), user), created: true };
   }
 
   async function unlinkAppointment(user, caseId, sessionId, id) {
-    appointment(user, caseId, sessionId, id);
-    const row = sql("SELECT * FROM integration_links WHERE tenantId=? AND caseId=? AND sessionId=? AND provider=? AND subject=? AND status='active'").get(user.tenantId, caseId, sessionId, id, user.subject);
+    await appointment(user, caseId, sessionId, id);
+    const row = await sql("SELECT * FROM integration_links WHERE tenantId=? AND caseId=? AND sessionId=? AND provider=? AND subject=? AND status='active'").get(user.tenantId, caseId, sessionId, id, user.subject);
     if (!row) throw new HttpError(404, 'NOT_FOUND', 'Aucun élément créé par vous chez ce fournisseur pour ce rendez-vous.');
     const response = await ACTIONS[id].remove(user, row.externalId);
     // Already removed at the provider (404 or 410) counts as removed.
     if (!(response.status >= 200 && response.status < 300) && ![404, 410].includes(response.status)) throw rejected();
-    sql('DELETE FROM integration_links WHERE id=?').run(row.id);
-    audit(user, caseId, 'integration.link_removed', sessionId, { provider: id, kind: row.kind });
+    await sql('DELETE FROM integration_links WHERE id=?').run(row.id);
+    await audit(user, caseId, 'integration.link_removed', sessionId, { provider: id, kind: row.kind });
     return { removed: true };
   }
 
   // Zoom meeting links are for every member of the case; calendar entries only for the person whose calendar holds them.
-  function linksFor(user, caseId) {
-    return sql("SELECT * FROM integration_links WHERE tenantId=? AND caseId=? AND status='active' AND (kind='meeting' OR subject=?) ORDER BY createdAt, id")
-      .all(user.tenantId, caseId, user.subject).map(row => publicLink(row, user));
+  async function linksFor(user, caseId) {
+    return (await sql("SELECT * FROM integration_links WHERE tenantId=? AND caseId=? AND status='active' AND (kind='meeting' OR subject=?) ORDER BY createdAt, id")
+      .all(user.tenantId, caseId, user.subject)).map(row => publicLink(row, user));
   }
 
   // Zoom app_deauthorized: delete every connection (sealed tokens included) held for that Zoom user.
-  function forgetZoomAccount(zoomUserId) {
+  async function forgetZoomAccount(zoomUserId) {
     if (typeof zoomUserId !== 'string' || zoomUserId.length < 1 || zoomUserId.length > 128 || !PRINTABLE.test(zoomUserId)) return 0;
-    const rows = sql("SELECT tenantId, subject FROM integration_connections WHERE provider='zoom' AND accountId=?").all(zoomUserId);
-    sql("DELETE FROM integration_connections WHERE provider='zoom' AND accountId=?").run(zoomUserId);
-    for (const row of rows) audit({ tenantId: row.tenantId, subject: row.subject }, null, 'integration.deauthorized', null, { provider: 'zoom' });
+    const rows = await sql("SELECT tenantId, subject FROM integration_connections WHERE provider='zoom' AND accountId=?").all(zoomUserId);
+    await sql("DELETE FROM integration_connections WHERE provider='zoom' AND accountId=?").run(zoomUserId);
+    for (const row of rows) await audit({ tenantId: row.tenantId, subject: row.subject }, null, 'integration.deauthorized', null, { provider: 'zoom' });
     return rows.length;
   }
 
   // Provider notifications: signature first, then a durable, deduplicated record. Zoom deauthorization deletes the connection.
-  function record(provider, eventId, type, raw) {
-    const result = sql('INSERT OR IGNORE INTO integration_events VALUES (?,?,?,?,?)').run(provider, eventId, type, sha256(raw), iso());
+  async function record(provider, eventId, type, raw) {
+    const result = await sql('INSERT OR IGNORE INTO integration_events VALUES (?,?,?,?,?)').run(provider, eventId, type, sha256(raw), iso());
     return { status: 200, body: { received: true, duplicate: result.changes === 0 } };
   }
   const header = (headers, name) => (typeof headers[name] === 'string' && headers[name].length <= 2048 ? headers[name] : null);
@@ -586,7 +590,7 @@ export function createIntegrations({ db, access, audit, config = integrationConf
     try { const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw)); if (value && typeof value === 'object' && !Array.isArray(value)) return value; } catch { /* below */ }
     throw invalid('Notification illisible.');
   }
-  function webhook(id, { headers, raw, url }) {
+  async function webhook(id, { headers, raw, url }) {
     if (!WEBHOOK_PROVIDERS.includes(id)) throw unknown();
     const secret = config.webhooks[id];
     if (!secret) throw notConfigured();
@@ -601,9 +605,9 @@ export function createIntegrations({ db, access, audit, config = integrationConf
         if (typeof plain !== 'string' || plain.length < 1 || plain.length > 256 || !PRINTABLE.test(plain)) throw invalid('Notification illisible.');
         return { status: 200, body: { plainToken: plain, encryptedToken: createHmac('sha256', secret).update(plain).digest('hex') } };
       }
-      const result = record(id, sha256(Buffer.concat([Buffer.from(`${timestamp}:`), raw])), eventType(event.event), raw);
+      const result = await record(id, sha256(Buffer.concat([Buffer.from(`${timestamp}:`), raw])), eventType(event.event), raw);
       // The person removed the app in the Zoom Marketplace: Zoom has already revoked the tokens, we delete the connection.
-      if (event.event === 'app_deauthorized') forgetZoomAccount(event.payload?.user_id);
+      if (event.event === 'app_deauthorized') await forgetZoomAccount(event.payload?.user_id);
       return result;
     }
     if (id === 'stripe') {
@@ -616,7 +620,7 @@ export function createIntegrations({ db, access, audit, config = integrationConf
       const event = parse(raw);
       if (typeof event.id !== 'string' || !/^evt_[A-Za-z0-9]{1,255}$/u.test(event.id)) throw invalid('Notification illisible.');
       // The verified event is handed back so the subscription module (lib/membership.mjs) can apply it once.
-      return { ...record(id, event.id, eventType(event.type), raw), event };
+      return { ...(await record(id, event.id, eventType(event.type), raw)), event };
     }
     if (id === 'twilio') {
       if (!config.origin) throw notConfigured();
@@ -632,7 +636,7 @@ export function createIntegrations({ db, access, audit, config = integrationConf
       const value = name => sorted.find(([key]) => key === name)?.[1];
       const sid = value('MessageSid') || value('CallSid'), status = value('MessageStatus') || value('CallStatus');
       const eventId = sid && /^[A-Z]{2}[0-9a-f]{32}$/u.test(sid) ? `${sid}:${eventType(status)}` : sha256(raw);
-      return record(id, eventId, eventType(status), raw);
+      return await record(id, eventId, eventType(status), raw);
     }
     // DocuSign Connect: HMAC-SHA256 of the raw body, base64, in X-DocuSign-Signature-1 (one header per active key).
     const expected = createHmac('sha256', secret).update(raw).digest('base64');
@@ -640,29 +644,29 @@ export function createIntegrations({ db, access, audit, config = integrationConf
     if (!signatures.some(value => sameSecret(value, expected))) throw badSignature();
     const event = parse(raw);
     // The verified event is handed back so the signature module (lib/signatures.mjs) can update the envelope.
-    return { ...record(id, sha256(raw), eventType(event.event), raw), event };
+    return { ...(await record(id, sha256(raw), eventType(event.event), raw)), event };
   }
 
   // Narrow server-side handle for lib/signatures.mjs: calls DocuSign with the person's own sealed token.
   const docusign = Object.freeze({
     ready: () => engineReady() && Boolean(config.oauth.docusign),
     userinfoUrl: () => config.oauth.docusign?.account.url ?? null,
-    connected: user => connectionRow(user, 'docusign')?.status === 'connected',
+    connected: async user => (await connectionRow(user, 'docusign'))?.status === 'connected',
     api: (user, url, options) => api(user, 'docusign', url, options),
   });
   // Same narrow handle for lib/clio.mjs, with the Clio region's host.
   const clio = Object.freeze({
     ready: () => engineReady() && Boolean(config.oauth.clio),
     host: () => (config.oauth.clio ? new URL(config.oauth.clio.token).host : null),
-    connected: user => connectionRow(user, 'clio')?.status === 'connected',
+    connected: async user => (await connectionRow(user, 'clio'))?.status === 'connected',
     api: (user, url, options) => api(user, 'clio', url, options),
   });
   // Same narrow handle for a future accounting lot: the company (realmId) chosen at connection and the API host.
   const quickbooks = Object.freeze({
     ready: () => engineReady() && Boolean(config.oauth.quickbooks),
     host: () => config.oauth.quickbooks?.apiHost ?? null,
-    realm: user => { const row = connectionRow(user, 'quickbooks'); return row?.status === 'connected' ? row.accountId : null; },
-    connected: user => connectionRow(user, 'quickbooks')?.status === 'connected',
+    realm: async user => { const row = await connectionRow(user, 'quickbooks'); return row?.status === 'connected' ? row.accountId : null; },
+    connected: async user => (await connectionRow(user, 'quickbooks'))?.status === 'connected',
     api: (user, url, options) => api(user, 'quickbooks', url, options),
   });
   // Booleans only: which OAuth connectors have developer access on this server (public health check).

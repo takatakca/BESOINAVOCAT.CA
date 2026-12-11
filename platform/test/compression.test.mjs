@@ -17,9 +17,9 @@ const get = (port, route, headers = {}) => new Promise((resolve, reject) => {
 test('lot 56: app.js is served brotli or gzip when accepted, identical once decoded, plain otherwise; ETag 304 still works', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-gzip-'));
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), authenticate: async () => null, env: {} });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
   try {
-    const port = app.address().port;
+    const port = (await app.address()).port;
     const original = await readFile(new URL('../public/app.js', import.meta.url));
     const br = await get(port, '/app.js', { 'Accept-Encoding': 'gzip, deflate, br' });
     assert.equal(br.status, 200);
@@ -35,7 +35,7 @@ test('lot 56: app.js is served brotli or gzip when accepted, identical once deco
     assert.ok(plain.body.equals(original));
     const again = await get(port, '/app.js', { 'Accept-Encoding': 'br', 'If-None-Match': br.headers.etag });
     assert.equal(again.status, 304);
-  } finally { app.close(); await rm(dir, { recursive: true, force: true }); }
+  } finally { await app.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
 test('lot 56: images and tiny files are never recompressed', () => {

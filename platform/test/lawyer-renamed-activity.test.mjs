@@ -16,9 +16,9 @@ const USERS = {
 test('lot 104: the other members see old and new names in their security panel; the lawyer and outsiders do not', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-renact-'));
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), authenticate: async tk => USERS[tk] ?? null, env: { BESOINAVOCAT_LAWYER_ACCESS_FREE: 'true' } });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(dir, { recursive: true, force: true }); });
-  const base = `http://127.0.0.1:${app.address().port}`;
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(dir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   const req = (route, token, body) => fetch(base + route, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } : {}) }, body: body ? JSON.stringify(body) : undefined }).then(r => r.json());
   await req('/api/lawyer/activate', 'avocate', { name: 'Me Hélène Fictive', barNumber: '123456-7', firm: 'Cabinet fictif' });
   const caseId = (await req('/api/cases', 'client', { title: 'Dossier fictif' })).case.id;

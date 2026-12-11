@@ -1,5 +1,8 @@
 # Amazon IAP — création des articles, essais et resoumission
 
+> **AVERTISSEMENT — décision propriétaire plus récente (10 décembre 2026).** Cette fiche historique n'est plus exacte pour les SKU proposés. La décision de Matt du 1er décembre est Premium **mensuel seulement**. Le code courant de PR #265 n'offre que `ca.besoinavocat.membre.mensuel`, `ca.besoinavocat.membre.annuel` et `ca.besoinavocat.premium.mensuel`. Ne pas créer ni soumettre le Premium semestriel ou annuel. Voir [préparation de vérification Amazon avec Matt](AMAZON-VERIFICATION-MATT-2026-12-10.md). Aucune soumission, signature ou action console n'est autorisée par cette note.
+
+
 Application : BesoinAvocat (`amzn1.devportal.mobileapp.66649157323e4f3880afa54aa2d082b2`, paquet `ca.besoinavocat.portail`).
 
 **Pourquoi.** Amazon a refusé l'app le 1er décembre 2026 (« Content Policy Validation ») : l'app vendait un
@@ -16,7 +19,7 @@ Tout le code est déjà en place; il ne manque que les articles dans la console 
 |---|---|---|
 | Module natif Expo | `mobile/modules/amazon-iap/` | Appstore SDK 3.0.9 (`com.amazon.device:amazon-appstore-sdk`). Deux variantes : `src/amazon` (SDK réel) seulement quand l'APK est construit avec `-PbesoinavocatStore=amazon`; `src/play` (répond « play ») pour Google Play. Récepteur du SDK et `<queries>` Appstore/App Tester déclarés dans `src/amazon/AndroidManifest.xml`. |
 | Pont d'achat | `mobile/src/lib/amazonStore.ts` | Prix (`getProductData`), achat (`purchase`), restauration (`getPurchaseUpdates`, paginé). Le reçu est envoyé au portail et n'est confirmé à Amazon (`notifyFulfillment(FULFILLED)`) **qu'après** la vérification du portail. |
-| SKU et messages | `mobile/src/lib/amazon.ts` | `AMAZON_TERMS` : les 5 durées ci-dessous, identiques au serveur (`AMAZON_SKUS`). Testé par `mobile/test/logic.test.mjs`. |
+| SKU et messages | `mobile/src/lib/amazon.ts` | `AMAZON_TERMS` : 3 durées offertes par l'app (Membre mensuel/annuel, Premium mensuel). Le serveur conserve les 5 SKU pour reconnaître d'anciens reçus. Testé par `mobile/test/logic.test.mjs`. |
 | Écran « Mon forfait » | `mobile/src/app/plans.tsx` | Version Amazon : boutons d'achat Amazon seulement, prix rendus par Amazon, bouton « Restaurer mes achats », **aucun lien ni bouton vers un paiement externe**. Autres versions : aucun achat dans l'app. Les erreurs « carte requise » du portail sont retraduites en renvoi vers l'achat Amazon (`amazonErrorMessage`, `mobile/src/lib/api.ts`). |
 | Vérification serveur | `platform/lib/billing-amazon.mjs` | `POST /api/billing/amazon` : le portail vérifie chaque reçu auprès du Receipt Verification Service (RVS) d'Amazon avec la clé partagée, lie le reçu à un seul compte client, et inscrit l'abonnement dans la même table que Stripe (`recordStoreSubscription`). L'app seule n'active jamais un forfait. Re-vérification automatique toutes les 12 h et aux renouvellements (`refresh`). Testé par `platform/test/billing-amazon.test.mjs`. |
 | Ouverture/fermeture | `GET /api/capabilities` → `billing.amazon` | Si la clé partagée est absente, le portail répond `STORE_NOT_CONFIGURED` et l'écran affiche « L'achat des forfaits par Amazon ouvre très bientôt » au lieu des boutons. |
@@ -42,11 +45,9 @@ Termes (Add New Term, un par ligne) :
 | Term SKU | Période | Prix (CAD, marché Canada) | Essai gratuit |
 |---|---|---|---|
 | `ca.besoinavocat.premium.mensuel` | Monthly | **63,70 $** | Oui — 14 jours |
-| `ca.besoinavocat.premium.semestriel` | Semi-Annually | **253,50 $** | Oui — 14 jours |
 
-**Ne pas créer `ca.besoinavocat.premium.annuel`** : 390,00 $ + 30 % = 507,00 $, au-dessus du plafond d'Amazon de
-399,99 $ CAD par période. Le semestriel (la moitié du prix annuel du site, + 30 %) donne le même revenu annuel en
-deux prélèvements. Le code reconnaît le SKU annuel au cas où, mais Amazon refusera son prix.
+
+**Décision du propriétaire (1er décembre 2026, confirmée dans EN-ATTENTE le 5 décembre) : Premium mensuel seulement sur Amazon.** Ne pas créer ni soumettre les SKU `ca.besoinavocat.premium.semestriel` ou `ca.besoinavocat.premium.annuel`. La proposition semestrielle antérieure est remplacée par cette décision. Le serveur conserve les anciens SKU dans `AMAZON_SKUS` uniquement pour pouvoir vérifier d'éventuels reçus déjà émis; l'app ne les demande ni ne les affiche.
 
 ### Abonnement 2 — Membre
 
@@ -76,7 +77,7 @@ jour, le portail cesse de vérifier (achats bloqués, erreur `STORE_NOT_CONFIGUR
    la console.
 2. Dans la console, sur la page des articles, télécharger le fichier JSON des articles
    (`amazon.sdktester.json`) et le placer à la racine du stockage de l'appareil (`/sdcard/amazon.sdktester.json`) :
-   l'App Tester sert alors les 4 durées ci-dessus sans argent réel.
+   l'App Tester sert alors les 3 durées approuvées ci-dessus sans argent réel.
 3. Construire l'APK Amazon (section 3) et l'installer sur l'appareil.
 4. Dans Coolify, poser **temporairement** `BESOINAVOCAT_AMAZON_RVS_SANDBOX=true` et redéployer le portail : les
    reçus de l'App Tester se vérifient au bac à sable du RVS (`/sandbox`), pas au serveur de production.
@@ -96,20 +97,18 @@ jour, le portail cesse de vérifier (achats bloqués, erreur `STORE_NOT_CONFIGUR
 
 ## 4. Resoumission — checklist (gestes du propriétaire seulement)
 
-1. ☐ Articles de la section 1 créés et **Submit IAP** fait pour les deux abonnements (4 termes).
+1. ☐ Articles de la section 1 créés et **Submit IAP** fait pour les deux abonnements (3 termes : Membre mensuel/annuel, Premium mensuel).
 2. ☐ Essais App Tester de la section 2 réussis; variable `BESOINAVOCAT_AMAZON_RVS_SANDBOX` retirée de Coolify.
 3. ☐ `AppstoreAuthenticationKey.pem` copié par le propriétaire dans le dossier `BESOINAVOCAT\AMAZON`
    (voir `docs/EN-ATTENTE-MATT-2026-12-01.md`, §3) — jamais par un agent, jamais dans le dépôt.
 4. ☐ Nouvel APK construit **avec** `-PbesoinavocatStore=amazon` et signé avec `SIGNER.bat`.
 5. ☐ APK téléversé dans la console (nouvelle version de l'app refusée du 1er décembre).
 6. ☐ Réponse à Amazon dans le fil du refus, texte suggéré : « The app now uses the Amazon In-App Purchasing API
-   for all digital subscriptions (Monthly and Semi-Annual Premium, Monthly and Annual Member). The Amazon build
+   for all digital subscriptions (Monthly Premium, Monthly and Annual Member). The Amazon build
    contains no external payment links or alternative payment methods for digital content; subscriptions are
    verified server-side through the Receipt Verification Service. »
 7. ☐ **Submit for review**.
 
-Après l'approbation : un achat réel d'essai (Premium mensuel, 63,70 $) doit activer le forfait dans le portail;
-l'annulation se fait par l'Appstore (Vos applis → Abonnements), et le portail ferme le forfait à la re-vérification
-suivante du reçu.
+Après l'approbation : vérifier l'installation et la fiche publique sur une tablette Fire, sans effectuer d'achat réel. Aucun achat ni paiement réel n'est requis ou autorisé dans cette mission. Les essais d'achat/restauration se font avec App Tester et ses reçus de test; si un contrôle de gestion d'abonnement exige un achat réel, le laisser au propriétaire avec son accord explicite.
 
 — Taktak, 2026-12-04. Voir aussi `docs/EN-ATTENTE-MATT-2026-12-01.md` (§2–§3) et `docs/MONETISATION.md`.

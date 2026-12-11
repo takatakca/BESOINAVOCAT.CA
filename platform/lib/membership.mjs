@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { toDatabase } from './db.mjs';
 import { HttpError, fields, invalid } from './validation.mjs';
 import { CARD_TRIAL, LAWYER_ACCESS, LAWYER_PLANS } from './pricing.mjs';
 
@@ -30,6 +31,7 @@ export function membershipConfiguration(env = process.env) {
 }
 
 export function createMembership({ db, config = membershipConfiguration(), fetch = globalThis.fetch, clock = Date.now, teamMembers = [], isLawyer = () => false, trialDays = 14, cardTrial = CARD_TRIAL }) {
+  db = toDatabase(db);
   // Depuis D-046, l'essai passe par Stripe avec la carte dès que le paiement est raccordé.
   const cardFirst = Boolean(cardTrial && config.configured);
   db.exec(`
@@ -37,6 +39,7 @@ export function createMembership({ db, config = membershipConfiguration(), fetch
       tenantId TEXT NOT NULL, subject TEXT NOT NULL, memberKey TEXT NOT NULL UNIQUE,
       customerId TEXT, subscriptionId TEXT, status TEXT NOT NULL, plan TEXT, priceId TEXT,
       currentPeriodEnd TEXT, cancelAtPeriodEnd INTEGER NOT NULL DEFAULT 0, updatedAt TEXT NOT NULL,
+      trialStartedAt TEXT, trialEndsAt TEXT,
       PRIMARY KEY(tenantId, subject)
     ) STRICT;
     CREATE TABLE IF NOT EXISTS lawyer_membership_events (
@@ -47,19 +50,23 @@ export function createMembership({ db, config = membershipConfiguration(), fetch
     CREATE TRIGGER IF NOT EXISTS lawyer_membership_events_no_delete BEFORE DELETE ON lawyer_membership_events BEGIN SELECT RAISE(ABORT, 'append-only'); END;
   `);
   // Essai gratuit local (13 novembre 2026) : 14 jours à 0 $ sans carte, tenu ici sans Stripe. Colonnes ajoutées aux
-  // bases existantes au démarrage.
-  const columns = db.prepare('PRAGMA table_info(lawyer_memberships)').all().map(c => c.name);
-  if (!columns.includes('trialStartedAt')) db.exec('ALTER TABLE lawyer_memberships ADD COLUMN trialStartedAt TEXT');
-  if (!columns.includes('trialEndsAt')) db.exec('ALTER TABLE lawyer_memberships ADD COLUMN trialEndsAt TEXT');
+  // bases existantes au premier usage (la fabrique reste synchrone).
+  let columnsPromise = null;
+  const ensureColumns = () => (columnsPromise ??= (async () => {
+    await db.ready;
+    const columns = (await db.prepare('PRAGMA table_info(lawyer_memberships)').all()).map(c => c.name);
+    if (!columns.includes('trialStartedAt')) await db.exec('ALTER TABLE lawyer_memberships ADD COLUMN trialStartedAt TEXT');
+    if (!columns.includes('trialEndsAt')) await db.exec('ALTER TABLE lawyer_memberships ADD COLUMN trialEndsAt TEXT');
+  })());
   const sql = query => db.prepare(query);
   const now = () => new Date(clock()).toISOString();
   const priceCache = new Map();
   // Opaque key sent to Stripe instead of the TAKATAK identity.
   const memberKey = user => `ba_${createHash('sha256').update(`${user.tenantId}\u0000${user.subject}`).digest('hex').slice(0, 32)}`;
-  const eligible = user => teamMembers.some(m => m.tenantId === user.tenantId && m.subject === user.subject)
-    || Boolean(sql("SELECT 1 FROM members WHERE tenantId=? AND subject=? AND role IN ('owner','lawyer') LIMIT 1").get(user.tenantId, user.subject))
-    || Boolean(isLawyer(user));
-  const row = user => sql('SELECT * FROM lawyer_memberships WHERE tenantId=? AND subject=?').get(user.tenantId, user.subject);
+  const eligible = async user => teamMembers.some(m => m.tenantId === user.tenantId && m.subject === user.subject)
+    || Boolean(await sql("SELECT 1 FROM members WHERE tenantId=? AND subject=? AND role IN ('owner','lawyer') LIMIT 1").get(user.tenantId, user.subject))
+    || Boolean(await isLawyer(user));
+  const row = async user => await sql('SELECT * FROM lawyer_memberships WHERE tenantId=? AND subject=?').get(user.tenantId, user.subject);
   const planOf = priceId => Object.entries(config.prices).find(([, id]) => id === priceId)?.[0] ?? null;
 
   async function stripe(path, { method = 'GET', form } = {}) {
@@ -93,7 +100,8 @@ export function createMembership({ db, config = membershipConfiguration(), fetch
     const endsAt = Date.parse(r.trialEndsAt), left = Math.ceil((endsAt - clock()) / 86_400_000);
     return { startedAt: r.trialStartedAt, endsAt: r.trialEndsAt, daysLeft: Math.max(0, left), expired: endsAt <= clock(), days: trialDays };
   };
-  function publicState(user, r = row(user)) {
+  async function publicState(user, r = null) {
+    r ??= await row(user);
     const trial = trialOf(r);
     const status = localTrial(r) && trial?.expired ? 'trial_expired' : (r?.status ?? 'none');
     const active = ACTIVE.has(status);
@@ -104,22 +112,24 @@ export function createMembership({ db, config = membershipConfiguration(), fetch
 
   return {
     async overview(user) {
-      const base = { configured: config.configured, missing: config.missing, mode: config.secretKey ? config.mode : null, eligible: eligible(user), membership: publicState(user), plans: [], trialDays, grid: LAWYER_ACCESS.plans.map(p => ({ ...p })) };
+      await ensureColumns();
+      const base = { configured: config.configured, missing: config.missing, mode: config.secretKey ? config.mode : null, eligible: await eligible(user), membership: await publicState(user), plans: [], trialDays, grid: LAWYER_ACCESS.plans.map(p => ({ ...p })) };
       if (!config.configured || !base.eligible) return base;
       base.plans = (await Promise.all(Object.keys(config.prices).map(plan => price(plan).catch(() => null)))).filter(Boolean).filter(p => p.active)
         .map(p => ({ ...p, commitmentMonths: LAWYER_PLANS[p.plan]?.commitmentMonths ?? 0, label: LAWYER_PLANS[p.plan]?.label ?? p.plan, matchesGrid: LAWYER_PLANS[p.plan] ? LAWYER_PLANS[p.plan].amount === p.amountCents && LAWYER_PLANS[p.plan].interval === p.interval && p.intervalCount === 1 : null }));
       return base;
     },
     async checkout(user, body) {
+      await ensureColumns();
       if (!config.configured) throw unavailable(config.missing);
-      if (!eligible(user)) throw new HttpError(403, 'NOT_A_LAWYER', 'L’abonnement est réservé aux avocats de la plateforme.');
+      if (!await eligible(user)) throw new HttpError(403, 'NOT_A_LAWYER', 'L’abonnement est réservé aux avocats de la plateforme.');
       const { plan: chosen } = fields(body, ['plan'], []);
       const plan = chosen === undefined ? 'yearly' : chosen;
       if (!config.prices[plan]) throw invalid('Forfait inconnu.');
-      const current = row(user);
+      const current = await row(user);
       if (current && ACTIVE.has(current.status) && !localTrial(current)) throw new HttpError(409, 'ALREADY_SUBSCRIBED', 'Votre abonnement est déjà actif. Gérez-le depuis le portail Stripe.');
       const key = current?.memberKey ?? memberKey(user);
-      if (!current) sql("INSERT INTO lawyer_memberships (tenantId,subject,memberKey,status,updatedAt) VALUES (?,?,?,'none',?)").run(user.tenantId, user.subject, key, now());
+      if (!current) await sql("INSERT INTO lawyer_memberships (tenantId,subject,memberKey,status,updatedAt) VALUES (?,?,?,'none',?)").run(user.tenantId, user.subject, key, now());
       // Les jours d'essai qui restent sont conservés chez Stripe (au moins 48 h exigées par Stripe pour un trial_end).
       const trial = trialOf(current);
       // Sinon, le premier abonnement commence par les 14 jours gratuits chez Stripe, carte exigée (D-046).
@@ -140,8 +150,9 @@ export function createMembership({ db, config = membershipConfiguration(), fetch
       return { url };
     },
     async portal(user) {
+      await ensureColumns();
       if (!config.configured) throw unavailable(config.missing);
-      const current = row(user);
+      const current = await row(user);
       if (!current?.customerId) throw new HttpError(409, 'NO_SUBSCRIPTION', 'Aucun abonnement Stripe à gérer.');
       const session = await stripe('billing_portal/sessions', { method: 'POST', form: { customer: current.customerId, return_url: `${config.origin}/#settings`, locale: 'fr-CA' } });
       const url = safeUrl(session.url, ['billing.stripe.com']);
@@ -149,7 +160,8 @@ export function createMembership({ db, config = membershipConfiguration(), fetch
       return { url };
     },
     // Called only with an event whose Stripe signature was verified and that was not a duplicate.
-    stripeEvent(event) {
+    async stripeEvent(event) {
+      await ensureColumns();
       const type = typeof event?.type === 'string' ? event.type : '';
       const object = event?.data?.object;
       if (!object || typeof object !== 'object' || typeof event.id !== 'string') return { handled: false };
@@ -165,34 +177,33 @@ export function createMembership({ db, config = membershipConfiguration(), fetch
           currentPeriodEnd: Number.isSafeInteger(object.current_period_end) ? new Date(object.current_period_end * 1000).toISOString() : null, cancelAtPeriodEnd: object.cancel_at_period_end ? 1 : 0 };
       } else return { handled: false };
       if (typeof key !== 'string' || !/^ba_[0-9a-f]{32}$/u.test(key)) return { handled: false };
-      const current = sql('SELECT * FROM lawyer_memberships WHERE memberKey=?').get(key);
+      const current = await sql('SELECT * FROM lawyer_memberships WHERE memberKey=?').get(key);
       if (!current) return { handled: false };
       const ids = value => (typeof value === 'string' && /^(cus|sub)_[A-Za-z0-9]{1,250}$/u.test(value) ? value : null);
       const next = { ...current, ...update, customerId: ids(update.customerId) ?? current.customerId, subscriptionId: ids(update.subscriptionId) ?? current.subscriptionId };
-      db.exec('BEGIN IMMEDIATE');
-      try {
-        const fresh = sql('INSERT OR IGNORE INTO lawyer_membership_events (eventId,memberKey,type,status,at) VALUES (?,?,?,?,?)').run(event.id, key, type, next.status, now());
-        if (fresh.changes) sql('UPDATE lawyer_memberships SET customerId=?, subscriptionId=?, status=?, plan=?, priceId=?, currentPeriodEnd=?, cancelAtPeriodEnd=?, updatedAt=? WHERE memberKey=?')
+      await db.transaction(async () => {
+        const fresh = await sql('INSERT OR IGNORE INTO lawyer_membership_events (eventId,memberKey,type,status,at) VALUES (?,?,?,?,?)').run(event.id, key, type, next.status, now());
+        if (fresh.changes) await sql('UPDATE lawyer_memberships SET customerId=?, subscriptionId=?, status=?, plan=?, priceId=?, currentPeriodEnd=?, cancelAtPeriodEnd=?, updatedAt=? WHERE memberKey=?')
           .run(next.customerId, next.subscriptionId, next.status, next.plan ?? current.plan, next.priceId ?? current.priceId, next.currentPeriodEnd ?? current.currentPeriodEnd, next.cancelAtPeriodEnd ?? 0, now(), key);
-        db.exec('COMMIT');
-      } catch (error) { db.exec('ROLLBACK'); throw error; }
+      });
       return { handled: true };
     },
-    isActive: user => publicState(user).active,
-    state: user => publicState(user),
+    isActive: async user => (await publicState(user)).active,
+    state: async user => publicState(user),
     // Ouvre l'espace avocat. Paiement raccordé (D-046) : aucune ligne d'essai locale, l'avocat choisit son forfait et
     // donne sa carte chez Stripe, qui offre les 14 jours. Sinon, ancien essai local sans carte. Un compte qui a déjà une
     // ligne garde son état.
-    startTrial(user) {
-      if (!eligible(user)) throw new HttpError(403, 'NOT_A_LAWYER', 'L’essai est réservé aux avocats de la plateforme.');
-      const current = row(user);
+    async startTrial(user) {
+      await ensureColumns();
+      if (!await eligible(user)) throw new HttpError(403, 'NOT_A_LAWYER', 'L’essai est réservé aux avocats de la plateforme.');
+      const current = await row(user);
       if (current) return publicState(user, current);
       const at = clock();
       if (cardFirst) {
-        sql("INSERT INTO lawyer_memberships (tenantId,subject,memberKey,status,updatedAt) VALUES (?,?,?,'none',?)").run(user.tenantId, user.subject, memberKey(user), new Date(at).toISOString());
+        await sql("INSERT INTO lawyer_memberships (tenantId,subject,memberKey,status,updatedAt) VALUES (?,?,?,'none',?)").run(user.tenantId, user.subject, memberKey(user), new Date(at).toISOString());
         return publicState(user);
       }
-      sql("INSERT INTO lawyer_memberships (tenantId,subject,memberKey,status,plan,currentPeriodEnd,updatedAt,trialStartedAt,trialEndsAt) VALUES (?,?,?,'trialing','trial',?,?,?,?)")
+      await sql("INSERT INTO lawyer_memberships (tenantId,subject,memberKey,status,plan,currentPeriodEnd,updatedAt,trialStartedAt,trialEndsAt) VALUES (?,?,?,'trialing','trial',?,?,?,?)")
         .run(user.tenantId, user.subject, memberKey(user), new Date(at + trialDays * 86_400_000).toISOString(), new Date(at).toISOString(), new Date(at).toISOString(), new Date(at + trialDays * 86_400_000).toISOString());
       return publicState(user);
     },

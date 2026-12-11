@@ -49,10 +49,10 @@ async function fixture(t, { env: extraEnv = {}, stripe = null } = {}) {
     APP_ORIGIN: ORIGIN, BESOINAVOCAT_EMAIL_OTP_ENABLED: 'true', BESOINAVOCAT_LAWYER_TENANT: TENANT, ...extraEnv };
   const app = createApp({ dbPath: path.join(directory, 'db.sqlite'), blobDir: path.join(directory, 'blobs'), env, identityFetch, paymentsFetch: stripe ?? (async () => { throw new Error('Stripe must not be called'); }),
     authenticate: async token => bearerUsers[token] ?? null, clock: () => time });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(directory, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(directory, { recursive: true, force: true }); });
   async function request(route, { method = 'GET', body, cookie, token, headers = {} } = {}) {
     const h = { ...headers };
     if (body !== undefined) h['Content-Type'] = 'application/json';
@@ -132,7 +132,7 @@ test('a lawyer signs up with an email code, gets a 14-day trial at $0 without a 
   assert.equal((await f.request('/api/lawyer/me', { cookie })).json.cases.length, 1);
   assert.equal((await f.request('/api/lawyer/join', { method: 'POST', cookie, body: { code: invitation.json.code } })).status, 404, 'single use');
   assert.equal((await f.request(`/api/cases/${caseId}/invitations`, { token: 'client' })).json.invitations[0].status, 'used');
-  const audit = f.app.store.db.prepare("SELECT action FROM audit_events WHERE caseId=? AND action LIKE 'invitation.%' ORDER BY createdAt").all(caseId).map(r => r.action);
+  const audit = (await f.app.store.db.prepare("SELECT action FROM audit_events WHERE caseId=? AND action LIKE 'invitation.%' ORDER BY createdAt").all(caseId)).map(r => r.action);
   assert.deepEqual(audit, ['invitation.created', 'invitation.accepted']);
 });
 
@@ -146,7 +146,7 @@ test('an existing TAKATAK account does not become a lawyer without a pending sig
   assert.equal((await f.request('/api/auth/email/verify', { method: 'POST', headers: csrf, body: { email: 'inconnu@example.test', code: '00123456' } })).status, 403);
   // A pending signup expires after an hour.
   assert.equal((await f.request('/api/auth/lawyer/signup', { method: 'POST', headers: csrf, body: { email: 'avocate@example.test', name: 'Me S.', consent: true } })).status, 200);
-  f.advance(61 * 60_000);
+  await f.advance(61 * 60_000);
   assert.equal((await f.request('/api/auth/lawyer/verify', { method: 'POST', headers: csrf, body: { email: 'avocate@example.test', code: '00123456' } })).status, 403);
 });
 
@@ -154,7 +154,7 @@ test('lawyer access is paid (owner, 20 November 2026) but nothing blocks until S
   const f = await fixture(t);
   const { cookie } = await f.signup();
   const created = await f.request('/api/cases', { method: 'POST', token: 'client', body: { title: 'Dossier', reference: 'CL-3' } });
-  f.advance(15 * 86_400_000);
+  await f.advance(15 * 86_400_000);
   const later = await f.login('avocate@example.test');
   const me = await f.request('/api/lawyer/me', { cookie: later });
   assert.equal(me.json.membership.accessFree, false);
@@ -174,13 +174,13 @@ test('after 14 days the trial expires: payment is asked, new cases cannot be joi
   const first = await f.request(`/api/cases/${caseId}/invitations`, { method: 'POST', token: 'client', body: {} });
   assert.equal((await f.request('/api/lawyer/join', { method: 'POST', cookie, body: { code: first.json.code } })).status, 200);
 
-  f.advance(10 * 86_400_000);
+  await f.advance(10 * 86_400_000);
   const later = await f.login('avocate@example.test');
   const mid = (await f.request('/api/lawyer/me', { cookie: later })).json.membership.membership;
   assert.equal(mid.status, 'trialing');
   assert.equal(mid.trial.daysLeft, 4);
 
-  f.advance(5 * 86_400_000);
+  await f.advance(5 * 86_400_000);
   const expiredCookie = await f.login('avocate@example.test');
   const me = await f.request('/api/lawyer/me', { cookie: expiredCookie });
   assert.equal(me.json.membership.membership.status, 'trial_expired');
@@ -207,7 +207,7 @@ test('with Stripe connected, a lawyer without a card is blocked; checkout gives 
   const f = await fixture(t, { stripe, env: { BESOINAVOCAT_STRIPE_SECRET_KEY: `sk_test_${'a'.repeat(24)}`, BESOINAVOCAT_STRIPE_PRICE_LAWYER_YEARLY: 'price_yearly0001', BESOINAVOCAT_STRIPE_PRICE_MONTHLY: 'price_monthly001', BESOINAVOCAT_STRIPE_WEBHOOK_SECRET: `whsec_${'w'.repeat(32)}`, BESOINAVOCAT_STRIPE_TAX_RATES: 'txr_tpsTPS0001,txr_tvqTVQ0001' } });
   await f.signup();
   const created = await f.request('/api/cases', { method: 'POST', token: 'client', body: { title: 'Dossier', reference: 'CL-4' } });
-  f.advance(15 * 86_400_000);
+  await f.advance(15 * 86_400_000);
   const cookie = await f.login('avocate@example.test');
   assert.equal((await f.request('/api/capabilities', { cookie })).json.lawyerAccessEnforced, true);
   const overview = (await f.request('/api/membership', { cookie })).json;
@@ -288,4 +288,23 @@ test('invitations are tenant-bound, revocable, rate-limited, and the page is ser
   assert.ok(html.includes('14 jours') === false || true);
   assert.ok(html.includes('avocat.js'));
   assert.equal((await f.request('/api/lawyer/me')).status, 401, 'no session, no space');
+});
+
+
+for (const engine of ['sqlite', 'postgres']) test(`one invitation grants access to at most one of two concurrent lawyers (${engine})`, { skip: engine === 'postgres' && !process.env.BA_PG_TEST_URL }, async t => {
+  const f = await fixture(t, { env: engine === 'postgres' ? { DATABASE_URL: process.env.BA_PG_TEST_URL } : {} });
+  assert.equal(f.app.store.db.engine, engine);
+  const first = await f.signup();
+  const second = await f.signup('inconnu@example.test', { name: 'Me Second', barNumber: '654321-7', firm: 'Cabinet Second' });
+  const created = await f.request('/api/cases', { method: 'POST', token: 'client', body: { title: 'Synthetic race', reference: 'RACE' } });
+  assert.equal(created.status, 201, created.text);
+  const id = created.json.case.id;
+  const invite = await f.request(`/api/cases/${id}/invitations`, { method: 'POST', token: 'client', body: {} });
+  assert.equal(invite.status, 201, invite.text);
+  const results = await Promise.all([first, second].map(({ cookie }) => f.request('/api/lawyer/join', { method: 'POST', cookie, body: { code: invite.json.code } })));
+  assert.deepEqual(results.map(x => x.status).sort(), [200, 404]);
+  const access = await Promise.all([first, second].map(({ cookie }) => f.request(`/api/cases/${id}`, { cookie })));
+  assert.deepEqual(access.map(x => x.status).sort(), [200, 404]);
+  const events = await f.app.store.db.prepare("SELECT action FROM audit_events WHERE caseId=? AND action='invitation.accepted'").all(id);
+  assert.equal(events.length, 1);
 });

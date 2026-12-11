@@ -23,9 +23,9 @@ test('lot 91: the CSP names the report endpoint; reports are counted; only suppo
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-csp-'));
   const users = { agent: { subject: 'agent', tenantId: 't', product: 'besoinavocat', active: true }, client: { subject: 'client', tenantId: 't', product: 'besoinavocat', active: true } };
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), authenticate: async tk => users[tk] ?? null, env: { BESOINAVOCAT_SUPPORT_AGENTS: JSON.stringify(['agent']) } });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(dir, { recursive: true, force: true }); });
-  const base = `http://127.0.0.1:${app.address().port}`;
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(dir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   const page = await fetch(base + '/');
   assert.match(page.headers.get('content-security-policy'), /; report-uri \/api\/csp-report; report-to csp$/u);
   assert.equal(page.headers.get('reporting-endpoints'), 'csp="/api/csp-report"');
@@ -40,6 +40,6 @@ test('lot 91: the CSP names the report endpoint; reports are counted; only suppo
   assert.deepEqual(agentView.browserBlocks.top.map(r => [r.page, r.directive, r.blocked, r.count]), [['/avocat', 'script-src-elem', 'https://evil.test', 3]]);
   const clientView = await fetch(base + '/api/support', { headers: { Authorization: 'Bearer client' } }).then(r => r.json());
   assert.equal(clientView.browserBlocks, undefined);
-  const row = app.store.db.prepare('SELECT * FROM csp_reports').get();
+  const row = await app.store.db.prepare('SELECT * FROM csp_reports').get();
   assert.deepEqual(Object.keys(row).sort(), ['blocked', 'count', 'directive', 'firstSeen', 'lastSeen', 'page'], 'nothing personal is stored');
 });

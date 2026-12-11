@@ -103,8 +103,8 @@ export async function main(args=process.argv.slice(2)) {
   if(o.planSha256!==plan.planSha256)throw new Error('Plan changed; perform a new dry-run before execution');
   await assertPrivateStorage(o);
   const store=createStore({dbPath:o.dbPath,blobDir:o.blobDir,blobKey:loadBlobKey(o.blobKeyFile)});
-  try {receipt.result=store.importCorpus({tenantId:o.tenantId,subject:o.subject,product:'besoinavocat',active:true},o.caseId,plan,{createCase:o.createCase?{title:o.title,reference:plan.summary.caseFilter}:null});}
-  finally {store.close();}
+  try {receipt.result=await store.importCorpus({tenantId:o.tenantId,subject:o.subject,product:'besoinavocat',active:true},o.caseId,plan,{createCase:o.createCase?{title:o.title,reference:plan.summary.caseFilter}:null});}
+  finally {await store.close();}
   console.log(JSON.stringify(receipt));return receipt;
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))main().catch(error=>{console.error('Import refusé : '+error.message);process.exitCode=1;});

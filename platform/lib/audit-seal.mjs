@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { toDatabase } from './db.mjs';
 
 // Timestamped, tamper-evident journal of a case. The audit table is already append-only (database triggers). On top of
 // it, each event is chained to the previous one with SHA-256, in insertion order, so changing, removing or reordering
@@ -19,6 +20,7 @@ export function chainEvents(tenantId, caseId, rows) {
 }
 
 export function createAuditSeal({ db, access, audit, clock = Date.now }) {
+  db = toDatabase(db);
   if (!db || typeof access !== 'function' || typeof audit !== 'function') throw new Error('Audit seal requires db, access and audit');
   db.exec(`
     CREATE TABLE IF NOT EXISTS audit_seals (
@@ -30,35 +32,35 @@ export function createAuditSeal({ db, access, audit, clock = Date.now }) {
     CREATE TRIGGER IF NOT EXISTS audit_seals_no_delete BEFORE DELETE ON audit_seals BEGIN SELECT RAISE(ABORT,'audit_seals_are_append_only'); END;
   `);
   const sql = query => db.prepare(query);
-  const rows = (tenantId, caseId) => sql('SELECT id, subject, action, targetId, createdAt, details FROM audit_events WHERE tenantId=? AND caseId=? ORDER BY rowid').all(tenantId, caseId);
+  const rows = async (tenantId, caseId) => await sql('SELECT id, subject, action, targetId, createdAt, details FROM audit_events WHERE tenantId=? AND caseId=? ORDER BY rowid').all(tenantId, caseId);
 
-  function timeline(user, caseId, { limit = 200 } = {}) {
-    access(user, caseId, MANAGERS);
-    const chained = chainEvents(user.tenantId, caseId, rows(user.tenantId, caseId));
+  async function timeline(user, caseId, { limit = 200 } = {}) {
+    await access(user, caseId, MANAGERS);
+    const chained = chainEvents(user.tenantId, caseId, await rows(user.tenantId, caseId));
     return { total: chained.length, head: chained.at(-1)?.chain ?? genesis(user.tenantId, caseId), events: chained.slice(-limit).reverse() };
   }
-  function seal(user, caseId) {
-    access(user, caseId, MANAGERS);
-    audit(user, caseId, 'audit.sealed', caseId, {});
-    const chained = chainEvents(user.tenantId, caseId, rows(user.tenantId, caseId));
+  async function seal(user, caseId) {
+    await access(user, caseId, MANAGERS);
+    await audit(user, caseId, 'audit.sealed', caseId, {});
+    const chained = chainEvents(user.tenantId, caseId, await rows(user.tenantId, caseId));
     const head = chained.at(-1)?.chain ?? genesis(user.tenantId, caseId);
     const record = { id: randomUUID(), sealedAt: new Date(clock()).toISOString(), eventCount: chained.length, lastEventId: chained.at(-1)?.id ?? null, headDigest: head };
-    sql('INSERT INTO audit_seals VALUES (?,?,?,?,?,?,?,?)').run(record.id, user.tenantId, caseId, user.subject, record.sealedAt, record.eventCount, record.lastEventId, record.headDigest);
+    await sql('INSERT INTO audit_seals VALUES (?,?,?,?,?,?,?,?)').run(record.id, user.tenantId, caseId, user.subject, record.sealedAt, record.eventCount, record.lastEventId, record.headDigest);
     return { seal: { ...record, sealedBy: user.subject }, events: chained, genesis: genesis(user.tenantId, caseId), algorithm: 'SHA-256, chaîne dans l’ordre d’insertion' };
   }
-  function verify(user, caseId) {
-    access(user, caseId, MANAGERS);
-    const chained = chainEvents(user.tenantId, caseId, rows(user.tenantId, caseId));
-    const seals = sql('SELECT * FROM audit_seals WHERE tenantId=? AND caseId=? ORDER BY sealedAt, rowid').all(user.tenantId, caseId).map(s => {
+  async function verify(user, caseId) {
+    await access(user, caseId, MANAGERS);
+    const chained = chainEvents(user.tenantId, caseId, await rows(user.tenantId, caseId));
+    const seals = (await sql('SELECT * FROM audit_seals WHERE tenantId=? AND caseId=? ORDER BY sealedAt, rowid').all(user.tenantId, caseId)).map(s => {
       const at = s.eventCount === 0 ? genesis(user.tenantId, caseId) : chained[s.eventCount - 1]?.chain;
       return { id: s.id, sealedAt: s.sealedAt, sealedBy: s.sealedBy, eventCount: s.eventCount, headDigest: s.headDigest, intact: at === s.headDigest };
     });
-    audit(user, caseId, 'audit.verified', caseId, { seals: seals.length, intact: seals.every(s => s.intact) });
+    await audit(user, caseId, 'audit.verified', caseId, { seals: seals.length, intact: seals.every(s => s.intact) });
     return { intact: seals.every(s => s.intact), total: chained.length, head: chained.at(-1)?.chain ?? genesis(user.tenantId, caseId), seals };
   }
-  function chainFor(user, caseId) {
-    access(user, caseId, MANAGERS);
-    return chainEvents(user.tenantId, caseId, rows(user.tenantId, caseId));
+  async function chainFor(user, caseId) {
+    await access(user, caseId, MANAGERS);
+    return chainEvents(user.tenantId, caseId, await rows(user.tenantId, caseId));
   }
   return Object.freeze({ timeline, seal, verify, chainFor });
 }

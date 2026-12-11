@@ -40,7 +40,7 @@ test('loading the page script performs no request and uses no browser storage, c
   assert.match(script, /const ENDPOINT = '\/api\/intake', CATALOG = '\/api\/catalog'/);
 });
 
-test('choices, consent versions and exact consent texts match the server catalogue', () => {
+test('choices, consent versions and exact consent texts match the server catalogue', async () => {
   assert.equal(api.CONSENT_VERSION, CONSENT_VERSION); assert.equal(api.REQUEST_CONSENT_VERSION, REQUEST_CONSENT_VERSION);
   assert.equal(api.QUESTIONNAIRE_VERSION, QUESTIONNAIRE_VERSION);
   for (const language of ['fr', 'en']) {
@@ -50,14 +50,14 @@ test('choices, consent versions and exact consent texts match the server catalog
   const flow = QUESTIONNAIRE_SCHEMA.flow;
   for (const [server, client] of [[flow.otherParties.statuses, api.OTHER_PARTY_STATUSES], [flow.legalAid.interest, api.LEGAL_AID_INTEREST],
     [flow.legalAid.household, api.HOUSEHOLDS], [flow.legalAid.income, api.INCOMES], [flow.availability.periods, api.PERIODS], [flow.contactTimes, api.CONTACT_TIMES]]) {
-    assert.deepEqual(Object.keys(client), server.map((item) => item.id));
+    assert.deepEqual(Object.keys(client), await server.map((item) => item.id));
     for (const item of server) assert.deepEqual(plain(client[item.id]), [item.label.fr, item.label.en]);
   }
   assert.deepEqual(plain(api.SKIP_PARTIES), [...flow.otherParties.skipFor]); assert.deepEqual(plain(api.SKIP_LEGAL_AID), [...flow.legalAid.skipFor]);
   assert.equal(Object.keys(api.DOMAINS).length, 16);
   for (const [server, client] of [[DOMAINS, api.DOMAINS], [REGIONS, api.REGIONS], [STAGES, api.STAGES], [OBJECTIVES, api.OBJECTIVES],
     [URGENCIES, api.URGENCIES], [CONTACT_PREFERENCES, api.CONTACT_PREFERENCES]]) {
-    assert.deepEqual(Object.keys(client).sort(), server.map((item) => item.id).sort());
+    assert.deepEqual(Object.keys(client).sort(), (await server.map((item) => item.id)).sort());
     for (const item of server) assert.deepEqual(plain(client[item.id]), [item.label.fr, item.label.en]);
   }
   const plans = publicCatalog().professional.plans;
@@ -185,7 +185,7 @@ test('every payload the page builds is accepted unchanged by the real intake ser
   assert.equal(contact.consentVersion, CONSENT_VERSION); assert.equal('summary' in contact, false);
   const lawyer = plain(api.payloadFrom({ ...api.initialState('professional', 'fr', true), domain: 'business', region: 'montreal', periodicity: 'yearly', name: 'Avocate', email: 'lawyer@example.test', consent: true }));
   assert.equal(lawyer.periodicity, 'yearly'); assert.equal('summary' in lawyer, false);
-  for (const payload of [detailed, noDeadline, slots, criminal, business, municipal, contact, lawyer]) assert.equal(service.receive(payload, randomUUID(), PORTAL).status, 'received');
+  for (const payload of [detailed, noDeadline, slots, criminal, business, municipal, contact, lawyer]) assert.equal((await service.receive(payload, randomUUID(), PORTAL)).status, 'received');
 });
 
 test('service state comes only from matching consent versions; preselection reads only enumerated values', () => {
@@ -221,9 +221,9 @@ test('the page is static, script-free in markup and served with the strict CSP',
   assert.match(html, /data-ba-request[\s>]/);
   const root = await mkdtemp(path.join(tmpdir(), 'ba-demande-http-'));
   const app = createApp({ dbPath: path.join(root, 'cases.sqlite'), blobDir: path.join(root, 'blobs'), env: {} });
-  t.after(async () => { if (app.listening) await new Promise((resolve) => app.close(resolve)); await rm(root, { recursive: true, force: true }); });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
+  t.after(async () => { if (app.listening) await new Promise(async (resolve) => await app.close(resolve)); await rm(root, { recursive: true, force: true }); });
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   for (const [route, type] of [['/demande', 'text/html'], ['/demande/', 'text/html'], ['/demande.js', 'text/javascript'], ['/demande.css', 'text/css'], ['/fonts/inter-latin.woff2', 'font/woff2'], ['/fonts/montserrat-latin.woff2', 'font/woff2'], ['/fonts/jetbrains-mono-latin.woff2', 'font/woff2'], ['/brand/besoinavocat-logo.png', 'image/png'], ['/aide', 'text/html'], ['/aide/', 'text/html'], ['/aide/zoom', 'text/html'], ['/securite', 'text/html'], ['/aide.css', 'text/css'], ['/confidentialite', 'text/html'], ['/conditions', 'text/html'], ['/suppression-compte', 'text/html']]) {
     const response = await fetch(base + route);
     assert.equal(response.status, 200, route);
@@ -237,13 +237,23 @@ test('the page is static, script-free in markup and served with the strict CSP',
   assert.equal((await fetch(base + '/demande', { method: 'POST' })).status, 405);
 });
 
+test('the intake check never sticks on loading: a hanging catalogue aborts and falls back to closed', async () => {
+  let aborted = false;
+  const hanging = (url, init) => new Promise((_, reject) => { init.signal.addEventListener('abort', () => { aborted = true; reject(new Error('aborted')); }); });
+  const service = await api.loadService(hanging, { timeoutMs: 25 });
+  // No whole-object comparison: the object comes from the VM realm (different prototype).
+  assert.equal(service.open, false);
+  assert.equal(service.requestMode, false);
+  assert.equal(aborted, true);
+});
+
 test('a same-origin page submission is received without any cookie or credentials', async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), 'ba-demande-post-'));
   const env = { BESOINAVOCAT_INTAKE_DB_PATH: path.join(root, 'intake.sqlite'), BESOINAVOCAT_INTAKE_ALLOWED_ORIGINS: JSON.stringify([PORTAL]), BESOINAVOCAT_INTAKE_REQUEST_ENABLED: 'true' };
   const app = createApp({ dbPath: path.join(root, 'cases.sqlite'), blobDir: path.join(root, 'blobs'), env });
-  t.after(async () => { if (app.listening) await new Promise((resolve) => app.close(resolve)); await rm(root, { recursive: true, force: true }); });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
+  t.after(async () => { if (app.listening) await new Promise(async (resolve) => await app.close(resolve)); await rm(root, { recursive: true, force: true }); });
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   const service = await api.loadService(async (url, init) => fetch(base + url, init));
   assert.equal(service.open, true); assert.equal(service.requestMode, true);
   assert.deepEqual(plain(service.questionnaireSchema), publicCatalog().intake.request.questionnaire);

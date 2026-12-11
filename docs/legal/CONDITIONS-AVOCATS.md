@@ -18,8 +18,8 @@ Votre compte est identifié par votre adresse courriel professionnelle. La conne
 
 ## 4. Essai gratuit de 14 jours, puis abonnement
 
-- Votre inscription ouvre un **essai gratuit de 14 jours**, à 0 $, **sans carte de crédit** et sans paiement. Aucun abonnement ne démarre sans votre choix explicite.
-- À la fin de l'essai, un abonnement vous est proposé dans l'espace avocat. Le prix, la périodicité (hebdomadaire ou mensuelle) et les taxes applicables sont affichés avant tout paiement. Le paiement est traité par un prestataire de paiement (Stripe); BesoinAvocat ne voit jamais votre carte.
+- Votre inscription ouvre un **essai gratuit de 14 jours**. Une carte de crédit est demandée au moment de l'inscription; rien n'est prélevé pendant l'essai.
+- Sauf annulation dans l'espace avocat avant la fin de l'essai, l'abonnement choisi est alors facturé automatiquement : 3 600 $ pour une année complète, ou 450 $ par mois si vous avez choisi le paiement mensuel, taxes en sus. Le prix, la périodicité et les taxes applicables sont affichés avant que vous donniez votre carte. Le paiement est traité par un prestataire de paiement (Stripe); BesoinAvocat ne voit jamais votre carte.
 - Sans abonnement après l'essai, vous conservez la lecture des dossiers déjà acceptés ou rejoints, mais vous ne pouvez plus accepter ni rejoindre de nouveaux dossiers.
 - Vous pouvez annuler l'abonnement à tout moment; il prend fin à l'échéance de la période payée. Aucun remboursement proportionnel n'est dû sauf disposition légale contraire.
 - Les tarifs de l'abonnement sont affichés dans l'espace avocat avant tout paiement. Tant qu'aucun tarif n'y est affiché, l'accès reste gratuit.

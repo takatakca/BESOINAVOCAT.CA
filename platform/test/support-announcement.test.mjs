@@ -17,9 +17,9 @@ test('lot 80: only the support team publishes a service notice; everyone in the 
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-announce-'));
   let time = Date.parse('2026-12-01T05:00:00Z');
   const app = createApp({ dbPath: path.join(dir, 'db.sqlite'), blobDir: path.join(dir, 'blobs'), clock: () => time, authenticate: async t => USERS[t] ?? null, env: { BESOINAVOCAT_SUPPORT_AGENTS: JSON.stringify(['agent-fictif']) } });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
   try {
-    const base = `http://127.0.0.1:${app.address().port}`;
+    const base = `http://127.0.0.1:${(await app.address()).port}`;
     const req = (route, token, method = 'GET', body) => fetch(base + route, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } : {}) }, body: body ? JSON.stringify(body) : undefined }).then(async r => ({ status: r.status, json: await r.json().catch(() => null) }));
     assert.deepEqual((await req('/api/announcement', 'client')).json, { announcement: null });
     assert.equal((await req('/api/support/announcement', 'client', 'POST', { body: 'Faux avis', level: 'alerte', hours: 2 })).status, 404, 'a client cannot publish');
@@ -44,7 +44,7 @@ test('lot 80: only the support team publishes a service notice; everyone in the 
     assert.equal((await req('/api/support/announcement/clear', 'client', 'POST', {})).status, 404);
     assert.deepEqual((await req('/api/support/announcement/clear', 'agent', 'POST', {})).json, { announcement: null });
     assert.equal((await req('/api/announcement', 'client')).json.announcement, null);
-  } finally { app.close(); await rm(dir, { recursive: true, force: true }); }
+  } finally { await app.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
 test('lot 80: the portal shows the notice in a banner the person can hide, and the team form exists', async () => {

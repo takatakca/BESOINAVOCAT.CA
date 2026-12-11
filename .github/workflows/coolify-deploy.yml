@@ -133,10 +133,21 @@ jobs:
               exit 1
               ;;
           esac
+          set +e
           curl --fail-with-body --silent --show-error --retry 2 \
             --max-time 30 \
             -X POST \
             -H "Authorization: Bearer ${COOLIFY_DEPLOY_TOKEN}" \
             "$COOLIFY_DEPLOY_URL" >/dev/null
-          echo "Coolify deploy of the ${TARGET} queued for current main. Confirm deployment health in Coolify."
-          echo "### Coolify deploy of the ${TARGET} queued for current main" >> "$GITHUB_STEP_SUMMARY"
+          CURL_STATUS=$?
+          set -e
+          if [ "$CURL_STATUS" -eq 28 ]; then
+            echo "::warning title=Coolify response timed out::The deploy request may still have been accepted. The final LIVE proof will decide from the runtime SHA."
+            echo "### Coolify deploy request timed out; final LIVE proof required" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$CURL_STATUS" -ne 0 ]; then
+            echo "::error::Coolify deploy request failed with curl status $CURL_STATUS"
+            exit "$CURL_STATUS"
+          else
+            echo "Coolify deploy of the ${TARGET} queued for current main."
+            echo "### Coolify deploy of the ${TARGET} queued for current main" >> "$GITHUB_STEP_SUMMARY"
+          fi

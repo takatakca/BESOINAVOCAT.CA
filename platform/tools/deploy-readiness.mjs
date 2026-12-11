@@ -6,8 +6,8 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
+import { createDatabase } from '../lib/db.mjs';
 import { reviewerDirectory } from '../lib/intake.mjs';
 import { apiKeyConfiguration } from '../lib/api-keys.mjs';
 import { telephonyConfiguration } from '../lib/telephony.mjs';
@@ -23,9 +23,11 @@ function mode(file) { return statSync(file).mode & 0o777; }
 const octal = value => '0' + value.toString(8);
 const INTAKE_APP_ID = 0x4241494e; // the same marker lib/intake.mjs writes
 
-function readOnly(file) { return new DatabaseSync(file, { readOnly: true }); }
+// Opens the portal database (PostgreSQL when DATABASE_URL is set, the SQLite file otherwise).
+// The report only issues SELECTs, never writes.
+function openDb({ databaseUrl, dbPath }) { return createDatabase({ databaseUrl: databaseUrl ?? null, dbPath }); }
 
-export function readiness(env = process.env) {
+export async function readiness(env = process.env) {
   const items = [];
   const add = (level, area, message) => items.push({ level, area, message });
 
@@ -38,17 +40,28 @@ export function readiness(env = process.env) {
 
   // Cases: the corpus database and its files.
   const dbPath = env.DATABASE_PATH, blobDir = env.BLOB_DIR;
-  if (!dbPath || !existsSync(dbPath)) add('fail', 'cases', `Case database not found at DATABASE_PATH (${dbPath || 'unset'}).`);
+  if (env.DATABASE_URL) {
+    try {
+      const db = openDb({ databaseUrl: env.DATABASE_URL });
+      try {
+        const count = async sql => { try { return (await db.prepare(sql).get()).n; } catch { return null; } };
+        const cases = await count('SELECT count(*) AS n FROM cases'), members = await count('SELECT count(*) AS n FROM members'),
+          documents = await count('SELECT count(*) AS n FROM documents');
+        if (cases === null) add('fail', 'cases', 'PostgreSQL database has no cases table: wrong database?');
+        else add(cases > 0 ? 'ok' : 'warn', 'cases', `${cases} case(s), ${documents ?? 0} document(s), ${members ?? 0} membership(s) in PostgreSQL (DATABASE_URL).`);
+      } finally { await db.close(); }
+    } catch { add('fail', 'cases', 'PostgreSQL database at DATABASE_URL cannot be opened.'); }
+  } else if (!dbPath || !existsSync(dbPath)) add('fail', 'cases', `Case database not found at DATABASE_PATH (${dbPath || 'unset'}).`);
   else {
     try {
-      const db = readOnly(dbPath);
+      const db = openDb({ dbPath });
       try {
-        const count = sql => { try { return db.prepare(sql).get().n; } catch { return null; } };
-        const cases = count('SELECT count(*) AS n FROM cases'), members = count('SELECT count(*) AS n FROM members'),
-          documents = count('SELECT count(*) AS n FROM documents');
+        const count = async sql => { try { return (await db.prepare(sql).get()).n; } catch { return null; } };
+        const cases = await count('SELECT count(*) AS n FROM cases'), members = await count('SELECT count(*) AS n FROM members'),
+          documents = await count('SELECT count(*) AS n FROM documents');
         if (cases === null) add('fail', 'cases', `${dbPath} has no cases table: wrong file?`);
         else add(cases > 0 ? 'ok' : 'warn', 'cases', `${cases} case(s), ${documents ?? 0} document(s), ${members ?? 0} membership(s) in ${dbPath}.`);
-      } finally { db.close(); }
+      } finally { await db.close(); }
     } catch { add('fail', 'cases', `Case database at ${dbPath} cannot be opened read-only.`); }
   }
   if (!blobDir || !existsSync(blobDir)) add('fail', 'cases', `Document storage not found at BLOB_DIR (${blobDir || 'unset'}).`);
@@ -88,11 +101,27 @@ export function readiness(env = process.env) {
     bytes.fill(0);
     if (mode(keyFile) & 0o077) add('warn', 'login', `${keyFile} is ${octal(mode(keyFile))}; expected 0600.`);
   }
-  if (sessionDb && existsSync(sessionDb) && supabaseUrl && appOrigin) {
+  if (env.DATABASE_URL && supabaseUrl && appOrigin) {
+    // Sessions live in the portal database after the migration: same binding check, no file.
     try {
-      const db = readOnly(sessionDb);
+      const db = openDb({ databaseUrl: env.DATABASE_URL });
       try {
-        const meta = Object.fromEntries(db.prepare('SELECT name,value FROM ba_session_meta').all().map(row => [row.name, row.value]));
+        const meta = Object.fromEntries((await db.prepare('SELECT name,value FROM ba_session_meta').all()).map(row => [row.name, row.value]));
+        const expected = JSON.stringify([supabaseUrl, appOrigin]);
+        if (meta.binding && meta.binding !== expected) {
+          let origin = '';
+          try { origin = JSON.parse(meta.binding)[1]; } catch { /* unreadable binding */ }
+          add('fail', 'login', `Session store in PostgreSQL was created for ${origin || 'another origin'}, not ${appOrigin}: sign-in answers 503.`);
+        } else if (meta.key_fingerprint && fingerprint && meta.key_fingerprint !== fingerprint) {
+          add('fail', 'login', 'Session store in PostgreSQL was created with another session key: sign-in answers 503. Restore the original key.');
+        } else add('ok', 'login', 'Session store in PostgreSQL matches this origin and key.');
+      } finally { await db.close(); }
+    } catch { add('warn', 'login', 'Session store in PostgreSQL could not be read (it is created on first sign-in).'); }
+  } else if (sessionDb && existsSync(sessionDb) && supabaseUrl && appOrigin) {
+    try {
+      const db = openDb({ dbPath: sessionDb });
+      try {
+        const meta = Object.fromEntries((await db.prepare('SELECT name,value FROM ba_session_meta').all()).map(row => [row.name, row.value]));
         const expected = JSON.stringify([supabaseUrl, appOrigin]);
         if (meta.binding && meta.binding !== expected) {
           let origin = '';
@@ -102,10 +131,10 @@ export function readiness(env = process.env) {
         } else if (meta.key_fingerprint && fingerprint && meta.key_fingerprint !== fingerprint) {
           add('fail', 'login', `Session database ${sessionDb} was created with another session key: sign-in answers 503. Restore the original key or use a new session database file.`);
         } else add('ok', 'login', `Session database ${sessionDb} matches this origin and key.`);
-      } finally { db.close(); }
+      } finally { await db.close(); }
     } catch { add('warn', 'login', `Session database ${sessionDb} could not be read (it is created on first start).`); }
   } else if (sessionDb) add('ok', 'login', `Session database ${sessionDb} will be created on first sign-in.`);
-  else add('fail', 'login', 'BESOINAVOCAT_SESSION_DB_PATH is unset.');
+  else if (!env.DATABASE_URL) add('fail', 'login', 'BESOINAVOCAT_SESSION_DB_PATH is unset.');
 
   // Requests from the website (intake).
   let origins = null;
@@ -123,21 +152,37 @@ export function readiness(env = process.env) {
   if (!intakeDb) add('warn', 'requests', 'BESOINAVOCAT_INTAKE_DB_PATH is unset: no request is accepted and /demandes shows nothing.');
   else if (!existsSync(intakeDb)) add(existsSync(path.dirname(intakeDb)) ? 'ok' : 'fail', 'requests', existsSync(path.dirname(intakeDb))
     ? `Request database ${intakeDb} will be created at first start.` : `Request database directory ${path.dirname(intakeDb)} does not exist.`);
-  else {
+  else if (env.DATABASE_URL) {
+    // Requests live in the portal database after the migration: same queue count, no file.
     try {
-      const db = readOnly(intakeDb);
+      const db = openDb({ databaseUrl: env.DATABASE_URL });
       try {
-        const id = db.prepare('PRAGMA application_id').get().application_id;
-        const hasRequests = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ba_intakes'").get();
+        const hasRequests = await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ba_intakes'").get();
+        if (!hasRequests) add('fail', 'requests', 'PostgreSQL database has no ba_intakes table: the server refuses requests.');
+        else {
+          const counts = { received: 0, in_review: 0, contacted: 0, closed: 0, spam: 0 };
+          for (const row of await db.prepare(`SELECT COALESCE(r.status, 'received') AS status, COUNT(*) AS n FROM ba_intakes i
+            LEFT JOIN ba_intake_reviews r ON r.reference = i.reference GROUP BY 1`).all()) counts[row.status] = row.n;
+          const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+          add(counts.received ? 'warn' : 'ok', 'requests', `${total} request(s) in PostgreSQL (DATABASE_URL): ${counts.received} waiting, ${counts.in_review} in review, ${counts.contacted} contacted, ${counts.closed} closed, ${counts.spam} spam.`);
+        }
+      } finally { await db.close(); }
+    } catch { add('fail', 'requests', 'Request database in PostgreSQL cannot be opened.'); }
+  } else {
+    try {
+      const db = openDb({ dbPath: intakeDb });
+      try {
+        const id = (await db.prepare('PRAGMA application_id').get()).application_id;
+        const hasRequests = await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ba_intakes'").get();
         if (id !== INTAKE_APP_ID || !hasRequests) add('fail', 'requests', `${intakeDb} is not the request database (another application id or no ba_intakes table): the server refuses it and no request is accepted.`);
         else {
           const counts = { received: 0, in_review: 0, contacted: 0, closed: 0, spam: 0 };
-          for (const row of db.prepare(`SELECT COALESCE(r.status, 'received') AS status, COUNT(*) AS n FROM ba_intakes i
+          for (const row of await db.prepare(`SELECT COALESCE(r.status, 'received') AS status, COUNT(*) AS n FROM ba_intakes i
             LEFT JOIN ba_intake_reviews r ON r.reference = i.reference GROUP BY 1`).all()) counts[row.status] = row.n;
           const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
           add(counts.received ? 'warn' : 'ok', 'requests', `${total} request(s) in ${intakeDb}: ${counts.received} waiting, ${counts.in_review} in review, ${counts.contacted} contacted, ${counts.closed} closed, ${counts.spam} spam.`);
         }
-      } finally { db.close(); }
+      } finally { await db.close(); }
     } catch { add('fail', 'requests', `Request database ${intakeDb} cannot be opened read-only.`); }
   }
   if (env.BESOINAVOCAT_INTAKE_REQUEST_ENABLED === 'true') add('ok', 'requests', 'The detailed request form is open.');
@@ -205,7 +250,7 @@ export function report(items) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
-  const items = readiness();
+  const items = await readiness();
   console.log(report(items));
   process.exitCode = items.some(item => item.level === 'fail') ? 1 : 0;
 }

@@ -25,8 +25,8 @@ async function fixture(t, override = {}) {
   const env = { BESOINAVOCAT_INTAKE_DB_PATH: file, BESOINAVOCAT_INTAKE_ALLOWED_ORIGINS: JSON.stringify([WP, ORIGIN]), ...override };
   const start = async (options = {}) => {
     const app = createApp({ dbPath: path.join(root, 'cases.sqlite'), blobDir: path.join(root, 'blobs'), env, ...options });
-    apps.push(app); app.listen(0, '127.0.0.1'); await once(app, 'listening');
-    const base = `http://127.0.0.1:${app.address().port}`;
+    apps.push(app); await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+    const base = `http://127.0.0.1:${(await app.address()).port}`;
     const request = async (route, { method = 'GET', body, raw, headers: extra = {} } = {}) => {
       const response = await fetch(base + route, { method, headers: { ...(body !== undefined ? {'Content-Type':'application/json'} : {}), ...extra },
         body: raw ?? (body === undefined ? undefined : JSON.stringify(body)) });
@@ -38,7 +38,7 @@ async function fixture(t, override = {}) {
   };
   t.after(async () => {
     for (const service of services) service.clear();
-    for (const app of apps) if (app.listening) await new Promise(resolve => app.close(resolve));
+    for (const app of apps) if (app.listening) await new Promise(async resolve => await app.close(resolve));
     assert.equal(path.dirname(root), path.resolve(tmpdir())); assert.match(path.basename(root), /^ba-intake-test-/);
     await rm(root, { recursive:true, force:true, maxRetries: 3, retryDelay: 50 });
   });
@@ -77,7 +77,7 @@ test('unconfigured or invalid private storage fails closed with no false receipt
   const result = await f.post();
   assert.equal(result.status, 503); assert.equal(result.json.error.code, 'INTAKE_UNAVAILABLE');
   assert.doesNotMatch(result.text, /received|BA-|synthetic@/);
-  assert.equal(f.app.store.db.prepare('SELECT COUNT(*) AS n FROM cases').get().n, 0);
+  assert.equal((await f.app.store.db.prepare('SELECT COUNT(*) AS n FROM cases').get()).n, 0);
 });
 
 test('only exact configured HTTPS origins and noncredentialed mutation headers are accepted', async t => {
@@ -123,8 +123,8 @@ test('client receipt is emitted only after separate private storage with consent
   assert.equal(stored.name,body.name); assert.equal(stored.phone,body.phone); assert.equal(stored.website,undefined);
   assert.match(rows[0].createdAt,/Z$/u); assert.match(rows[0].consentText,/ni abonnement/u);
   assert.equal(JSON.parse(rows[0].priceJson).amountMinor,0); assert.equal(rows[0].catalogVersion,'2026-11-27.1');
-  assert.equal(f.app.store.db.prepare('SELECT COUNT(*) AS n FROM cases').get().n,0);
-  assert.equal(f.app.store.db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE 'ba_intake%'").get().n,0);
+  assert.equal((await f.app.store.db.prepare('SELECT COUNT(*) AS n FROM cases').get()).n,0);
+  assert.equal((await f.app.store.db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE 'ba_intake%'").get()).n,0);
   const limits = inspect(f.file,'SELECT * FROM ba_intake_limits');
   assert.ok(limits.every(row => !row.id.includes('@') && !row.id.includes('127.0.0.1')));
 });
@@ -140,7 +140,7 @@ test('professional periodicity records catalogue snapshot and bilingual consent 
     assert.equal(price.purchaseAvailable,false); assert.equal(price.aiCreditsIncluded,false);
     assert.match(row.consentText,language==='fr'?/Je consens/u:/I consent/u);
   }
-  assert.equal(f.app.store.db.prepare('SELECT COUNT(*) AS n FROM cases').get().n,0);
+  assert.equal((await f.app.store.db.prepare('SELECT COUNT(*) AS n FROM cases').get()).n,0);
 });
 
 test('consent must be explicit boolean true with the current version', async t => {
@@ -260,18 +260,18 @@ test('configuration rejects wildcard, HTTP, paths and duplicates; storage cannot
   const blobDb=createIntake({config:{...config,dbPath:path.join(f.root,'blobs','leads.sqlite')},excludedDirs:[path.join(f.root,'blobs')]}); assert.equal(blobDb.configured,false); blobDb.clear();
   await writeFile(path.join(f.root,'not-database.bin'),'synthetic private key bytes');
   const bytesDb=createIntake({config:{...config,dbPath:path.join(f.root,'not-database.bin')}}); assert.equal(bytesDb.configured,false); bytesDb.clear();
-  assert.equal(f.app.store.db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE 'ba_intake%'").get().n,0);
+  assert.equal((await f.app.store.db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE 'ba_intake%'").get()).n,0);
 });
 
 test('expiry clears only rate counters and never deletes stored interest requests', async t => {
   const f=await fixture(t); let time=Date.parse('2026-10-26T12:00:00Z');
   const service=createIntake({config:{origins:[WP],dbPath:f.file},now:()=>time});
   t.after(()=>service.clear());
-  for(let i=0;i<3;i++) service.receive({...contact(),name:`Synthetic ${i}`},randomUUID(),WP);
-  assert.throws(()=>service.receive(contact(),randomUUID(),WP),error=>error.status===429);
+  for(let i=0;i<3;i++) await service.receive({...contact(),name:`Synthetic ${i}`},randomUUID(),WP);
+  await assert.rejects(()=>service.receive(contact(),randomUUID(),WP),error=>error.status===429);
   time+=86_400_001;
-  const result=service.receive(contact(),randomUUID(),WP); assert.equal(result.status,'received'); assert.equal(inspect(f.file).length,4);
-  service.clear(); assert.throws(()=>service.receive(contact(),randomUUID(),WP),error=>error.status===503);
+  const result=await service.receive(contact(),randomUUID(),WP); assert.equal(result.status,'received'); assert.equal(inspect(f.file).length,4);
+  service.clear(); await assert.rejects(()=>service.receive(contact(),randomUUID(),WP),error=>error.status===503);
 });
 
 // Detailed client request: separate consent, bounded summary, disabled unless explicitly enabled.
@@ -310,13 +310,13 @@ test('enabled detailed request is received only after storage, with its own cons
   assert.equal(stored.deadline, body.deadline); assert.equal(stored.contactPreference, 'phone'); assert.equal(stored.website, undefined);
   assert.equal(stored.consentVersion, '2026-10-27.1'); assert.match(row.consentText, /summary of my situation/u);
   assert.equal(JSON.parse(row.priceJson).amountMinor, 0); assert.equal(row.catalogVersion, '2026-11-27.1');
-  assert.equal(f.app.store.db.prepare('SELECT COUNT(*) AS n FROM cases').get().n, 0);
+  assert.equal((await f.app.store.db.prepare('SELECT COUNT(*) AS n FROM cases').get()).n, 0);
 });
 
 test('detailed request rejects lawyers, plans, files, unknown choices, unsafe or out-of-bounds summaries', async t => {
   const f = await fixture(t, REQUEST);
   // Validation matrix through the service: the HTTP per-client limit (20 / 15 min) is tested elsewhere.
-  const service = f.trackService(createIntake({ config: { origins: [WP], dbPath: f.file, requestEnabled: true } }));
+  const service = await f.trackService(createIntake({ config: { origins: [WP], dbPath: f.file, requestEnabled: true } }));
   const missing = request(); delete missing.summary;
   const noStage = request(); delete noStage.stage;
   for (const body of [missing, noStage, { ...request(), role: 'professional' }, { ...request(), periodicity: 'monthly' },
@@ -326,9 +326,9 @@ test('detailed request rejects lawyers, plans, files, unknown choices, unsafe or
     { ...request(), summary: 'x'.repeat(19) }, { ...request(), summary: '   ' + 'x'.repeat(15) + '   ' }, { ...request(), summary: 'x'.repeat(1501) },
     { ...request(), summary: 'Texte suffisamment long <script>alert(1)</script>' }, { ...request(), summary: 'Texte suffisamment long\u0000 avec nul' },
     { ...request(), summary: 42 }, { ...request(), website: 'https://spam.test' }, { ...contact(), summary: 'Un récit ne passe pas par le contrat de contact.' }]) {
-    assert.throws(() => service.receive(body, randomUUID(), WP), error => error.status === 400 && error.code === 'INTAKE_INVALID_INPUT', JSON.stringify(body).slice(0, 120));
+    await assert.rejects(() => service.receive(body, randomUUID(), WP), error => error.status === 400 && error.code === 'INTAKE_INVALID_INPUT', JSON.stringify(body).slice(0, 120));
   }
-  for (const delta of [{ consent: false }, { consent: 'true' }]) assert.throws(() => service.receive({ ...request(), ...delta }, randomUUID(), WP), error => error.code === 'INTAKE_CONSENT_REQUIRED');
+  for (const delta of [{ consent: false }, { consent: 'true' }]) await assert.rejects(() => service.receive({ ...request(), ...delta }, randomUUID(), WP), error => error.code === 'INTAKE_CONSENT_REQUIRED');
   const unsafe = await f.post({ ...request(), summary: 'Texte suffisamment long <script>alert(1)</script>' });
   assert.equal(unsafe.status, 400); assert.doesNotMatch(unsafe.text, /alert\(1\)|received|BA-/);
   assert.equal(inspect(f.file).length, 0);
@@ -336,12 +336,12 @@ test('detailed request rejects lawyers, plans, files, unknown choices, unsafe or
 
 test('deadline must be a real calendar date from yesterday up to five years ahead', async t => {
   const f = await fixture(t); let time = Date.parse('2026-10-27T03:00:00Z');
-  const service = f.trackService(createIntake({ config: { origins: [WP], dbPath: f.file, requestEnabled: true }, now: () => time }));
+  const service = await f.trackService(createIntake({ config: { origins: [WP], dbPath: f.file, requestEnabled: true }, now: () => time }));
   for (const deadline of ['2026-10-26', '2026-10-27', '2031-10-31']) {
-    assert.equal(service.receive({ ...request(), deadline, email: `ok-${deadline}@example.test` }, randomUUID(), WP).status, 'received');
+    assert.equal((await service.receive({ ...request(), deadline, email: `ok-${deadline}@example.test` }, randomUUID(), WP)).status, 'received');
   }
   for (const deadline of ['2026-10-25', '2031-11-01', '2026-02-30', '27/10/2026', '2026-10-27T00:00:00Z', '', null, 20261027]) {
-    assert.throws(() => service.receive({ ...request(), deadline }, randomUUID(), WP), error => error.status === 400, String(deadline));
+    await assert.rejects(() => service.receive({ ...request(), deadline }, randomUUID(), WP), error => error.status === 400, String(deadline));
   }
   assert.equal(inspect(f.file).length, 3);
 });

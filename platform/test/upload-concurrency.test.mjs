@@ -17,15 +17,15 @@ async function fixture(t) {
   const authenticated = new Promise(resolve => { heldAuthenticated = resolve; });
   const app = createApp({ dbPath: path.join(directory, 'store.sqlite'), blobDir: path.join(directory, 'blobs'), env: {},
     authenticate: async (_token, req) => { if (req.headers['x-held-upload']) heldAuthenticated(); return user; } });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
-  const caseId = app.store.createCase(user, { title: 'Synthetic concurrency test', reference: 'TEST' }).id;
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
+  const caseId = (await app.store.createCase(user, { title: 'Synthetic concurrency test', reference: 'TEST' })).id;
   const route = `/api/cases/${caseId}/documents`;
   const requests = [];
   t.after(async () => {
     for (const request of requests) request.destroy();
-    app.closeAllConnections();
-    await new Promise((resolve, reject) => app.close(error => error ? reject(error) : resolve()));
+    await app.closeAllConnections();
+    await new Promise(async (resolve, reject) => await app.close(error => error ? reject(error) : resolve()));
     assert.equal(path.dirname(directory), path.resolve(tmpdir()));
     assert.match(path.basename(directory), /^ba-upload-limit-/);
     await rm(directory, { recursive: true, force: true });
@@ -51,7 +51,7 @@ async function fixture(t) {
 
 test('an unfinished upload reserves the single reader slot; a simultaneous upload is refused and later retry succeeds', async t => {
   const f = await fixture(t);
-  const held = f.raw({ 'X-Held-Upload': '1' });
+  const held = await f.raw({ 'X-Held-Upload': '1' });
   const body = JSON.stringify(uploadBody);
   held.req.write(body.slice(0, 8));
   await f.authenticated;
@@ -60,23 +60,23 @@ test('an unfinished upload reserves the single reader slot; a simultaneous uploa
   assert.equal(second.status, 429);
   assert.equal(second.json.error.code, 'UPLOAD_BUSY');
   assert.equal(second.headers.get('retry-after'), '1');
-  assert.equal(f.app.store.db.prepare('SELECT COUNT(*) AS n FROM documents').get().n, 0);
+  assert.equal((await f.app.store.db.prepare('SELECT COUNT(*) AS n FROM documents').get()).n, 0);
   // An excessive declared length is rejected before waiting for a body or a slot.
-  const oversized = f.raw({ 'Content-Length': String(MAX_DOCUMENT_JSON_BYTES + 1) });
+  const oversized = await f.raw({ 'Content-Length': String(MAX_DOCUMENT_JSON_BYTES + 1) });
   oversized.req.flushHeaders();
   assert.equal((await oversized.response).status, 413);
   oversized.req.destroy();
   held.req.end(body.slice(8));
   assert.equal((await held.response).status, 201);
   assert.equal((await f.upload()).status, 201);
-  assert.equal(f.app.store.db.prepare('SELECT COUNT(*) AS n FROM documents').get().n, 2);
+  assert.equal((await f.app.store.db.prepare('SELECT COUNT(*) AS n FROM documents').get()).n, 2);
 });
 
 test('invalid JSON and an aborted body release the upload slot', async t => {
   const f = await fixture(t);
-  const bad = f.raw(); bad.req.end('{broken');
+  const bad = await f.raw(); bad.req.end('{broken');
   assert.equal((await bad.response).status, 400);
-  const held = f.raw({ 'X-Held-Upload': '1' });
+  const held = await f.raw({ 'X-Held-Upload': '1' });
   // Observe rejection explicitly so abort cannot become an unhandled promise.
   const aborted = held.response.catch(error => error);
   held.req.write('{');

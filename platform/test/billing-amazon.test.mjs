@@ -8,7 +8,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server.mjs';
-import { AMAZON_SKUS, amazonCatalog, AMAZON_SHARED_SECRET_NAME, amazonConfiguration, interpretReceipt } from '../lib/billing-amazon.mjs';
+import { AMAZON_SKUS, AMAZON_OFFERED_SKUS, amazonCatalog, AMAZON_SHARED_SECRET_NAME, amazonConfiguration, interpretReceipt } from '../lib/billing-amazon.mjs';
 import { CLIENT_PLANS, publicPricing, storeAmount } from '../lib/pricing.mjs';
 
 const ORIGIN = 'https://portal.example.test';
@@ -72,10 +72,10 @@ async function fixture(t, { env: extraEnv = {} } = {}) {
   const env = { TAKATAK_SUPABASE_URL: 'https://auth.example.test', TAKATAK_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_SYNTHETIC_NOT_A_REAL_KEY', BESOINAVOCAT_GRANTS_FILE: grantsFile,
     APP_ORIGIN: ORIGIN, BESOINAVOCAT_EMAIL_OTP_ENABLED: 'true', BESOINAVOCAT_LAWYER_TENANT: TENANT, ...extraEnv };
   const app = createApp({ dbPath: path.join(directory, 'db.sqlite'), blobDir: path.join(directory, 'blobs'), env, identityFetch, paymentsFetch, authenticate: async () => null, clock: () => time });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
-  t.after(async () => { await new Promise(r => app.close(r)); await rm(directory, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
+  t.after(async () => { await new Promise(async r => await app.close(r)); await rm(directory, { recursive: true, force: true }); });
   async function request(route, { method = 'GET', body, cookie } = {}) {
     const h = {};
     if (body !== undefined) h['Content-Type'] = 'application/json';
@@ -117,10 +117,13 @@ test('Amazon prices are the web grid plus 30 %, with the same 14 free days', () 
   const catalog = amazonCatalog();
   assert.deepEqual(catalog.map(c => [c.sku, c.amount]), [
     ['ca.besoinavocat.membre.annuel', 19500], ['ca.besoinavocat.membre.mensuel', 2470],
-    ['ca.besoinavocat.premium.annuel', 50700], ['ca.besoinavocat.premium.semestriel', 25350], ['ca.besoinavocat.premium.mensuel', 6370],
+    ['ca.besoinavocat.premium.mensuel', 6370],
   ]);
-  // Amazon refuse plus de 399,99 $ CAD par période : seul Premium à l'année dépasse.
-  assert.deepEqual(catalog.filter(c => !c.withinCap).map(c => c.sku), ['ca.besoinavocat.premium.annuel']);
+  assert.deepEqual(catalog.map(c => c.sku), AMAZON_OFFERED_SKUS);
+  assert.deepEqual(catalog.filter(c => !c.withinCap), []);
+  // Les SKU Premium semestriel/annuel restent connus pour les reçus historiques, mais ne sont pas proposés.
+  assert.ok(AMAZON_SKUS['ca.besoinavocat.premium.semestriel']);
+  assert.ok(AMAZON_SKUS['ca.besoinavocat.premium.annuel']);
   for (const c of catalog) {
     assert.equal(c.webAmount, c.interval === 'halfyear' ? CLIENT_PLANS[c.item].prices.year / 2 : CLIENT_PLANS[c.item].prices[c.interval]);
     assert.equal(c.amount, Math.round(c.webAmount * 1.3));
@@ -130,6 +133,7 @@ test('Amazon prices are the web grid plus 30 %, with the same 14 free days', () 
   assert.equal(storeAmount(15000, 'amazon'), 19500);
   assert.equal(publicPricing().stores.amazon.markupPercent, 30);
   assert.equal(Object.keys(AMAZON_SKUS).length, 5);
+  assert.equal(AMAZON_OFFERED_SKUS.length, 3);
 });
 
 test('configuration: the shared secret turns Amazon on; the sandbox only on request', () => {
@@ -220,7 +224,7 @@ test('an Amazon purchase verified by Amazon opens the plan like Stripe, once per
 test('bad receipts, wrong products and Amazon errors never open a plan', async t => {
   const f = await fixture(t, { env: AMAZON_ENV });
   const client = await f.clientSignup();
-  const send = body => f.request('/api/billing/amazon', { method: 'POST', cookie: client, body });
+  const send = async body => await f.request('/api/billing/amazon', { method: 'POST', cookie: client, body });
   assert.equal((await send({ userId: 'u', receiptId: 'unknown' })).json.error.code, 'RECEIPT_INVALID');
   f.receipts.set('other-app', subscriptionReceipt('other-app', 'com.autre.app.premium'));
   assert.equal((await send({ userId: 'u', receiptId: 'other-app' })).json.error.code, 'RECEIPT_INVALID');
@@ -254,7 +258,7 @@ test('renewals and cancellations follow Amazon; a lapsed receipt stops counting 
 
   // Amazon renews after the trial: the next reading of « Mon forfait » checks again and keeps the plan.
   f.receipts.set(receiptId, subscriptionReceipt(receiptId, 'ca.besoinavocat.premium.mensuel', { freeTrialEndDate: null, renewalDate: T0 + 44 * DAY }));
-  f.advance(15 * DAY);
+  await f.advance(15 * DAY);
   client = await f.login();
   const calls = f.rvsCalls.length;
   const renewed = (await f.request('/api/billing', { cookie: client })).json;
@@ -267,17 +271,17 @@ test('renewals and cancellations follow Amazon; a lapsed receipt stops counting 
 
   // Amazon unreachable at the end of the period: the plan still counts during 3 days, then stops.
   f.receipts.set(receiptId, 500);
-  f.advance(30 * DAY);
+  await f.advance(30 * DAY);
   client = await f.login();
   assert.equal((await f.request('/api/billing', { cookie: client })).json.plan.id, 'premium');
-  f.advance(3 * DAY);
+  await f.advance(3 * DAY);
   client = await f.login();
   const lapsed = (await f.request('/api/billing', { cookie: client })).json;
   assert.deepEqual([lapsed.plan.id, lapsed.cardRequired], ['free', true]);
 
   // The person cancelled at Amazon: once Amazon answers again, the receipt is closed.
   f.receipts.set(receiptId, subscriptionReceipt(receiptId, 'ca.besoinavocat.premium.mensuel', { freeTrialEndDate: null, renewalDate: T0 + 44 * DAY, cancelDate: T0 + 44 * DAY, autoRenewing: false }));
-  f.advance(DAY);
+  await f.advance(DAY);
   client = await f.login();
   const closed = (await f.request('/api/billing', { cookie: client })).json;
   assert.deepEqual([closed.plan.id, closed.subscriptions.premium.status, closed.subscriptions.premium.store], ['free', 'canceled', 'amazon']);

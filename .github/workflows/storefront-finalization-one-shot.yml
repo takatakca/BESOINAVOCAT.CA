@@ -1,0 +1,105 @@
+name: BesoinAvocat storefront finalization one-shot
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/storefront-finalization-one-shot.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: besoinavocat-storefront-finalization-one-shot
+  cancel-in-progress: false
+
+jobs:
+  deploy-and-prove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    env:
+      TARGET_SHA: ${{ github.sha }}
+      WWW_DEPLOY_URL: ${{ secrets.COOLIFY_BESOINAVOCAT_WWW_DEPLOY_WEBHOOK }}
+      COOLIFY_DEPLOY_TOKEN: ${{ secrets.COOLIFY_BESOINAVOCAT_API_TOKEN }}
+    steps:
+      - name: Checkout exact target
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Wait for Storefront checks on this exact SHA
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const target = process.env.TARGET_SHA;
+            for (let attempt = 1; attempt <= 60; attempt += 1) {
+              const branch = await github.rest.repos.getBranch({ owner, repo, branch: "main" });
+              if (branch.data.commit.sha !== target) {
+                core.setFailed(`main moved from ${target} to ${branch.data.commit.sha}; refusing stale storefront deploy`);
+                return;
+              }
+              const runs = await github.rest.actions.listWorkflowRunsForRepo({
+                owner, repo, head_sha: target, event: "push", per_page: 100
+              });
+              const run = runs.data.workflow_runs.find(item => item.name === "Storefront checks");
+              if (run?.status === "completed") {
+                if (run.conclusion !== "success") {
+                  core.setFailed(`Storefront checks concluded ${run.conclusion}`);
+                  return;
+                }
+                core.info(`Storefront checks SUCCESS: ${run.html_url}`);
+                return;
+              }
+              core.info(`Waiting for Storefront checks on ${target} (attempt ${attempt})`);
+              await new Promise(resolve => setTimeout(resolve, 10000));
+            }
+            core.setFailed("Timed out waiting for Storefront checks");
+
+      - name: Request one-shot Coolify storefront deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${WWW_DEPLOY_URL:-}" || { echo "::error::Missing COOLIFY_BESOINAVOCAT_WWW_DEPLOY_WEBHOOK"; exit 1; }
+          test -n "${COOLIFY_DEPLOY_TOKEN:-}" || { echo "::error::Missing COOLIFY_BESOINAVOCAT_API_TOKEN"; exit 1; }
+          case "$WWW_DEPLOY_URL" in
+            https://coolify.takatak.ca/api/v1/deploy*) ;;
+            *) echo "::error::Storefront deploy URL is not on the approved Coolify API"; exit 1 ;;
+          esac
+          curl --fail-with-body --silent --show-error --retry 2 --max-time 30 \
+            -X POST -H "Authorization: Bearer ${COOLIFY_DEPLOY_TOKEN}" "$WWW_DEPLOY_URL" >/dev/null
+          echo "Storefront deploy queued for exact main $TARGET_SHA"
+
+      - name: Prove corrected storefront bytes are LIVE
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="www/overrides/assets/consent-local.js"
+          test -s "$expected"
+          tmp="$(mktemp)"
+          ok=0
+          for attempt in $(seq 1 60); do
+            code="$(curl -L --silent --show-error --max-time 10 \
+              -H 'Cache-Control: no-cache' \
+              -H 'Pragma: no-cache' \
+              -o "$tmp" -w '%{http_code}' \
+              "https://besoinavocat.ca/assets/consent-local.js?sha=$TARGET_SHA" || true)"
+            if [ "$code" = "200" ] && cmp -s "$expected" "$tmp"; then
+              ok=1
+              echo "Consent bridge exact bytes LIVE on attempt $attempt"
+              break
+            fi
+            echo "attempt $attempt: HTTP $code, bytes=$(wc -c <"$tmp" 2>/dev/null || echo 0)"
+            sleep 10
+          done
+          test "$ok" = "1" || { echo "::error::Corrected consent-local.js did not become LIVE"; exit 1; }
+
+          for url in             "https://besoinavocat.ca/"             "https://besoinavocat.ca/demande/"             "https://besoinavocat.ca/professionnels/"             "https://besoinavocat.ca/faq/"; do
+            code="$(curl -L --silent --show-error --max-time 10 -o /dev/null -w '%{http_code}' "$url")"
+            echo "$url -> $code"
+            test "$code" = "200"
+          done
+          echo "STOREFRONT_LIVE_OK sha=$TARGET_SHA consent_bytes=exact routes=200"

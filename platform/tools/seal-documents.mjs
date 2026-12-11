@@ -6,17 +6,17 @@
 import { createHash } from 'node:crypto';
 import { closeSync, fsyncSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import { createDatabase } from '../lib/db.mjs';
 import { SEAL_OVERHEAD, isSealed, loadBlobKey, openBlob, sealBlob } from '../lib/blob-crypto.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 const HASH = /^[0-9a-f]{64}$/u;
 
-export const USAGE = 'node tools/seal-documents.mjs --database <platform.sqlite> --blobs <blob dir> --blob-key <document key file> [--execute]';
+export const USAGE = 'node tools/seal-documents.mjs (--database <platform.sqlite> | --database-url <postgres://...>) --blobs <blob dir> --blob-key <document key file> [--execute]';
 
 export function parseArgs(args) {
-  const flags = { '--database': 'dbPath', '--blobs': 'blobDir', '--blob-key': 'keyFile' };
+  const flags = { '--database': 'dbPath', '--database-url': 'databaseUrl', '--blobs': 'blobDir', '--blob-key': 'keyFile' };
   const options = { execute: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -29,7 +29,9 @@ export function parseArgs(args) {
     if (!value || value.startsWith('--')) throw new Error(`${arg} needs a value`);
     options[key] = value;
   }
-  for (const [flag, key] of Object.entries(flags)) if (!options[key]) throw new Error(`${flag} is required`);
+  for (const [flag, key] of [['--blobs', 'blobDir'], ['--blob-key', 'keyFile']]) if (!options[key]) throw new Error(`${flag} is required`);
+  if (!options.dbPath && !options.databaseUrl) throw new Error('--database or --database-url is required');
+  if (options.dbPath && options.databaseUrl) throw new Error('--database and --database-url are mutually exclusive');
   return options;
 }
 
@@ -49,14 +51,14 @@ function writeAtomically(path, data) {
 }
 
 // Returns counts only. `problems` lists short hash prefixes so an operator can investigate.
-export function sealDocuments({ dbPath, blobDir, keyFile, execute = false }) {
+export async function sealDocuments({ dbPath, databaseUrl, blobDir, keyFile, execute = false }) {
   const key = loadBlobKey(keyFile);
   if (!key) throw new Error('--blob-key is required');
   const root = realpathSync(resolve(blobDir));
-  const db = new DatabaseSync(dbPath, { readOnly: true });
+  const db = createDatabase({ databaseUrl: databaseUrl ?? null, dbPath });
   let rows;
-  try { rows = db.prepare('SELECT DISTINCT tenantId, sha256, bytes FROM documents ORDER BY tenantId, sha256').all(); }
-  finally { db.close(); }
+  try { rows = await db.prepare('SELECT DISTINCT tenantId, sha256, bytes FROM documents ORDER BY tenantId, sha256').all(); }
+  finally { await db.close(); }
   const result = { mode: execute ? 'execute' : 'dry-run', files: rows.length, alreadySealed: 0, toSeal: 0, sealed: 0, missing: 0, problems: [] };
   const problem = (hash, reason) => result.problems.push({ file: hash.slice(0, 12), reason });
   for (const { tenantId, sha256, bytes } of rows) {
@@ -102,7 +104,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const options = parseArgs(process.argv.slice(2));
     if (options.help) { console.log(USAGE); process.exit(0); }
-    const result = sealDocuments(options);
+    const result = await sealDocuments(options);
     console.log(summary(result));
     process.exit(result.problems.length ? 1 : 0);
   } catch (error) {

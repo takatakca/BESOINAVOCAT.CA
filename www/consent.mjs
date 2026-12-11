@@ -30,9 +30,9 @@ const TEXT = [
 
 const POLICY = {
   cookieadmin_notice_title: 'Nous respectons votre vie privée',
-  cookieadmin_notice: 'Les témoins (cookies) nous aident à améliorer votre expérience, à personnaliser le contenu et à analyser la fréquentation. Vous pouvez choisir les témoins autorisés en cliquant sur <b>Personnaliser</b>. Cliquez sur <b>Tout accepter</b> pour consentir ou sur <b>Tout refuser</b> pour refuser les témoins non essentiels.',
-  cookieadmin_preference_title: 'Personnalisez vos préférences en matière de témoins',
-  cookieadmin_preference: 'Nous utilisons des témoins pour assurer une navigation fluide et activer les fonctions essentielles du site. Vous trouverez ci-dessous le détail de chaque catégorie. <br />Les témoins <b>nécessaires</b> sont enregistrés dans votre navigateur, car ils sont essentiels au fonctionnement de base du site. <b>Ces témoins ne requièrent pas votre consentement.</b> <br />Nous utilisons aussi des témoins tiers pour analyser l’utilisation du site, mémoriser vos préférences et présenter du contenu et des publicités pertinents. Ils ne sont activés qu’avec votre consentement. Vous pouvez les activer ou les désactiver; la désactivation de certains types peut toutefois nuire à votre navigation.',
+  cookieadmin_notice: 'Vous choisissez les témoins facultatifs. Votre choix est conservé dans ce navigateur. Utilisez <b>Personnaliser</b> pour choisir les catégories.',
+  cookieadmin_preference_title: 'Vos préférences de témoins',
+  cookieadmin_preference: 'Le témoin nécessaire mémorise vos choix sur ce site pendant au plus un an. Vous pouvez les modifier en tout temps. Les catégories facultatives restent désactivées tant que vous ne les acceptez pas.',
   reConsent_title: 'Modifier mes préférences en matière de témoins',
   cookieadmin_customize_btn: 'Personnaliser',
   cookieadmin_reject_btn: 'Tout refuser',

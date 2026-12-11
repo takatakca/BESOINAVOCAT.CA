@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { toDatabase } from './db.mjs';
 import { HttpError, displayName, externalIdentifier, fields, invalid, text } from './validation.mjs';
 
 // Tableau de bord d'une personne cliente : inscription libre par code courriel (D-036).
@@ -16,6 +17,7 @@ const normalizeEmail = value => text(value, 'Adresse courriel', 320).trim().toLo
 const validEmail = value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value);
 
 export function createClientAccounts({ db, audit, tenantId, clock = Date.now }) {
+  db = toDatabase(db);
   if (!externalIdentifier(tenantId)) throw new Error('tenantId is required');
   db.exec(`
     CREATE TABLE IF NOT EXISTS client_signups (
@@ -28,77 +30,73 @@ export function createClientAccounts({ db, audit, tenantId, clock = Date.now }) 
   `);
   const sql = query => db.prepare(query);
   const now = () => new Date(clock()).toISOString();
-  const transaction = fn => {
-    db.exec('BEGIN IMMEDIATE');
-    try { const value = fn(); db.exec('COMMIT'); return value; }
-    catch (error) { db.exec('ROLLBACK'); throw error; }
-  };
-  const accountOf = user => sql('SELECT * FROM client_accounts WHERE subject=? AND tenantId=? AND active=1').get(user.subject, user.tenantId) ?? null;
+  const transaction = fn => db.transaction(fn);
+  const accountOf = async user => (await sql('SELECT * FROM client_accounts WHERE subject=? AND tenantId=? AND active=1').get(user.subject, user.tenantId)) ?? null;
   const publicAccount = row => (row ? { name: row.name, email: row.email, createdAt: row.createdAt } : null);
 
   return {
     tenantId,
-    has: user => Boolean(accountOf(user)),
-    get: user => publicAccount(accountOf(user)),
+    has: async user => Boolean(await accountOf(user)),
+    get: async user => publicAccount(await accountOf(user)),
     // Même forme que le fichier de grants et que les comptes avocats; désactiver le compte coupe l'accès.
-    grantFor(subject) {
+    async grantFor(subject) {
       if (!externalIdentifier(subject)) return null;
-      const row = sql('SELECT tenantId FROM client_accounts WHERE subject=? AND active=1').get(subject);
+      const row = await sql('SELECT tenantId FROM client_accounts WHERE subject=? AND active=1').get(subject);
       return row ? Object.freeze({ subject, tenantId: row.tenantId, product: 'besoinavocat', active: true }) : null;
     },
     // Étape 1 : le nom attend, sous l'empreinte du courriel, que le code envoyé par le fournisseur soit saisi.
-    beginSignup(body) {
+    async beginSignup(body) {
       fields(body, ['email', 'name', 'consent'], ['email', 'name', 'consent']);
       if (body.consent !== true) throw invalid('Le consentement aux conditions d’utilisation est requis.');
       const email = normalizeEmail(body.email);
       if (!validEmail(email)) throw invalid('Adresse courriel invalide.');
       const name = displayName(body.name, 'Nom', 160);
       const at = clock();
-      sql('DELETE FROM client_signups WHERE expiresAt<=?').run(new Date(at).toISOString());
-      sql('INSERT INTO client_signups (emailHash,name,createdAt,expiresAt) VALUES (?,?,?,?) ON CONFLICT(emailHash) DO UPDATE SET name=excluded.name,createdAt=excluded.createdAt,expiresAt=excluded.expiresAt')
+      await sql('DELETE FROM client_signups WHERE expiresAt<=?').run(new Date(at).toISOString());
+      await sql('INSERT INTO client_signups (emailHash,name,createdAt,expiresAt) VALUES (?,?,?,?) ON CONFLICT(emailHash) DO UPDATE SET name=excluded.name,createdAt=excluded.createdAt,expiresAt=excluded.expiresAt')
         .run(hash(email), name, new Date(at).toISOString(), new Date(at + SIGNUP_TTL_MS).toISOString());
       return email;
     },
     // Étape 2 : avec l'identifiant confirmé par le fournisseur. Un compte TAKATAK existant qui n'a pas commencé
     // l'inscription ne devient pas client ici (403), comme pour les avocats.
-    completeSignup(subject, email) {
+    async completeSignup(subject, email) {
       if (!externalIdentifier(subject)) throw invalid();
-      const pending = sql('SELECT * FROM client_signups WHERE emailHash=? AND expiresAt>?').get(hash(email), now());
-      const existing = sql('SELECT * FROM client_accounts WHERE subject=?').get(subject);
+      const pending = await sql('SELECT * FROM client_signups WHERE emailHash=? AND expiresAt>?').get(hash(email), now());
+      const existing = await sql('SELECT * FROM client_accounts WHERE subject=?').get(subject);
       if (!pending && existing?.active) return { subject, tenantId: existing.tenantId, created: false };
       if (!pending) throw new HttpError(403, 'NO_PENDING_SIGNUP', 'Aucune inscription en attente pour cette adresse. Recommencez l’inscription.');
-      return transaction(() => {
+      return transaction(async () => {
         const at = now();
-        if (existing) sql('UPDATE client_accounts SET active=1,email=?,name=?,updatedAt=? WHERE subject=?').run(email, pending.name, at, subject);
-        else sql('INSERT INTO client_accounts (subject,tenantId,email,name,active,createdAt,updatedAt) VALUES (?,?,?,?,1,?,?)').run(subject, tenantId, email, pending.name, at, at);
-        sql('DELETE FROM client_signups WHERE emailHash=?').run(hash(email));
+        if (existing) await sql('UPDATE client_accounts SET active=1,email=?,name=?,updatedAt=? WHERE subject=?').run(email, pending.name, at, subject);
+        else await sql('INSERT INTO client_accounts (subject,tenantId,email,name,active,createdAt,updatedAt) VALUES (?,?,?,?,1,?,?)').run(subject, tenantId, email, pending.name, at, at);
+        await sql('DELETE FROM client_signups WHERE emailHash=?').run(hash(email));
         const owner = existing?.tenantId ?? tenantId;
-        audit({ tenantId: owner, subject }, null, 'client.signed_up', subject, {});
+        await audit({ tenantId: owner, subject }, null, 'client.signed_up', subject, {});
         return { subject, tenantId: owner, created: !existing };
       });
     },
     // Inscription par Google : le consentement et le nom ont été donnés sur le portail avant de partir chez Google
     // (POST /api/auth/google/start); le courriel vient du fournisseur, déjà confirmé. Un compte actif reste tel quel.
-    completeOAuthSignup(subject, email, name) {
+    async completeOAuthSignup(subject, email, name) {
       if (!externalIdentifier(subject) || typeof email !== 'string' || !validEmail(email)) throw invalid();
-      const existing = sql('SELECT * FROM client_accounts WHERE subject=?').get(subject);
+      const existing = await sql('SELECT * FROM client_accounts WHERE subject=?').get(subject);
       if (existing?.active) return { subject, tenantId: existing.tenantId, created: false };
       // Lot 89 : un nom repris du courriel (« support@… ») qui imiterait l'équipe est remplacé par « Client ».
       const safe = candidate => { try { return displayName(candidate, 'Nom', 160); } catch { return null; } };
       const cleanName = typeof name === 'string' && name.trim() ? displayName(name.trim(), 'Nom', 160) : safe(email.split('@')[0].slice(0, 160)) ?? 'Client';
-      return transaction(() => {
+      return transaction(async () => {
         const at = now();
-        if (existing) sql('UPDATE client_accounts SET active=1,email=?,name=?,updatedAt=? WHERE subject=?').run(email, cleanName, at, subject);
-        else sql('INSERT INTO client_accounts (subject,tenantId,email,name,active,createdAt,updatedAt) VALUES (?,?,?,?,1,?,?)').run(subject, tenantId, email, cleanName, at, at);
+        if (existing) await sql('UPDATE client_accounts SET active=1,email=?,name=?,updatedAt=? WHERE subject=?').run(email, cleanName, at, subject);
+        else await sql('INSERT INTO client_accounts (subject,tenantId,email,name,active,createdAt,updatedAt) VALUES (?,?,?,?,1,?,?)').run(subject, tenantId, email, cleanName, at, at);
         const owner = existing?.tenantId ?? tenantId;
-        audit({ tenantId: owner, subject }, null, 'client.signed_up', subject, { method: 'google' });
+        await audit({ tenantId: owner, subject }, null, 'client.signed_up', subject, { method: 'google' });
         return { subject, tenantId: owner, created: !existing };
       });
     },
-    update(user, body) {
+    async update(user, body) {
       fields(body, ['name'], ['name']);
       if (!accountOf(user)) throw new HttpError(404, 'NOT_A_CLIENT', 'Aucun compte client pour cette session.');
-      sql('UPDATE client_accounts SET name=?,updatedAt=? WHERE subject=? AND tenantId=?').run(displayName(body.name, 'Nom', 160), now(), user.subject, user.tenantId);
+      await sql('UPDATE client_accounts SET name=?,updatedAt=? WHERE subject=? AND tenantId=?').run(displayName(body.name, 'Nom', 160), now(), user.subject, user.tenantId);
       return publicAccount(accountOf(user));
     },
   };

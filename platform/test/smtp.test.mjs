@@ -10,10 +10,11 @@ import { createNotifications, notificationConfiguration, smtpConfiguration } fro
 const BASE = { APP_ORIGIN: 'https://portail.example.test', BESOINAVOCAT_EMAIL_FROM: 'BesoinAvocat <avis@besoinavocat.example.test>' };
 const SMTP = { BESOINAVOCAT_SMTP_HOST: 'mail.besoinavocat.example.test', BESOINAVOCAT_SMTP_USER: 'avis@besoinavocat.example.test', BESOINAVOCAT_SMTP_PASSWORD: 'mot de passe fictif' };
 
-test('SMTP settings take over from Resend as soon as they are set', () => {
+test('SMTP is mandatory even with legacy settings', () => {
   const legacy = notificationConfiguration({ ...BASE, BESOINAVOCAT_EMAIL_PROVIDER: 'resend', BESOINAVOCAT_EMAIL_API_KEY: 're_synthetic_key_123' });
-  assert.equal(legacy.provider, 'resend');
-  assert.equal(legacy.configured, true);
+  assert.equal(legacy.provider, 'smtp');
+  assert.equal(legacy.configured, false);
+  assert.equal(legacy.apiKey, null);
   const both = notificationConfiguration({ ...BASE, ...SMTP, BESOINAVOCAT_EMAIL_PROVIDER: 'resend', BESOINAVOCAT_EMAIL_API_KEY: 're_synthetic_key_123' });
   assert.equal(both.provider, 'smtp');
   assert.equal(both.configured, true);
@@ -63,10 +64,10 @@ async function fakeServer(t, { starttls = true } = {}) {
     });
     socket.on('error', () => {});
   });
-  server.listen(0, '127.0.0.1');
+  await server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  t.after(() => new Promise(r => server.close(r)));
-  return { seen, port: server.address().port };
+  t.after(() => new Promise(async r => await server.close(r)));
+  return { seen, port: (await server.address()).port };
 }
 
 test('SMTP send: STARTTLS first, then AUTH, envelope and message', async t => {
@@ -102,10 +103,9 @@ test('notices go through SMTP, never through Resend, once SMTP is configured', a
   const smtpCalls = [];
   const config = notificationConfiguration({ ...BASE, ...SMTP, BESOINAVOCAT_EMAIL_PROVIDER: 'resend', BESOINAVOCAT_EMAIL_API_KEY: 're_synthetic_key_123' });
   const notifications = createNotifications({ db, audit: () => {}, clock: () => Date.UTC(2026, 11, 7, 8), config,
-    fetch: async () => { throw new Error('Resend must not be called'); },
     smtpSend: async message => { smtpCalls.push(message); return { ok: true, detail: 'queued' }; } });
-  assert.equal(notifications.transport(), 'smtp');
-  db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('t1','moi','moi@example.test','verified',0,'x','x')").run();
+  assert.equal(await notifications.transport(), 'smtp');
+  await db.prepare("INSERT INTO notification_contacts (tenantId,subject,email,status,paused,consentAt,updatedAt) VALUES ('t1','moi','moi@example.test','verified',0,'x','x')").run();
   const me = { tenantId: 't1', subject: 'moi' };
   assert.deepEqual(await notifications.direct(me, [me.subject], 'new_device', { includeActor: true }), { sent: 1 });
   assert.equal(smtpCalls.length, 1);
@@ -117,3 +117,12 @@ test('notices go through SMTP, never through Resend, once SMTP is configured', a
   assert.equal(smtpCalls[0].subject, 'BesoinAvocat · Nouvelle connexion à votre compte');
   assert.match(smtpCalls[0].headers['List-Unsubscribe'], /^<https:\/\/portail\.example\.test\/api\/notifications\/stop\?t=/u);
 });
+
+ test('SMTP failure never invokes legacy HTTP transport', async () => {
+ const db = new DatabaseSync(':memory:');
+ let httpCalls = 0;
+ const notifications = createNotifications({ db, audit: () => {}, config: notificationConfiguration({...BASE,...SMTP}), fetch: async () => { httpCalls++; throw new Error('unexpected HTTP'); }, smtpSend: async () => { throw new Error('offline'); } });
+ await assert.rejects(notifications.register({tenantId:'t1',subject:'test'}, {email:'test@example.test',consent:true}), /code n’a pas pu être envoyé/u);
+ assert.equal(httpCalls,0);
+ db.close();
+ });

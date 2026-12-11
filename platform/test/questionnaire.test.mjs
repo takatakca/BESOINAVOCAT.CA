@@ -197,38 +197,38 @@ test('private queue stores reviewed answers and exact consent, rejects injected 
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-questionnaire-'));
   const dbPath = path.join(dir, 'intake.sqlite');
   const intake = createIntake({ config: { dbPath, origins: [ORIGIN], requestEnabled: true } });
-  t.after(async () => { intake.clear(); await rm(dir, { recursive: true, force: true }); });
+  t.after(async () => { await intake.clear(); await rm(dir, { recursive: true, force: true }); });
   assert.equal(intake.configured, true);
   const body = plain(ui.payloadFrom(stateFor())); const key = randomUUID();
-  const first = intake.receive(body, key, ORIGIN);
+  const first = await intake.receive(body, key, ORIGIN);
   assert.match(first.reference, /^BA-[A-Za-z0-9_-]{24}$/);
-  assert.deepEqual(intake.receive(body, key, ORIGIN), first);
-  assert.throws(() => intake.receive({ ...body, questionnaire: { ...body.questionnaire, reviewed: false } }, randomUUID(), ORIGIN), { code: 'QUESTIONNAIRE_REVIEW_REQUIRED' });
+  assert.deepEqual(await intake.receive(body, key, ORIGIN), first);
+  await assert.rejects(async () => await intake.receive({ ...body, questionnaire: { ...body.questionnaire, reviewed: false } }, randomUUID(), ORIGIN), { code: 'QUESTIONNAIRE_REVIEW_REQUIRED' });
   for (const extra of [{ tenantId: 'other' }, { owner: true }, { role: 'professional' }, { lawyerId: 'synthetic' }]) {
-    assert.throws(() => intake.receive({ ...body, ...extra }, randomUUID(), ORIGIN), { status: 400 });
+    await assert.rejects(async () => await intake.receive({ ...body, ...extra }, randomUUID(), ORIGIN), { status: 400 });
   }
   const changed = structuredClone(body); changed.questionnaire.answers.repairNotice = 'yes';
-  assert.throws(() => intake.receive(changed, key, ORIGIN), { code: 'IDEMPOTENCY_CONFLICT' });
+  await assert.rejects(async () => await intake.receive(changed, key, ORIGIN), { code: 'IDEMPOTENCY_CONFLICT' });
   const oldDetailed = { ...body, email: 'detailed@example.test', consentVersion: '2026-10-27.1' };
   for (const key of ['questionnaire', 'otherParties', 'legalAid', 'availability', 'contactTimes', 'acceptRemote']) delete oldDetailed[key];
-  intake.receive(oldDetailed, randomUUID(), ORIGIN);
-  intake.receive({ name: 'Contact Synthétique', email: 'contact@example.test', role: 'client', language: 'en', domain: 'housing', region: 'montreal', consent: true, consentVersion: '2026-10-26.1' }, randomUUID(), ORIGIN);
+  await intake.receive(oldDetailed, randomUUID(), ORIGIN);
+  await intake.receive({ name: 'Contact Synthétique', email: 'contact@example.test', role: 'client', language: 'en', domain: 'housing', region: 'montreal', consent: true, consentVersion: '2026-10-26.1' }, randomUUID(), ORIGIN);
   const db = new DatabaseSync(dbPath, { readOnly: true });
   try {
-    const rows = db.prepare('SELECT * FROM ba_intakes ORDER BY createdAt, reference').all(); assert.equal(rows.length, 3);
+    const rows = await db.prepare('SELECT * FROM ba_intakes ORDER BY createdAt, reference').all(); assert.equal(rows.length, 3);
     const row = rows.find(item => item.reference === first.reference);
     assert.deepEqual(JSON.parse(row.payloadJson).questionnaire, body.questionnaire);
     assert.equal(row.consentText, QUESTIONNAIRE_CONSENT_TEXT.fr);
     assert.equal(JSON.parse(row.priceJson).amountMinor, 0);
-    assert.equal(db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE type='table' AND name IN ('cases','members','users','subscriptions')").get().n, 0);
-  } finally { db.close(); }
+    assert.equal((await db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE type='table' AND name IN ('cases','members','users','subscriptions')").get()).n, 0);
+  } finally { await db.close(); }
 });
 
 test('questionnaire cannot bypass a disabled detailed intake', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ba-questionnaire-off-'));
   const intake = createIntake({ config: { dbPath: path.join(dir, 'intake.sqlite'), origins: [ORIGIN], requestEnabled: false } });
-  t.after(async () => { intake.clear(); await rm(dir, { recursive: true, force: true }); });
-  assert.throws(() => intake.receive(plain(ui.payloadFrom(stateFor())), randomUUID(), ORIGIN), { status: 503 });
+  t.after(async () => { await intake.clear(); await rm(dir, { recursive: true, force: true }); });
+  await assert.rejects(async () => await intake.receive(plain(ui.payloadFrom(stateFor())), randomUUID(), ORIGIN), { status: 503 });
   assert.doesNotMatch(script, /localStorage|sessionStorage|document\.cookie|sendBeacon/);
   assert.match(script, /credentials: 'omit'/);
 });

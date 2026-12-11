@@ -24,8 +24,8 @@ async function fixture(t, { enabled = true, persistent = false } = {}) {
     user: { id: SUBJECT, email: EMAIL, email_confirmed_at: '2026-01-01T00:00:00Z' },
     token: { access_token: 'SYNTHETIC_ACCESS', refresh_token: 'SYNTHETIC_REFRESH', token_type: 'bearer', expires_in: 3600, user: { id: SUBJECT } } };
   f.handler = (url) => json(url.endsWith('/otp') ? {} : url.endsWith('/verify') || url.includes('/token?') ? f.token : f.user);
-  f.create = () => createBrowserSessions({ config, now: () => f.time, fetchImpl: async (url, options) => { f.calls.push({ url, options }); return f.handler(url, options); } });
-  f.sessions = f.create();
+  f.create = () => createBrowserSessions({ config, now: () => f.time, fetchImpl: async (url, options) => { f.calls.push({ url, options }); return await f.handler(url, options); } });
+  f.sessions = await f.create();
   t.after(async () => { f.sessions.clear(); f.second?.clear(); assert.equal(path.dirname(root), path.resolve(tmpdir())); assert.match(path.basename(root), /^ba-email-code-/u); await rm(root, { recursive: true, force: true }); });
   return f;
 }
@@ -117,7 +117,7 @@ test('a valid code cannot grant access, extend provider expiry or trust user met
 });
 
 test('request, verify and password attempts share the same durable email budget across workers', async t => {
-  const f = await fixture(t, { persistent: true }); f.second = f.create();
+  const f = await fixture(t, { persistent: true }); f.second = await f.create();
   await f.sessions.requestEmailCode(EMAIL, { clientKey: 'ip-a' });
   await f.second.verifyEmailCode(EMAIL, '00123456', { clientKey: 'ip-b' });
   await f.sessions.login(EMAIL, 'synthetic-password', { clientKey: 'ip-c' });

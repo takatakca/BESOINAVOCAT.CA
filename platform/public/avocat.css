@@ -132,3 +132,30 @@
 .lawyer-help-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; }
 .lawyer-foot-links a { color: var(--ink-2, #3b4556); }
 .lawyer-foot-links span { padding: 0 4px; }
+/* 8 décembre 2026 : sélecteur de langue FR/EN/ES (EN et ES mènent à l'accueil du portail traduit). */
+.langs { display: inline-flex; gap: 4px; font-size: .8rem; font-weight: 700; }
+.langs a { display: inline-flex; align-items: center; min-height: 30px; padding: 2px 9px; border: 1px solid rgb(255 255 255 / 35%); border-radius: 999px; color: #fff; text-decoration: none; }
+.langs a[aria-current="page"] { background: #fff; border-color: #fff; color: var(--navy); }
+@media (max-width: 560px) {
+  /* 8 décembre 2026 : avec le sélecteur de langue, les actions de l'en-tête passent à la ligne au lieu de déborder. */
+  .lawyer-top-actions { flex-wrap: wrap; row-gap: 8px; }
+}
+@media (max-width: 560px) {
+  /* 8 décembre 2026 : au téléphone, les boutons d'action passent à la ligne au lieu de sortir de l'écran à gauche
+     (« Accepter ce dossier » de la page d'invitation était coupé à 360 px). */
+  .lawyer .form-actions { flex-wrap: wrap; }
+  .lawyer .form-actions > .button { flex: 1 1 auto; justify-content: center; }
+}
+@media (max-width: 380px) {
+  /* 8 décembre 2026 : sur les plus petits téléphones (320 px), Barreau et cabinet l'un sous l'autre au lieu de déborder. */
+  .profile-grid { grid-template-columns: 1fr; }
+  .lawyer input, .lawyer select, .lawyer textarea { min-width: 0; max-width: 100%; }
+  .lawyer .panel > *, .lawyer .auth-form { min-width: 0; }
+  .lawyer .auth-form .button { white-space: normal; height: auto; min-height: 44px; text-align: center; }
+}
+
+/* Invitation invité : liste des pièces en lecture seule (accès direct sans compte). */
+.guest-documents { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: .5rem; }
+.guest-documents li { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; padding: .6rem .75rem; border: 1px solid var(--border, #ddd); border-radius: .5rem; }
+.guest-document-name { font-weight: 600; overflow-wrap: anywhere; }
+.guest-document-meta { opacity: .75; font-size: .9em; margin-inline-end: auto; }

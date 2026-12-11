@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { toDatabase } from './db.mjs';
 
 // Lot 57 : avis « Nouvelle connexion à votre compte », comme les grandes plateformes. À chaque ouverture du portail,
 // le navigateur est reconnu par une empreinte de son identifiant (User-Agent, haché, jamais l'adresse IP). Le premier
@@ -15,6 +16,7 @@ export function deviceLabel(userAgent = '') {
 }
 
 export function createLoginDevices({ db, audit, onNewDevice = () => {}, clock = Date.now }) {
+  db = toDatabase(db);
   if (!db || typeof audit !== 'function') throw new Error('Login devices requires db and audit');
   db.exec(`
     CREATE TABLE IF NOT EXISTS login_devices (
@@ -28,41 +30,41 @@ export function createLoginDevices({ db, audit, onNewDevice = () => {}, clock = 
   const sql = query => db.prepare(query);
   return {
     // Appelé à l'ouverture du portail (GET /api/me). Ne bloque jamais la connexion.
-    seen(user, userAgent) {
+    async seen(user, userAgent) {
       if (!user?.tenantId || !user?.subject) return { known: true };
       const ua = String(userAgent || '').slice(0, 512);
       const deviceHash = createHash('sha256').update(`${user.tenantId}\u0000${user.subject}\u0000${ua}`).digest('base64url');
       const now = new Date(clock()).toISOString();
-      const row = sql('SELECT lastSeen FROM login_devices WHERE tenantId=? AND subject=? AND deviceHash=?').get(user.tenantId, user.subject, deviceHash);
+      const row = await sql('SELECT lastSeen FROM login_devices WHERE tenantId=? AND subject=? AND deviceHash=?').get(user.tenantId, user.subject, deviceHash);
       if (row) {
-        if (Date.parse(now) - Date.parse(row.lastSeen) > TOUCH_MS) sql('UPDATE login_devices SET lastSeen=? WHERE tenantId=? AND subject=? AND deviceHash=?').run(now, user.tenantId, user.subject, deviceHash);
+        if (Date.parse(now) - Date.parse(row.lastSeen) > TOUCH_MS) await sql('UPDATE login_devices SET lastSeen=? WHERE tenantId=? AND subject=? AND deviceHash=?').run(now, user.tenantId, user.subject, deviceHash);
         return { known: true };
       }
-      const count = sql('SELECT COUNT(*) AS n FROM login_devices WHERE tenantId=? AND subject=?').get(user.tenantId, user.subject).n;
+      const count = (await sql('SELECT COUNT(*) AS n FROM login_devices WHERE tenantId=? AND subject=?').get(user.tenantId, user.subject)).n;
       const label = deviceLabel(ua);
-      sql('INSERT INTO login_devices (tenantId,subject,deviceHash,label,firstSeen,lastSeen) VALUES (?,?,?,?,?,?)').run(user.tenantId, user.subject, deviceHash, label, now, now);
-      if (count + 1 > MAX_DEVICES) sql('DELETE FROM login_devices WHERE rowid IN (SELECT rowid FROM login_devices WHERE tenantId=? AND subject=? ORDER BY lastSeen ASC LIMIT ?)').run(user.tenantId, user.subject, count + 1 - MAX_DEVICES);
+      await sql('INSERT INTO login_devices (tenantId,subject,deviceHash,label,firstSeen,lastSeen) VALUES (?,?,?,?,?,?)').run(user.tenantId, user.subject, deviceHash, label, now, now);
+      if (count + 1 > MAX_DEVICES) await sql('DELETE FROM login_devices WHERE rowid IN (SELECT rowid FROM login_devices WHERE tenantId=? AND subject=? ORDER BY lastSeen ASC LIMIT ?)').run(user.tenantId, user.subject, count + 1 - MAX_DEVICES);
       if (count === 0) return { known: false, first: true, label };
-      audit(user, null, 'security.new_device', null, { label });
+      await audit(user, null, 'security.new_device', null, { label });
       try { onNewDevice(user, label); } catch { /* l'avis ne bloque jamais la connexion */ }
       return { known: false, first: false, label };
     },
     // Lot 65 : « Déconnecter mes autres appareils ». Toute session ouverte avant ce moment est refusée, sauf celle
     // qui a fait la demande (keepKey = empreinte de son jeton, jamais le jeton lui-même). Les autres appareils
     // devront entrer un nouveau code. Rien n'est supprimé du journal.
-    signOutOthers(user, keepKey) {
+    async signOutOthers(user, keepKey) {
       if (!user?.tenantId || !user?.subject || typeof keepKey !== 'string' || !keepKey) throw new Error('signOutOthers requires a browser session');
       const at = clock();
-      sql('INSERT INTO session_cutoffs (tenantId,subject,cutoff,keepKey) VALUES (?,?,?,?) ON CONFLICT(tenantId,subject) DO UPDATE SET cutoff=excluded.cutoff, keepKey=excluded.keepKey')
+      await sql('INSERT INTO session_cutoffs (tenantId,subject,cutoff,keepKey) VALUES (?,?,?,?) ON CONFLICT(tenantId,subject) DO UPDATE SET cutoff=excluded.cutoff, keepKey=excluded.keepKey')
         .run(user.tenantId, user.subject, at, keepKey);
-      audit(user, null, 'security.sign_out_others', null, {});
+      await audit(user, null, 'security.sign_out_others', null, {});
       return { signedOutOthers: true, at: new Date(at).toISOString() };
     },
-    cutoff(tenantId, subject) {
-      return sql('SELECT cutoff, keepKey FROM session_cutoffs WHERE tenantId=? AND subject=?').get(tenantId, subject) ?? null;
+    async cutoff(tenantId, subject) {
+      return (await sql('SELECT cutoff, keepKey FROM session_cutoffs WHERE tenantId=? AND subject=?').get(tenantId, subject)) ?? null;
     },
-    list(user) {
-      return sql('SELECT label, firstSeen, lastSeen FROM login_devices WHERE tenantId=? AND subject=? ORDER BY lastSeen DESC').all(user.tenantId, user.subject);
+    async list(user) {
+      return await sql('SELECT label, firstSeen, lastSeen FROM login_devices WHERE tenantId=? AND subject=? ORDER BY lastSeen DESC').all(user.tenantId, user.subject);
     },
   };
 }

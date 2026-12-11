@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, readFile, readdir, writeFile, mkdir, copyFile } from 'node:fs/promises';
-import { pathToFileURL } from 'node:url';
+import { mkdtemp, rm, readFile, readdir, writeFile, mkdir, copyFile, symlink } from 'node:fs/promises';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { execFileSync } from 'node:child_process';
@@ -34,12 +34,12 @@ async function fixture(t) {
   const a = create(), b = create();
   assert.equal(a.configured, true); assert.equal(b.configured, true);
   t.after(async () => {
-    instances.forEach(app => app.clear());
+    instances.forEach(async app => await app.clear());
     assert.equal(path.dirname(directory), path.resolve(tmpdir())); assert.match(path.basename(directory), /^ba-persistent-session-/);
     await rm(directory, { recursive: true, force: true });
   });
   return { directory, config, create, a, b, calls, now: () => time, advance: ms => { time += ms; }, setFetch: handler => { fetch = handler; },
-    login: (app = a) => app.login('synthetic@example.test', 'SYNTHETIC_PASSWORD', { clientKey: 'test-client' }) };
+    login: async (app = a) => (await app.login('synthetic@example.test', 'SYNTHETIC_PASSWORD', { clientKey: 'test-client' })) };
 }
 
 test('production configuration requires both private persistence paths', async t => {
@@ -58,7 +58,7 @@ test('two instances share session resolution and logout; closing one worker pres
   assert.deepEqual(await f.b.resolve(cookie(logged)), IDENTITY);
   f.a.clear();
   assert.deepEqual(await f.b.resolve(cookie(logged)), IDENTITY);
-  const c = f.create();
+  const c = await f.create();
   assert.deepEqual(await c.resolve(cookie(logged)), IDENTITY);
   f.b.logout(cookie(logged));
   await assert.rejects(c.resolve(cookie(logged)), status(401));
@@ -68,8 +68,8 @@ test('a separate Node process can resolve and revoke the same encrypted session'
   const f = await fixture(t);
   const logged = await f.login();
   const script = `import {createBrowserSessions} from ${JSON.stringify(new URL('../lib/browser-session.mjs', import.meta.url).href)};
-const sessions=createBrowserSessions({config:${JSON.stringify(f.config)},now:()=>${f.now()},fetchImpl:async()=>new Response(${JSON.stringify(JSON.stringify(USER))},{headers:{'Content-Type':'application/json'}})});
-try {const identity=await sessions.resolve(${JSON.stringify(cookie(logged))}); if(identity.subject!==${JSON.stringify(SUBJECT)})throw new Error('identity mismatch');sessions.logout(${JSON.stringify(cookie(logged))});process.stdout.write('shared-session-ok');} finally {sessions.clear();}`;
+const sessions=createBrowserSessions({config:${JSON.stringify(f.config)},now:()=>${await f.now()},fetchImpl:async()=>new Response(${JSON.stringify(JSON.stringify(USER))},{headers:{'Content-Type':'application/json'}})});
+try {const identity=await sessions.resolve(${JSON.stringify(cookie(logged))}); if(identity.subject!==${JSON.stringify(SUBJECT)})throw new Error('identity mismatch');await sessions.logout(${JSON.stringify(cookie(logged))});process.stdout.write('shared-session-ok');} finally {await sessions.clear();}`;
   const output = execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', windowsHide: true, timeout: 10000, stdio: ['ignore', 'pipe', 'pipe'] });
   assert.equal(output, 'shared-session-ok');
   await assert.rejects(f.a.resolve(cookie(logged)), status(401));
@@ -87,10 +87,10 @@ test('database and WAL never contain access token, refresh token, password, tena
   }
   const db = new DatabaseSync(f.config.sessionDbPath);
   try {
-    const row = db.prepare('SELECT * FROM ba_sessions').get();
+    const row = await db.prepare('SELECT * FROM ba_sessions').get();
     assert.match(row.idHash, /^[a-f0-9]{64}$/);
     assert.ok(row.payload.length > 28);
-  } finally { db.close(); }
+  } finally { await db.close(); }
 });
 
 test('wrong key, changed provider binding, missing key and malformed key fail closed without corrupting a live session', async t => {
@@ -102,7 +102,7 @@ test('wrong key, changed provider binding, missing key and malformed key fail cl
   await writeFile(shortKey, 'short', { mode: 0o600 });
   for (const overrides of [{ sessionKeyFile: wrongKey }, { appOrigin: 'https://other.example.test' },
     { sessionKeyFile: path.join(f.directory, 'missing.bin') }, { sessionKeyFile: shortKey }]) {
-    const invalid = f.create(overrides);
+    const invalid = await f.create(overrides);
     assert.equal(invalid.configured, false);
     await assert.rejects(invalid.resolve(cookie(logged)), status(503));
   }
@@ -113,7 +113,7 @@ test('authenticated ciphertext detects payload and expiry tampering before calli
   const f = await fixture(t);
   const logged = await f.login();
   const db = new DatabaseSync(f.config.sessionDbPath);
-  try { db.prepare('UPDATE ba_sessions SET expiresAt=expiresAt+1000').run(); } finally { db.close(); }
+  try { await db.prepare('UPDATE ba_sessions SET expiresAt=expiresAt+1000').run(); } finally { await db.close(); }
   const before = f.calls.length;
   await assert.rejects(f.b.resolve(cookie(logged)), status(503));
   assert.equal(f.calls.length, before);
@@ -123,7 +123,7 @@ test('cross-worker logout during provider verification stays revoked', async t =
   const f = await fixture(t);
   const logged = await f.login();
   let release;
-  f.setFetch(async () => new Promise(resolve => { release = () => resolve(response(USER)); }));
+  await f.setFetch(async () => new Promise(resolve => { release = () => resolve(response(USER)); }));
   const pending = f.a.resolve(cookie(logged));
   await new Promise(resolve => setImmediate(resolve));
   f.b.logout(cookie(logged));
@@ -133,14 +133,14 @@ test('cross-worker logout during provider verification stays revoked', async t =
 
 test('rate and concurrent login limits are shared transactionally between workers', async t => {
   const f = await fixture(t);
-  f.setFetch(async () => response({}, 400));
+  await f.setFetch(async () => response({}, 400));
   for (let i = 0; i < 5; i++) await assert.rejects(f.login(i % 2 ? f.a : f.b), status(401));
   await assert.rejects(f.login(f.b), status(429));
   assert.equal(f.calls.length, 5);
-  f.advance(16 * 60_000);
+  await f.advance(16 * 60_000);
   const releases = [];
-  f.setFetch(async () => new Promise(resolve => releases.push(() => resolve(response({}, 400)))));
-  const pending = Array.from({ length: 4 }, (_, i) => assert.rejects(f.login(i % 2 ? f.a : f.b), status(401)));
+  await f.setFetch(async () => new Promise(resolve => releases.push(() => resolve(response({}, 400)))));
+  const pending = Array.from({ length: 4 }, async (_, i) => assert.rejects(f.login(i % 2 ? f.a : f.b), status(401)));
   await new Promise(resolve => setImmediate(resolve));
   await assert.rejects(f.login(f.b), status(429));
   releases.forEach(release => release()); await Promise.all(pending);
@@ -149,19 +149,21 @@ test('rate and concurrent login limits are shared transactionally between worker
 test('expired shared sessions are pruned and cannot survive a new worker', async t => {
   const f = await fixture(t);
   const logged = await f.login();
-  f.advance(3600_001);
-  await assert.rejects(f.create().resolve(cookie(logged)), status(401));
+  await f.advance(3600_001);
+  await assert.rejects((await f.create()).resolve(cookie(logged)), status(401));
   const db = new DatabaseSync(f.config.sessionDbPath);
-  try { assert.equal(db.prepare('SELECT COUNT(*) AS n FROM ba_sessions').get().n, 0); } finally { db.close(); }
+  try { assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM ba_sessions').get()).n, 0); } finally { await db.close(); }
 });
 
 test('deployed ZIP layout permits private sibling storage while refusing files inside its application', async t => {
   const f = await fixture(t);
   const appRoot = path.join(f.directory, 'application');
   await mkdir(path.join(appRoot, 'lib'), { recursive: true });
-  for (const name of ['browser-session.mjs', 'browser-session-store.mjs', 'validation.mjs']) {
+  for (const name of ['browser-session.mjs', 'browser-session-store.mjs', 'auth-email-secret.mjs', 'validation.mjs', 'db.mjs']) {
     await copyFile(new URL('../lib/' + name, import.meta.url), path.join(appRoot, 'lib', name));
   }
+  // db.mjs importe 'pg' : on le résout depuis les dépendances de la plateforme, sans copier tout node_modules.
+  await symlink(fileURLToPath(new URL('../node_modules', import.meta.url)), path.join(appRoot, 'node_modules'), 'dir');
   const deployed = await import(pathToFileURL(path.join(appRoot, 'lib/browser-session.mjs')).href);
   const config = { ...f.config, sessionDbPath: path.join(f.directory, 'deployed-sessions.sqlite') };
   const session = deployed.createBrowserSessions({ config, now: f.now, fetchImpl: async url => response(url.includes('/token?') ? {

@@ -18,6 +18,13 @@ concurrency:
 permissions:
   contents: read
 
+# Lot 301 : les commits de notes s'empilent et chaque déploiement déclenche une preuve;
+# sans ceci, les runs périmés échouent mécaniquement (EXPECTED_SHA figé) alors que la
+# production est saine. On annule les runs dépassés et on accepte un runtime plus récent.
+concurrency:
+  group: portal-finalization-proof
+  cancel-in-progress: true
+
 jobs:
   live:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.status == 'completed' }}
@@ -28,14 +35,30 @@ jobs:
       PORTAL_HEALTH_URL: https://portail.besoinavocat.ca/api/health
       GITHUB_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Verify exact Coolify runtime and anonymous access controls
         shell: bash
         run: |
           node <<'NODE'
+          import { execSync } from 'node:child_process';
           const expected = process.env.EXPECTED_SHA;
           const healthUrl = process.env.PORTAL_HEALTH_URL;
           if (!/^[0-9a-f]{40}$/u.test(expected || '')) throw new Error('EXPECTED_SHA is not a full commit SHA');
           const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+          // Lot 301 : un runtime plus récent que EXPECTED_SHA (notes empilées, déploiements en file)
+          // est une production correcte, pas un échec. On accepte l'égalité ou la descendance sur main.
+          function acceptableSha(runtime) {
+            if (runtime === expected) return 'exact';
+            if (!/^[0-9a-f]{40}$/u.test(runtime || '')) return null;
+            try {
+              execSync('git fetch --quiet origin main', { stdio: 'pipe' });
+              execSync(`git cat-file -e ${runtime}^{commit}`, { stdio: 'pipe' });
+              execSync(`git merge-base --is-ancestor ${expected} ${runtime}`, { stdio: 'pipe' });
+              return 'newer';
+            } catch { return null; }
+          }
           let last = 'no response';
           // Issue #301 : la production converge vers main qui, lui, peut avoir avancé depuis le déclenchement.
           // On accepte donc le SHA attendu OU un descendant (compare GitHub : identical/ahead). Jamais un ancêtre.
@@ -81,11 +104,16 @@ jobs:
               const health = await response.json();
               last = `HTTP ${response.status}; sha=${health.runtimeSha ?? 'missing'}; db=${health.databaseEngine ?? 'missing'}; smtp=${health.emailTransport ?? 'missing'}`;
               console.log(`attempt ${attempt}: ${last}`);
+<<<<<<< HEAD
               const healthy =
+=======
+              const shaMode = (
+>>>>>>> origin/main
                 response.status === 200 &&
                 health.status === 'ok' &&
                 health.mode === 'production' &&
                 health.databaseEngine === 'postgres' &&
+<<<<<<< HEAD
                 health.emailTransport === 'smtp';
               // Les contrôles 401 valent pour n'importe quel SHA sain : on les passe dès la première réponse saine
               // (un 401 manquant échoue le run immédiatement, même si la convergence n'est pas finie).
@@ -93,6 +121,21 @@ jobs:
               if (healthy && await runsExpectedOrNewer(health.runtimeSha)) {
                 if (!anonymousChecked) await checkAnonymous();
                 console.log(`LIVE_PROOF_OK sha=${health.runtimeSha} expected=${expected} databaseEngine=postgres emailTransport=smtp anonymous=401`);
+=======
+                health.emailTransport === 'smtp'
+              ) ? acceptableSha(health.runtimeSha) : null;
+              if (shaMode) {
+                for (const endpoint of ['/api/me', '/api/cases']) {
+                  const check = await fetch(new URL(endpoint, healthUrl), {
+                    redirect: 'manual',
+                    signal: AbortSignal.timeout(8000),
+                    headers: { 'cache-control': 'no-cache', 'user-agent': 'besoinavocat-live-proof/1' }
+                  });
+                  console.log(`${endpoint}: HTTP ${check.status}`);
+                  if (check.status !== 401) throw new Error(`${endpoint} must reject anonymous access with 401, got ${check.status}`);
+                }
+                console.log(`LIVE_PROOF_OK sha=${health.runtimeSha} (${shaMode === 'exact' ? 'exact main' : `descendant de ${expected}`}) databaseEngine=postgres emailTransport=smtp anonymous=401`);
+>>>>>>> origin/main
                 process.exit(0);
               }
             } catch (error) {
@@ -101,7 +144,7 @@ jobs:
             }
             await sleep(10000);
           }
-          throw new Error(`LIVE proof did not converge to exact main: ${last}`);
+          throw new Error(`LIVE proof did not converge to main (ni égal ni descendant de ${expected}): ${last}`);
           NODE
 
   postgres-backups:

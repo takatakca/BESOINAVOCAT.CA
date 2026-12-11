@@ -29,6 +29,8 @@ import { createSecurityActivity } from './lib/security-activity.mjs';
 import { calendarFeedConfiguration, createCalendarFeed } from './lib/calendar-feed.mjs';
 import { createSignatures } from './lib/signatures.mjs';
 import { NOTICE_KINDS, caseAudience, createNotifications, notificationConfiguration } from './lib/notifications.mjs';
+import { authEmailConfiguration, createAuthEmail } from './lib/auth-email.mjs';
+import { sendSmtp } from './lib/smtp.mjs';
 import { welcomeOfferConfiguration } from './lib/welcome-offer.mjs';
 import { createWebPush } from './lib/web-push.mjs';
 import { createCanlii } from './lib/canlii.mjs';
@@ -338,6 +340,7 @@ export function createApp({
   pushFetch = globalThis.fetch,
   researchFetch = globalThis.fetch,
   assistantFetch = globalThis.fetch,
+  authEmailSmtpSend = sendSmtp,
   clock = Date.now,
 } = {}) {
   const config = identityConfiguration(env);
@@ -436,6 +439,8 @@ export function createApp({
   // créé le code promotionnel dans Stripe (le paiement accepte déjà les codes) et posé ces deux variables.
   const welcomeOffer = welcomeOfferConfiguration(env);
   const notifications = createNotifications({ db: store.db, audit: store.audit, config: notificationConfiguration(env), smtpSend: notificationSmtpSend, clock, log: message => console.warn(message) });
+  // D-060 : expéditeur de code propre au produit, entièrement inactif tant que le secret signé n'est pas posé.
+  const authEmail = createAuthEmail({ config: authEmailConfiguration(env), smtpSend: authEmailSmtpSend, clock, log: message => console.warn(message) });
   // Email notices never delay or fail the action that caused them.
   const push = createWebPush({ db: store.db, audit: store.audit, origin: notificationConfiguration(env).origin, fetch: pushFetch, clock, env, log: message => console.warn(message) });
   // Avis d'un événement de dossier : courriel (si l'adresse est confirmée) et appareils inscrits (Web Push, D-047).
@@ -505,7 +510,7 @@ export function createApp({
     }
     // Lot 97 : pendant le relais, /api/health répond toujours 200 (le proxy de Coolify ne s'en sert pas pour retirer
     // l'ancien conteneur; un 503 ne faisait qu'ajouter des erreurs visibles). `draining: true` le signale.
-    if (path === '/api/health' && method === 'GET') return json(res, 200, { status: 'ok', ...(draining ? { draining: true } : {}), mode: 'production', databaseEngine: store.db.engine, runtimeSha: typeof env.SOURCE_COMMIT === 'string' && /^[0-9a-f]{40}$/u.test(env.SOURCE_COMMIT) ? env.SOURCE_COMMIT : null, identityConfigured, loginConfigured, emailCodeConfigured, intakeConfigured: intake.configured, apiKeysConfigured: apiKeys.configured, assistantConfigured: await assistant.configured(), lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays }, clientSignup: emailCodeConfigured || googleConfigured, googleSignIn: googleConfigured, connectorsReady: await integrations.engineReady(), connectors: await integrations.configuredProviders(), telephonyConfigured: await telephony.configured(), publicLine: await telephony.publicLine(), amazonBilling: await amazonBilling.configured(), amazonSandbox: await amazonBilling.sandbox(), emailTransport: await notifications.transport(), welcomeOffer });
+    if (path === '/api/health' && method === 'GET') return json(res, 200, { status: 'ok', ...(draining ? { draining: true } : {}), mode: 'production', databaseEngine: store.db.engine, runtimeSha: typeof env.SOURCE_COMMIT === 'string' && /^[0-9a-f]{40}$/u.test(env.SOURCE_COMMIT) ? env.SOURCE_COMMIT : null, identityConfigured, loginConfigured, emailCodeConfigured, intakeConfigured: intake.configured, apiKeysConfigured: apiKeys.configured, assistantConfigured: await assistant.configured(), lawyerSpace: { url: '/avocat', trialDays: accounts.config.trialDays }, clientSignup: emailCodeConfigured || googleConfigured, googleSignIn: googleConfigured, connectorsReady: await integrations.engineReady(), connectors: await integrations.configuredProviders(), telephonyConfigured: await telephony.configured(), publicLine: await telephony.publicLine(), amazonBilling: await amazonBilling.configured(), amazonSandbox: await amazonBilling.sandbox(), emailTransport: await notifications.transport(), welcomeOffer, codeEmailSender: authEmail.ready ? 'product' : 'identity' });
     // Annuaire public : nom du cabinet, ville et palier seulement — jamais une coordonnée (lib/firms-directory.mjs).
     if (path === '/api/firms' && method === 'GET') return json(res, 200, await firmsDirectory.publicDirectory());
     // Public price grid (lib/pricing.mjs): no account state, readable before sign-in.
@@ -602,6 +607,19 @@ export function createApp({
         res.setHeader('Content-Length', body.length);
         return res.end(method === 'HEAD' ? undefined : body);
       } catch { throw new HttpError(404, 'NOT_FOUND', 'Page introuvable.'); }
+    }
+
+    // D-060 : hook signé de l'identité TAKATAK. Sans secret valide, cette route n'existe pas.
+    if (path === '/api/auth/email-hook') {
+      if (!authEmail.enabled) throw new HttpError(404, 'NOT_FOUND', 'Ressource introuvable.');
+      if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Méthode non autorisée.');
+      if (url.search) throw invalid('Paramètre URL non autorisé.');
+      if (webhooksInFlight >= MAX_CONCURRENT_WEBHOOKS) { res.setHeader('Retry-After', '1'); throw new HttpError(429, 'WEBHOOK_BUSY', 'Réessayez dans un instant.'); }
+      webhooksInFlight++;
+      try {
+        const result = await authEmail.handle({ headers: req.headers, raw: await readWebhookBody(req) });
+        return json(res, result.status, result.body);
+      } finally { webhooksInFlight--; }
     }
 
     // Provider notifications carry no session: each is accepted only with the provider's valid signature.

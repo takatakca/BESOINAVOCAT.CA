@@ -58,13 +58,21 @@ function normalizeConfiguration(config) {
   }
   const persistent = Boolean(config.sessionDbPath || config.sessionKeyFile);
   if ((config.requirePersistent || process.env.NODE_ENV === 'production') && !persistent) return null;
-  if (persistent && (typeof config.sessionDbPath !== 'string' || !path.isAbsolute(config.sessionDbPath) ||
-      typeof config.sessionKeyFile !== 'string' || !path.isAbsolute(config.sessionKeyFile))) return null;
+  // Bascule PostgreSQL (correction du 11 décembre 2026) : quand la base PostgreSQL du portail est
+  // configurée, les sessions persistantes y vivent (lib/browser-session-store.mjs). Jusque-là
+  // l'adresse n'était jamais transmise au magasin : les sessions restaient dans le fichier SQLite
+  // alors que tout le reste était déjà dans PostgreSQL. La clé de session reste obligatoire. Le
+  // fichier SQLite devient facultatif; s'il est encore indiqué, ses sessions sont reprises une fois.
+  const databaseUrl = persistent && typeof config.databaseUrl === 'string' && config.databaseUrl ? config.databaseUrl : null;
+  const dbPathGiven = config.sessionDbPath !== undefined && config.sessionDbPath !== null && config.sessionDbPath !== '';
+  if (persistent && (typeof config.sessionKeyFile !== 'string' || !path.isAbsolute(config.sessionKeyFile))) return null;
+  if (persistent && (dbPathGiven || !databaseUrl) && (typeof config.sessionDbPath !== 'string' || !path.isAbsolute(config.sessionDbPath))) return null;
   return Object.freeze({ supabaseUrl, appOrigin, publishableKey: config.publishableKey, grantsFile, emailCodeEnabled: config.emailCodeEnabled === true,
     googleEnabled: config.googleEnabled === true,
     // D-060: active seulement quand le secret du hook produit est valide.
     productHint: config.productHint === true,
-    ...(persistent ? { sessionDbPath: path.resolve(config.sessionDbPath), sessionKeyFile: path.resolve(config.sessionKeyFile) } : {}),
+    ...(persistent ? { ...(dbPathGiven ? { sessionDbPath: path.resolve(config.sessionDbPath) } : {}), sessionKeyFile: path.resolve(config.sessionKeyFile),
+      ...(databaseUrl ? { databaseUrl } : {}) } : {}),
     requirePersistent: Boolean(config.requirePersistent) });
 }
 
@@ -73,6 +81,8 @@ export function browserSessionConfiguration(env = process.env) {
     publishableKey: env.TAKATAK_SUPABASE_PUBLISHABLE_KEY,
     grantsFile: env.BESOINAVOCAT_GRANTS_FILE, appOrigin: env.APP_ORIGIN,
     sessionDbPath: env.BESOINAVOCAT_SESSION_DB_PATH, sessionKeyFile: env.BESOINAVOCAT_SESSION_KEY_FILE,
+    // Même base que les dossiers (server.mjs : createStore({ databaseUrl: env.DATABASE_URL })).
+    databaseUrl: env.DATABASE_URL,
     requirePersistent: env.NODE_ENV === 'production', emailCodeEnabled: env.BESOINAVOCAT_EMAIL_OTP_ENABLED === 'true',
     googleEnabled: env.BESOINAVOCAT_GOOGLE_SIGNIN_ENABLED === 'true',
     productHint: Boolean(hookSecretKey(env.BESOINAVOCAT_AUTH_EMAIL_HOOK_SECRET)) });
@@ -363,6 +373,8 @@ export function createBrowserSessions({ config = browserSessionConfiguration(), 
   return Object.freeze({ configured: Boolean(settings && sessions), emailCodeConfigured: Boolean(settings && sessions && settings.emailCodeEnabled),
     googleConfigured: Boolean(settings && sessions && settings.googleEnabled), clearFlowCookie,
     login, requestEmailCode, verifyEmailCode, googleStart, googleCallback, resolve, logout, sessionKey,
+    // Où vivent réellement les sessions (« postgres », « sqlite » ou « memory ») : annoncé par /api/health.
+    sessionEngine: settings && sessions ? (sessions.engine ?? null) : null,
     assertMutation: req => assertBrowserMutation(req, settings?.appOrigin),
     clear: () => sessions?.close() });
 }

@@ -116,7 +116,7 @@ export async function readiness(env = process.env) {
           add('fail', 'login', 'Session store in PostgreSQL was created with another session key: sign-in answers 503. Restore the original key.');
         } else add('ok', 'login', 'Session store in PostgreSQL matches this origin and key.');
       } finally { await db.close(); }
-    } catch { add('warn', 'login', 'Session store in PostgreSQL could not be read (it is created on first start).'); }
+    } catch { add('warn', 'login', 'Session store in PostgreSQL could not be read (it is created on first sign-in).'); }
   } else if (sessionDb && existsSync(sessionDb) && supabaseUrl && appOrigin) {
     try {
       const db = openDb({ dbPath: sessionDb });

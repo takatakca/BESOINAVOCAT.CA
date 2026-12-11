@@ -6,10 +6,12 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
+import { createDatabase } from '../lib/db.mjs';
 import { reviewerDirectory } from '../lib/intake.mjs';
 import { apiKeyConfiguration } from '../lib/api-keys.mjs';
+import { telephonyConfiguration } from '../lib/telephony.mjs';
+import { AMAZON_SHARED_SECRET_NAME, amazonCatalog, amazonConfiguration } from '../lib/billing-amazon.mjs';
 
 function httpsOrigin(value) {
   if (typeof value !== 'string' || value.length > 300) return null;
@@ -21,9 +23,11 @@ function mode(file) { return statSync(file).mode & 0o777; }
 const octal = value => '0' + value.toString(8);
 const INTAKE_APP_ID = 0x4241494e; // the same marker lib/intake.mjs writes
 
-function readOnly(file) { return new DatabaseSync(file, { readOnly: true }); }
+// Opens the portal database (PostgreSQL when DATABASE_URL is set, the SQLite file otherwise).
+// The report only issues SELECTs, never writes.
+function openDb({ databaseUrl, dbPath }) { return createDatabase({ databaseUrl: databaseUrl ?? null, dbPath }); }
 
-export function readiness(env = process.env) {
+export async function readiness(env = process.env) {
   const items = [];
   const add = (level, area, message) => items.push({ level, area, message });
 
@@ -36,17 +40,28 @@ export function readiness(env = process.env) {
 
   // Cases: the corpus database and its files.
   const dbPath = env.DATABASE_PATH, blobDir = env.BLOB_DIR;
-  if (!dbPath || !existsSync(dbPath)) add('fail', 'cases', `Case database not found at DATABASE_PATH (${dbPath || 'unset'}).`);
+  if (env.DATABASE_URL) {
+    try {
+      const db = openDb({ databaseUrl: env.DATABASE_URL });
+      try {
+        const count = async sql => { try { return (await db.prepare(sql).get()).n; } catch { return null; } };
+        const cases = await count('SELECT count(*) AS n FROM cases'), members = await count('SELECT count(*) AS n FROM members'),
+          documents = await count('SELECT count(*) AS n FROM documents');
+        if (cases === null) add('fail', 'cases', 'PostgreSQL database has no cases table: wrong database?');
+        else add(cases > 0 ? 'ok' : 'warn', 'cases', `${cases} case(s), ${documents ?? 0} document(s), ${members ?? 0} membership(s) in PostgreSQL (DATABASE_URL).`);
+      } finally { await db.close(); }
+    } catch { add('fail', 'cases', 'PostgreSQL database at DATABASE_URL cannot be opened.'); }
+  } else if (!dbPath || !existsSync(dbPath)) add('fail', 'cases', `Case database not found at DATABASE_PATH (${dbPath || 'unset'}).`);
   else {
     try {
-      const db = readOnly(dbPath);
+      const db = openDb({ dbPath });
       try {
-        const count = sql => { try { return db.prepare(sql).get().n; } catch { return null; } };
-        const cases = count('SELECT count(*) AS n FROM cases'), members = count('SELECT count(*) AS n FROM members'),
-          documents = count('SELECT count(*) AS n FROM documents');
+        const count = async sql => { try { return (await db.prepare(sql).get()).n; } catch { return null; } };
+        const cases = await count('SELECT count(*) AS n FROM cases'), members = await count('SELECT count(*) AS n FROM members'),
+          documents = await count('SELECT count(*) AS n FROM documents');
         if (cases === null) add('fail', 'cases', `${dbPath} has no cases table: wrong file?`);
         else add(cases > 0 ? 'ok' : 'warn', 'cases', `${cases} case(s), ${documents ?? 0} document(s), ${members ?? 0} membership(s) in ${dbPath}.`);
-      } finally { db.close(); }
+      } finally { await db.close(); }
     } catch { add('fail', 'cases', `Case database at ${dbPath} cannot be opened read-only.`); }
   }
   if (!blobDir || !existsSync(blobDir)) add('fail', 'cases', `Document storage not found at BLOB_DIR (${blobDir || 'unset'}).`);
@@ -86,11 +101,27 @@ export function readiness(env = process.env) {
     bytes.fill(0);
     if (mode(keyFile) & 0o077) add('warn', 'login', `${keyFile} is ${octal(mode(keyFile))}; expected 0600.`);
   }
-  if (sessionDb && existsSync(sessionDb) && supabaseUrl && appOrigin) {
+  if (env.DATABASE_URL && supabaseUrl && appOrigin) {
+    // Sessions live in the portal database after the migration: same binding check, no file.
     try {
-      const db = readOnly(sessionDb);
+      const db = openDb({ databaseUrl: env.DATABASE_URL });
       try {
-        const meta = Object.fromEntries(db.prepare('SELECT name,value FROM ba_session_meta').all().map(row => [row.name, row.value]));
+        const meta = Object.fromEntries((await db.prepare('SELECT name,value FROM ba_session_meta').all()).map(row => [row.name, row.value]));
+        const expected = JSON.stringify([supabaseUrl, appOrigin]);
+        if (meta.binding && meta.binding !== expected) {
+          let origin = '';
+          try { origin = JSON.parse(meta.binding)[1]; } catch { /* unreadable binding */ }
+          add('fail', 'login', `Session store in PostgreSQL was created for ${origin || 'another origin'}, not ${appOrigin}: sign-in answers 503.`);
+        } else if (meta.key_fingerprint && fingerprint && meta.key_fingerprint !== fingerprint) {
+          add('fail', 'login', 'Session store in PostgreSQL was created with another session key: sign-in answers 503. Restore the original key.');
+        } else add('ok', 'login', 'Session store in PostgreSQL matches this origin and key.');
+      } finally { await db.close(); }
+    } catch { add('warn', 'login', 'Session store in PostgreSQL could not be read (it is created on first sign-in).'); }
+  } else if (sessionDb && existsSync(sessionDb) && supabaseUrl && appOrigin) {
+    try {
+      const db = openDb({ dbPath: sessionDb });
+      try {
+        const meta = Object.fromEntries((await db.prepare('SELECT name,value FROM ba_session_meta').all()).map(row => [row.name, row.value]));
         const expected = JSON.stringify([supabaseUrl, appOrigin]);
         if (meta.binding && meta.binding !== expected) {
           let origin = '';
@@ -100,10 +131,10 @@ export function readiness(env = process.env) {
         } else if (meta.key_fingerprint && fingerprint && meta.key_fingerprint !== fingerprint) {
           add('fail', 'login', `Session database ${sessionDb} was created with another session key: sign-in answers 503. Restore the original key or use a new session database file.`);
         } else add('ok', 'login', `Session database ${sessionDb} matches this origin and key.`);
-      } finally { db.close(); }
+      } finally { await db.close(); }
     } catch { add('warn', 'login', `Session database ${sessionDb} could not be read (it is created on first start).`); }
   } else if (sessionDb) add('ok', 'login', `Session database ${sessionDb} will be created on first sign-in.`);
-  else add('fail', 'login', 'BESOINAVOCAT_SESSION_DB_PATH is unset.');
+  else if (!env.DATABASE_URL) add('fail', 'login', 'BESOINAVOCAT_SESSION_DB_PATH is unset.');
 
   // Requests from the website (intake).
   let origins = null;
@@ -121,21 +152,37 @@ export function readiness(env = process.env) {
   if (!intakeDb) add('warn', 'requests', 'BESOINAVOCAT_INTAKE_DB_PATH is unset: no request is accepted and /demandes shows nothing.');
   else if (!existsSync(intakeDb)) add(existsSync(path.dirname(intakeDb)) ? 'ok' : 'fail', 'requests', existsSync(path.dirname(intakeDb))
     ? `Request database ${intakeDb} will be created at first start.` : `Request database directory ${path.dirname(intakeDb)} does not exist.`);
-  else {
+  else if (env.DATABASE_URL) {
+    // Requests live in the portal database after the migration: same queue count, no file.
     try {
-      const db = readOnly(intakeDb);
+      const db = openDb({ databaseUrl: env.DATABASE_URL });
       try {
-        const id = db.prepare('PRAGMA application_id').get().application_id;
-        const hasRequests = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ba_intakes'").get();
+        const hasRequests = await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ba_intakes'").get();
+        if (!hasRequests) add('fail', 'requests', 'PostgreSQL database has no ba_intakes table: the server refuses requests.');
+        else {
+          const counts = { received: 0, in_review: 0, contacted: 0, closed: 0, spam: 0 };
+          for (const row of await db.prepare(`SELECT COALESCE(r.status, 'received') AS status, COUNT(*) AS n FROM ba_intakes i
+            LEFT JOIN ba_intake_reviews r ON r.reference = i.reference GROUP BY 1`).all()) counts[row.status] = row.n;
+          const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+          add(counts.received ? 'warn' : 'ok', 'requests', `${total} request(s) in PostgreSQL (DATABASE_URL): ${counts.received} waiting, ${counts.in_review} in review, ${counts.contacted} contacted, ${counts.closed} closed, ${counts.spam} spam.`);
+        }
+      } finally { await db.close(); }
+    } catch { add('fail', 'requests', 'Request database in PostgreSQL cannot be opened.'); }
+  } else {
+    try {
+      const db = openDb({ dbPath: intakeDb });
+      try {
+        const id = (await db.prepare('PRAGMA application_id').get()).application_id;
+        const hasRequests = await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ba_intakes'").get();
         if (id !== INTAKE_APP_ID || !hasRequests) add('fail', 'requests', `${intakeDb} is not the request database (another application id or no ba_intakes table): the server refuses it and no request is accepted.`);
         else {
           const counts = { received: 0, in_review: 0, contacted: 0, closed: 0, spam: 0 };
-          for (const row of db.prepare(`SELECT COALESCE(r.status, 'received') AS status, COUNT(*) AS n FROM ba_intakes i
+          for (const row of await db.prepare(`SELECT COALESCE(r.status, 'received') AS status, COUNT(*) AS n FROM ba_intakes i
             LEFT JOIN ba_intake_reviews r ON r.reference = i.reference GROUP BY 1`).all()) counts[row.status] = row.n;
           const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
           add(counts.received ? 'warn' : 'ok', 'requests', `${total} request(s) in ${intakeDb}: ${counts.received} waiting, ${counts.in_review} in review, ${counts.contacted} contacted, ${counts.closed} closed, ${counts.spam} spam.`);
         }
-      } finally { db.close(); }
+      } finally { await db.close(); }
     } catch { add('fail', 'requests', `Request database ${intakeDb} cannot be opened read-only.`); }
   }
   if (env.BESOINAVOCAT_INTAKE_REQUEST_ENABLED === 'true') add('ok', 'requests', 'The detailed request form is open.');
@@ -147,6 +194,11 @@ export function readiness(env = process.env) {
   if (!Array.isArray(reviewers)) add('warn', 'requests', 'BESOINAVOCAT_INTAKE_REVIEWERS is not a JSON array: nobody can read received requests at /demandes.');
   else if (reviewers.length && !directory.length) add('fail', 'requests', 'BESOINAVOCAT_INTAKE_REVIEWERS has an invalid or duplicate entry (each one is a subject or {subject, name}, 32 at most): the server ignores the whole list and nobody can read received requests at /demandes.');
   else add(directory.length ? 'ok' : 'warn', 'requests', `${directory.length} team member(s) can read received requests at /demandes${directory.length ? ` (${directory.filter(entry => entry.name).length} with a display name)` : ''}.`);
+
+  // Service à la clientèle (lot 52) : les réviseurs des demandes répondent déjà; BESOINAVOCAT_SUPPORT_AGENTS en ajoute.
+  const supportAgents = reviewerDirectory(env.BESOINAVOCAT_SUPPORT_AGENTS);
+  if (env.BESOINAVOCAT_SUPPORT_AGENTS && !supportAgents.length) add('fail', 'support', 'BESOINAVOCAT_SUPPORT_AGENTS has an invalid entry (same format as BESOINAVOCAT_INTAKE_REVIEWERS): the server ignores the whole list.');
+  else add(supportAgents.length || directory.length ? 'ok' : 'warn', 'support', `${new Set([...supportAgents, ...directory].map(entry => entry.subject)).size} person(s) answer help requests (support queue in Réglages).`);
 
   // Platform API keys (site besoinavocat.ca, TAKATAK tools): optional; a malformed list disables every key.
   const apiKeys = apiKeyConfiguration(env);
@@ -168,10 +220,20 @@ export function readiness(env = process.env) {
   if (mimtMissing.length) add('warn', 'calls', `Phone calls are off: ${mimtMissing.join(' and ')} not set.`);
   else add('ok', 'calls', 'MIMT key and webhook secret are set (MIMT still checks their validity on the first call).');
   if (!env.BESOINAVOCAT_MIMT_PUBLIC_NUMBER) add('warn', 'calls', 'BESOINAVOCAT_MIMT_PUBLIC_NUMBER is not set: the public line does not ring the team.');
+  else if (telephonyConfiguration(env).publicNumberInvalid) add('fail', 'calls', 'BESOINAVOCAT_MIMT_PUBLIC_NUMBER is not a 10-digit Canadian or US number (expected form +1XXXXXXXXXX): the server ignores it and the public line does not ring the team.');
+  else add(mimtMissing.length ? 'warn' : 'ok', 'calls', mimtMissing.length ? 'BESOINAVOCAT_MIMT_PUBLIC_NUMBER is set but the MIMT key or webhook secret is missing: the public line stays off.' : 'Public number is set and valid. It is in service once MIMT accepts the team group on it with an active lawyer (/api/health then says publicLine: true); after changing the number, a team lawyer synchronizes the group in « Équipe ».');
   let team = [];
   try { team = JSON.parse(env.BESOINAVOCAT_TEAM_MEMBERS || '[]'); } catch { team = null; }
   if (!Array.isArray(team)) add('warn', 'calls', 'BESOINAVOCAT_TEAM_MEMBERS is not a JSON array of "tenantId/subject".');
   else add(team.length ? 'ok' : 'warn', 'calls', `${team.length} lawyer(s) answer the public line (BESOINAVOCAT_TEAM_MEMBERS).`);
+  // Amazon Appstore purchases of the native app (Receipt Verification Service). Names and counts only.
+  const amazon = amazonConfiguration(env);
+  if (!env[AMAZON_SHARED_SECRET_NAME]) add('warn', 'amazon', `${AMAZON_SHARED_SECRET_NAME} is not set: the Amazon app cannot sell Membre or Premium (the screen says purchases are not open yet).`);
+  else if (!amazon.configured) add('fail', 'amazon', `${AMAZON_SHARED_SECRET_NAME} is not usable (16 to 512 printable characters, no space): Amazon purchases stay closed.`);
+  else add('ok', 'amazon', `Amazon shared key is set. Console terms the portal recognizes: ${amazonCatalog().filter(term => term.withinCap).map(term => term.sku).join(', ')}.`);
+  if (env.BESOINAVOCAT_AMAZON_RVS_SANDBOX === 'true') add('warn', 'amazon', 'BESOINAVOCAT_AMAZON_RVS_SANDBOX is true: App Tester (test) receipts activate real plans. Remove it before the app is resubmitted to Amazon.');
+  else if (env.BESOINAVOCAT_AMAZON_RVS_SANDBOX) add('warn', 'amazon', 'BESOINAVOCAT_AMAZON_RVS_SANDBOX is set to something other than "true": it has no effect. Remove it.');
+
   if (!env.BESOINAVOCAT_TURN_URLS || !env.BESOINAVOCAT_TURN_SECRET)
     add('warn', 'video', 'No TURN relay (BESOINAVOCAT_TURN_URLS and BESOINAVOCAT_TURN_SECRET): video may fail on strict office or mobile networks.');
   else add('ok', 'video', 'TURN relay configured for video.');
@@ -188,7 +250,7 @@ export function report(items) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
-  const items = readiness();
+  const items = await readiness();
   console.log(report(items));
   process.exitCode = items.some(item => item.level === 'fail') ? 1 : 0;
 }

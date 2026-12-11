@@ -53,7 +53,7 @@ function browser() {
   const context = vm.createContext({ window: { MediaRecorder: Recorder, matchMedia: () => ({ matches: false }), confirm: () => true, setTimeout, clearTimeout, setInterval, clearInterval }, MediaRecorder: Recorder, document, navigator: { mediaDevices: { getUserMedia: () => media.promise } }, TextEncoder, TextDecoder, Blob, Response, DecompressionStream, URL, console });
   vm.runInContext(source, context);
   const api = context.window.BAWorkspace;
-  api.init({ icon: () => '', esc: s => s, caseId: () => 'case-a', canSave: () => true, isDemo: () => false, sourceLabel: () => 'Déclaration', bytes: () => '10 octets', fetchBlob: () => download.promise, save: (...args) => { saves.push(args); return h.saveHandler ? h.saveHandler(...args) : Promise.resolve({ id: 'saved', versionNumber: 2 }); }, notify: (...args) => notifications.push(args) });
+  api.init({ icon: () => '', esc: s => s, caseId: () => 'case-a', canSave: () => true, isDemo: () => false, sourceLabel: () => 'Déclaration', bytes: () => '10 octets', fetchBlob: () => download.promise, save: (...args) => { saves.push(args); return h.saveHandler ? h.saveHandler(...args) : Promise.resolve({ id: 'saved', versionNumber: 2 }); }, notify: async (...args) => (await notifications.push(args)) });
   const button = text => body.querySelectorAll('button').find(n => n.textContent === text);
   return Object.assign(h, { api, body, media, download, saves, button, document });
 }

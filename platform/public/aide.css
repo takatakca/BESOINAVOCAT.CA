@@ -22,3 +22,11 @@ ol, ul { padding-left: 1.3rem; }
 li { margin: 4px 0; }
 .lang { font-size: .85rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 footer { border-top: 1px solid var(--line); padding: 24px 0 40px; color: var(--muted); font-size: .9rem; }
+/* Lot 93 : page « Suspendre les courriels d’avis ». */
+.wrap form button { margin: 8px 0 16px; padding: 12px 20px; border: 0; border-radius: 999px; background: var(--wine); color: #fff; font: inherit; font-weight: 650; cursor: pointer; }
+.wrap form button:focus-visible { outline: 3px solid #d9b86c; outline-offset: 3px; }
+/* 8 décembre 2026 : sélecteur de langue FR/EN/ES toujours visible (HTML seul). Les pages non traduites mènent à l'accueil
+   du portail dans la langue choisie; la politique de confidentialité existe dans les trois langues. */
+.top nav.langs { gap: 4px; font-size: .8rem; }
+.langs a { display: inline-flex; align-items: center; min-height: 30px; padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); text-decoration: none; }
+.langs a[aria-current="page"] { background: var(--ink); border-color: var(--ink); color: #fff; }

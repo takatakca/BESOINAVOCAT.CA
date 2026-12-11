@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from 'node:crypto';
+import { toDatabase } from './db.mjs';
 import { HttpError, externalIdentifier, fields, identifier, invalid } from './validation.mjs';
 
 // Built-in video room of a case: browser-to-browser WebRTC (audio and video never pass through the portal), with the
@@ -35,6 +36,7 @@ export function createIceServers(config = iceConfiguration(), clock = Date.now) 
 }
 
 export function createVideoRooms({ db, access, audit, iceServers = async () => ({ iceServers: [], relay: false }), clock = Date.now }) {
+  db = toDatabase(db);
   if (!db || typeof access !== 'function' || typeof audit !== 'function') throw new Error('Video rooms require db, access and audit');
   db.exec(`
     CREATE TABLE IF NOT EXISTS video_rooms (
@@ -54,115 +56,112 @@ export function createVideoRooms({ db, access, audit, iceServers = async () => (
   `);
   const sql = query => db.prepare(query);
   const iso = (ms = clock()) => new Date(ms).toISOString();
-  const transaction = fn => {
-    db.exec('BEGIN IMMEDIATE');
-    try { const value = fn(); db.exec('COMMIT'); return value; } catch (error) { db.exec('ROLLBACK'); throw error; }
-  };
-  const openRoom = (user, caseId) => sql('SELECT * FROM video_rooms WHERE tenantId=? AND caseId=? AND endedAt IS NULL').get(user.tenantId, caseId);
-  function room(user, caseId, roomId) {
+  const transaction = fn => db.transaction(fn);
+  const openRoom = async (user, caseId) => await sql('SELECT * FROM video_rooms WHERE tenantId=? AND caseId=? AND endedAt IS NULL').get(user.tenantId, caseId);
+  async function room(user, caseId, roomId) {
     identifier(roomId);
-    const row = sql('SELECT * FROM video_rooms WHERE id=? AND tenantId=? AND caseId=?').get(roomId, user.tenantId, caseId);
+    const row = await sql('SELECT * FROM video_rooms WHERE id=? AND tenantId=? AND caseId=?').get(roomId, user.tenantId, caseId);
     if (!row || row.endedAt) throw missing();
     return row;
   }
-  const present = roomId => sql('SELECT * FROM video_presence WHERE roomId=? AND leftAt IS NULL AND lastSeenAt>?').all(roomId, iso(clock() - PRESENCE_MS));
-  const roleOf = (user, caseId, subject) => sql('SELECT role FROM members WHERE tenantId=? AND caseId=? AND subject=?').get(user.tenantId, caseId, subject)?.role || null;
-  const publicRoom = (user, row) => row ? { id: row.id, caseId: row.caseId, createdBy: row.createdBy, createdAt: row.createdAt,
-    participants: present(row.id).map(p => ({ subject: p.subject, role: roleOf(user, row.caseId, p.subject), joinedAt: p.joinedAt, self: p.subject === user.subject })) } : null;
+  const present = async roomId => await sql('SELECT * FROM video_presence WHERE roomId=? AND leftAt IS NULL AND lastSeenAt>?').all(roomId, iso(clock() - PRESENCE_MS));
+  const roleOf = async (user, caseId, subject) => (await sql('SELECT role FROM members WHERE tenantId=? AND caseId=? AND subject=?').get(user.tenantId, caseId, subject))?.role || null;
+  const publicRoom = async (user, row) => row ? { id: row.id, caseId: row.caseId, createdBy: row.createdBy, createdAt: row.createdAt,
+    participants: await Promise.all((await present(row.id)).map(async p => ({ subject: p.subject, role: await roleOf(user, row.caseId, p.subject), joinedAt: p.joinedAt, self: p.subject === user.subject }))) } : null;
 
-  function status(user, caseId) {
-    access(user, caseId);
-    return { room: publicRoom(user, openRoom(user, caseId)) };
+  async function status(user, caseId) {
+    await access(user, caseId);
+    return { room: await publicRoom(user, await openRoom(user, caseId)) };
   }
   function open(user, caseId) {
-    access(user, caseId);
-    return transaction(() => {
-      const existing = openRoom(user, caseId);
-      if (existing) return { room: publicRoom(user, existing), created: false };
+    return transaction(async () => {
+      await access(user, caseId);
+      const existing = await openRoom(user, caseId);
+      if (existing) return { room: await publicRoom(user, existing), created: false };
       const id = randomUUID();
-      sql('INSERT INTO video_rooms VALUES (?,?,?,?,?,NULL,NULL)').run(id, user.tenantId, caseId, user.subject, iso());
-      audit(user, caseId, 'video.room_opened', id, {});
-      return { room: publicRoom(user, openRoom(user, caseId)), created: true };
+      await sql('INSERT INTO video_rooms VALUES (?,?,?,?,?,NULL,NULL)').run(id, user.tenantId, caseId, user.subject, iso());
+      await audit(user, caseId, 'video.room_opened', id, {});
+      return { room: await publicRoom(user, await openRoom(user, caseId)), created: true };
     });
   }
   async function join(user, caseId, roomId) {
-    access(user, caseId);
-    const result = transaction(() => {
-      const row = room(user, caseId, roomId);
-      const others = present(row.id).filter(p => p.subject !== user.subject);
+    await access(user, caseId);
+    const result = await transaction(async () => {
+      const row = await room(user, caseId, roomId);
+      const others = (await present(row.id)).filter(p => p.subject !== user.subject);
       if (others.length >= MAX_PRESENT) throw new HttpError(409, 'ROOM_FULL', 'La salle compte déjà quatre personnes.');
-      const prior = sql('SELECT * FROM video_presence WHERE roomId=? AND subject=?').get(row.id, user.subject);
+      const prior = await sql('SELECT * FROM video_presence WHERE roomId=? AND subject=?').get(row.id, user.subject);
       const now = iso();
       const fresh = !prior || prior.leftAt || Date.parse(prior.lastSeenAt) < clock() - PRESENCE_MS;
-      if (!prior) sql('INSERT INTO video_presence VALUES (?,?,?,?,NULL,0)').run(row.id, user.subject, now, now);
-      else if (fresh) sql('UPDATE video_presence SET joinedAt=?,lastSeenAt=?,leftAt=NULL WHERE roomId=? AND subject=?').run(now, now, row.id, user.subject);
-      else sql('UPDATE video_presence SET lastSeenAt=? WHERE roomId=? AND subject=?').run(now, row.id, user.subject);
-      if (fresh) audit(user, caseId, 'video.joined', row.id, {});
-      const after = sql('SELECT COALESCE(MAX(seq),0) AS n FROM video_signals').get().n;
+      if (!prior) await sql('INSERT INTO video_presence VALUES (?,?,?,?,NULL,0)').run(row.id, user.subject, now, now);
+      else if (fresh) await sql('UPDATE video_presence SET joinedAt=?,lastSeenAt=?,leftAt=NULL WHERE roomId=? AND subject=?').run(now, now, row.id, user.subject);
+      else await sql('UPDATE video_presence SET lastSeenAt=? WHERE roomId=? AND subject=?').run(now, row.id, user.subject);
+      if (fresh) await audit(user, caseId, 'video.joined', row.id, {});
+      const after = (await sql('SELECT COALESCE(MAX(seq),0) AS n FROM video_signals').get()).n;
       // Stale messages addressed to a person who left are dropped when they come back.
-      sql('DELETE FROM video_signals WHERE roomId=? AND toSubject=?').run(row.id, user.subject);
-      return { room: publicRoom(user, row), after, self: user.subject };
+      await sql('DELETE FROM video_signals WHERE roomId=? AND toSubject=?').run(row.id, user.subject);
+      return { room: await publicRoom(user, row), after, self: user.subject };
     });
     return { ...result, ...(await iceServers()) };
   }
-  function signal(user, caseId, roomId, body) {
-    access(user, caseId);
+  async function signal(user, caseId, roomId, body) {
+    await access(user, caseId);
     fields(body, ['to', 'kind', 'payload'], ['to', 'kind', 'payload']);
     if (!externalIdentifier(body.to) || body.to === user.subject) throw invalid('Destinataire invalide.');
     if (!KINDS.includes(body.kind)) throw invalid('Type de message invalide.');
     if (typeof body.payload !== 'string' || Buffer.byteLength(body.payload) > MAX_SIGNAL_BYTES) throw invalid('Message trop volumineux.');
-    const row = room(user, caseId, roomId);
-    const people = present(row.id).map(p => p.subject);
+    const row = await room(user, caseId, roomId);
+    const people = (await present(row.id)).map(p => p.subject);
     if (!people.includes(user.subject)) throw new HttpError(409, 'NOT_IN_ROOM', 'Rejoignez d’abord la salle.');
     if (!people.includes(body.to)) throw new HttpError(409, 'PEER_GONE', 'Cette personne a quitté la salle.');
-    sql('INSERT INTO video_signals (roomId,fromSubject,toSubject,kind,payload,createdAt) VALUES (?,?,?,?,?,?)').run(row.id, user.subject, body.to, body.kind, body.payload, clock());
+    await sql('INSERT INTO video_signals (roomId,fromSubject,toSubject,kind,payload,createdAt) VALUES (?,?,?,?,?,?)').run(row.id, user.subject, body.to, body.kind, body.payload, clock());
     return { sent: true };
   }
-  function poll(user, caseId, roomId, body) {
-    access(user, caseId);
+  async function poll(user, caseId, roomId, body) {
+    await access(user, caseId);
     fields(body, ['after'], ['after']);
     if (!Number.isSafeInteger(body.after) || body.after < 0) throw invalid('Position invalide.');
-    const row = sql('SELECT * FROM video_rooms WHERE id=? AND tenantId=? AND caseId=?').get(identifier(roomId), user.tenantId, caseId);
+    const row = await sql('SELECT * FROM video_rooms WHERE id=? AND tenantId=? AND caseId=?').get(identifier(roomId), user.tenantId, caseId);
     if (!row) throw missing();
     if (row.endedAt) return { ended: true, signals: [], participants: [], after: body.after };
-    sql('UPDATE video_presence SET lastSeenAt=? WHERE roomId=? AND subject=? AND leftAt IS NULL').run(iso(), row.id, user.subject);
-    sql('DELETE FROM video_signals WHERE createdAt<?').run(clock() - SIGNAL_TTL_MS);
-    const signals = sql('SELECT seq, fromSubject, kind, payload FROM video_signals WHERE roomId=? AND toSubject=? AND seq>? ORDER BY seq LIMIT 100').all(row.id, user.subject, body.after);
-    return { ended: false, signals, after: signals.length ? signals.at(-1).seq : body.after, participants: publicRoom(user, row).participants };
+    await sql('UPDATE video_presence SET lastSeenAt=? WHERE roomId=? AND subject=? AND leftAt IS NULL').run(iso(), row.id, user.subject);
+    await sql('DELETE FROM video_signals WHERE createdAt<?').run(clock() - SIGNAL_TTL_MS);
+    const signals = await sql('SELECT seq, fromSubject, kind, payload FROM video_signals WHERE roomId=? AND toSubject=? AND seq>? ORDER BY seq LIMIT 100').all(row.id, user.subject, body.after);
+    return { ended: false, signals, after: signals.length ? signals.at(-1).seq : body.after, participants: (await publicRoom(user, row)).participants };
   }
-  function leave(user, caseId, roomId) {
-    access(user, caseId); identifier(roomId);
-    return transaction(() => {
-      const prior = sql('SELECT p.* FROM video_presence p JOIN video_rooms r ON r.id=p.roomId WHERE p.roomId=? AND p.subject=? AND r.tenantId=? AND r.caseId=?').get(roomId, user.subject, user.tenantId, caseId);
+  async function leave(user, caseId, roomId) {
+    await access(user, caseId); identifier(roomId);
+    return transaction(async () => {
+      const prior = await sql('SELECT p.* FROM video_presence p JOIN video_rooms r ON r.id=p.roomId WHERE p.roomId=? AND p.subject=? AND r.tenantId=? AND r.caseId=?').get(roomId, user.subject, user.tenantId, caseId);
       if (!prior || prior.leftAt) return { left: true, seconds: 0 };
       const seconds = Math.max(0, Math.floor((clock() - Date.parse(prior.joinedAt)) / 1000));
-      sql('UPDATE video_presence SET leftAt=?,totalSeconds=totalSeconds+? WHERE roomId=? AND subject=?').run(iso(), seconds, roomId, user.subject);
-      audit(user, caseId, 'video.left', roomId, { seconds, durationSource: 'portal_server_clock' });
+      await sql('UPDATE video_presence SET leftAt=?,totalSeconds=totalSeconds+? WHERE roomId=? AND subject=?').run(iso(), seconds, roomId, user.subject);
+      await audit(user, caseId, 'video.left', roomId, { seconds, durationSource: 'portal_server_clock' });
       return { left: true, seconds };
     });
   }
-  function end(user, caseId, roomId) {
-    access(user, caseId, MANAGERS);
-    return transaction(() => {
-      const row = room(user, caseId, roomId);
+  async function end(user, caseId, roomId) {
+    await access(user, caseId, MANAGERS);
+    return transaction(async () => {
+      const row = await room(user, caseId, roomId);
       const now = clock();
-      for (const p of sql('SELECT * FROM video_presence WHERE roomId=? AND leftAt IS NULL').all(row.id)) {
+      for (const p of await sql('SELECT * FROM video_presence WHERE roomId=? AND leftAt IS NULL').all(row.id)) {
         const seconds = Math.max(0, Math.floor((Math.min(now, Date.parse(p.lastSeenAt) + PRESENCE_MS) - Date.parse(p.joinedAt)) / 1000));
-        sql('UPDATE video_presence SET leftAt=?,totalSeconds=totalSeconds+? WHERE roomId=? AND subject=?').run(iso(now), seconds, row.id, p.subject);
+        await sql('UPDATE video_presence SET leftAt=?,totalSeconds=totalSeconds+? WHERE roomId=? AND subject=?').run(iso(now), seconds, row.id, p.subject);
       }
-      sql('UPDATE video_rooms SET endedAt=?,endedBy=? WHERE id=?').run(iso(now), user.subject, row.id);
-      sql('DELETE FROM video_signals WHERE roomId=?').run(row.id);
-      const attendance = sql('SELECT subject, totalSeconds FROM video_presence WHERE roomId=?').all(row.id).map(r => ({ ...r }));
-      audit(user, caseId, 'video.room_ended', row.id, { attendance, durationSource: 'portal_server_clock' });
+      await sql('UPDATE video_rooms SET endedAt=?,endedBy=? WHERE id=?').run(iso(now), user.subject, row.id);
+      await sql('DELETE FROM video_signals WHERE roomId=?').run(row.id);
+      const attendance = (await sql('SELECT subject, totalSeconds FROM video_presence WHERE roomId=?').all(row.id)).map(r => ({ ...r }));
+      await audit(user, caseId, 'video.room_ended', row.id, { attendance, durationSource: 'portal_server_clock' });
       return { ended: true, attendance };
     });
   }
-  function history(user, caseId) {
-    access(user, caseId);
-    return sql('SELECT * FROM video_rooms WHERE tenantId=? AND caseId=? ORDER BY createdAt').all(user.tenantId, caseId).map(row => ({
+  async function history(user, caseId) {
+    await access(user, caseId);
+    return Promise.all((await sql('SELECT * FROM video_rooms WHERE tenantId=? AND caseId=? ORDER BY createdAt').all(user.tenantId, caseId)).map(async row => ({
       id: row.id, createdBy: row.createdBy, createdAt: row.createdAt, endedAt: row.endedAt,
-      attendance: sql('SELECT subject, joinedAt, leftAt, totalSeconds FROM video_presence WHERE roomId=? ORDER BY joinedAt').all(row.id).map(r => ({ ...r })),
-    }));
+      attendance: (await sql('SELECT subject, joinedAt, leftAt, totalSeconds FROM video_presence WHERE roomId=? ORDER BY joinedAt').all(row.id)).map(r => ({ ...r })),
+    })));
   }
   return Object.freeze({ status, open, join, signal, poll, leave, end, history });
 }

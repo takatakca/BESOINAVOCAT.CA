@@ -55,7 +55,7 @@
     var disabled = state.busy ? ' disabled' : '';
     var hero = '<div class="lawyer-hero"><span class="lawyer-trial-pill">14 jours gratuits · puis 3 600 $ par année</span><h1>Votre espace avocat sur BesoinAvocat.</h1><p>Les personnes préparent leur dossier sur la plateforme : domaine de droit, résumé, pièces. Vous voyez les dossiers prêts dans vos domaines de pratique, vous acceptez ceux qui vous conviennent, puis les conditions du mandat se conviennent entre vous et votre client, dans le dossier. Essayez la plateforme pendant 14 jours sans rien payer : la carte est demandée à l’inscription, puis l’abonnement annuel (3 600 $) démarre automatiquement à la fin de l’essai, sauf si vous l’annulez avant. Au mois, c’est 450 $.</p></div>';
     if (!emailCode) {
-      return hero + '<section class="panel lawyer-split"><div><h2>Inscription bientôt disponible</h2><p>' + esc(state.health === null ? 'Le service du portail n’est pas joignable depuis cette page.' : 'La connexion par code courriel n’est pas encore activée sur ce portail. L’inscription des avocats s’ouvre dès qu’elle le sera.') + '</p><p class="lawyer-help">Vous avez déjà un compte ? <a href="./">Connectez-vous depuis l’espace de travail</a>.</p></div></section>';
+      return hero + '<section class="panel lawyer-split"><div><h2>Inscription momentanément indisponible</h2><p>' + esc(state.health === null ? 'Le service du portail n’est pas joignable depuis cette page.' : 'La connexion par code courriel n’est pas encore activée sur ce portail. L’inscription des avocats s’ouvre dès qu’elle le sera.') + '</p><p class="lawyer-help">Vous avez déjà un compte ? <a href="./">Connectez-vous depuis l’espace de travail</a>.</p></div></section>';
     }
     var signup, login;
     if (state.step === 'signup-code') {
@@ -91,7 +91,7 @@
           return '<div class="plan"><strong>' + esc(money(p.amountCents, p.currency)) + '</strong><small>par ' + (p.intervalCount > 1 ? p.intervalCount + ' ' : '') + esc({ week: 'semaine', month: 'mois', year: 'an', day: 'jour' }[p.interval] || p.interval) + ', taxes en sus · ' + (p.plan === 'yearly' ? 'annuel, payé d’avance' : p.plan === 'weekly' ? 'hebdomadaire' : 'mensuel') + '</small><button type="button" class="button' + (expired || (cardFirst && p.plan === 'yearly') ? '' : ' secondary') + ' small" data-action="checkout" data-plan="' + esc(p.plan) + '">' + (cardFirst ? 'Commencer mes 14 jours gratuits' : expired ? 'Choisir ce forfait' : 'S’abonner dès maintenant') + '</button></div>';
         }).join('') + '</div>' + (o.mode === 'test' ? '<p>Mode test de Stripe : aucun vrai paiement.</p>' : '');
       } else if (expired) {
-        plans = '<div class="callout warning"><p><strong>Paiement bientôt proposé ici</strong>L’abonnement par carte est en cours d’activation chez BesoinAvocat. Vos dossiers restent consultables; écrivez-nous pour poursuivre sans interruption.</p></div>';
+        plans = '<div class="callout warning"><p><strong>Aucun paiement demandé pour l’instant</strong>L’abonnement par carte est en cours d’activation chez BesoinAvocat. Vos dossiers restent consultables; écrivez-nous pour poursuivre sans interruption.</p></div>';
       } else {
         plans = '<p>À la fin de l’essai, un abonnement vous sera proposé ici. Rien ne sera facturé sans votre choix explicite.</p>';
       }
@@ -100,9 +100,9 @@
       return '<section class="panel trial-card">' + head + '<h2>Activez vos 14 jours gratuits</h2><p>Choisissez votre forfait et entrez votre carte chez Stripe. Rien n’est facturé pendant 14 jours; ensuite, l’abonnement choisi démarre automatiquement, sauf si vous l’annulez avant. BesoinAvocat ne voit jamais votre carte.</p>' + plans + '</section>';
     }
     if (expired) {
-      return '<section class="panel trial-card is-expired">' + head + '<h2>Essai terminé</h2><div class="trial-days">0<small>jour restant</small></div><div class="trial-bar"><span style="width:0%"></span></div><p>Votre essai gratuit de ' + esc(total) + ' jours s’est terminé le ' + esc(when(trial && trial.endsAt)) + '. Choisissez un abonnement pour rejoindre de nouveaux dossiers.</p>' + plans + '</section>';
+      return '<section class="panel trial-card is-expired">' + head + '<h2>Essai terminé</h2><div class="trial-days">0<small>jour restant</small></div><div class="trial-bar"><span data-pct="0"></span></div><p>Votre essai gratuit de ' + esc(total) + ' jours s’est terminé le ' + esc(when(trial && trial.endsAt)) + '. Choisissez un abonnement pour rejoindre de nouveaux dossiers.</p>' + plans + '</section>';
     }
-    return '<section class="panel trial-card">' + head + '<h2>Essai gratuit en cours</h2><div class="trial-days">' + esc(days) + '<small>' + (days === 1 ? 'jour restant' : 'jours restants') + ' sur ' + esc(total) + '</small></div><div class="trial-bar"><span style="width:' + pct + '%"></span></div><p>Gratuit jusqu’au ' + esc(when(trial && trial.endsAt)) + ', à 0 $, sans carte. Aucun prélèvement automatique à la fin : nous vous demanderons alors de choisir.</p>' + plans + '</section>';
+    return '<section class="panel trial-card">' + head + '<h2>Essai gratuit en cours</h2><div class="trial-days">' + esc(days) + '<small>' + (days === 1 ? 'jour restant' : 'jours restants') + ' sur ' + esc(total) + '</small></div><div class="trial-bar"><span data-pct="' + esc(pct) + '"></span></div><p>Gratuit jusqu’au ' + esc(when(trial && trial.endsAt)) + ', à 0 $, sans carte. Aucun prélèvement automatique à la fin : nous vous demanderons alors de choisir.</p>' + plans + '</section>';
   }
   function domainBoxes(selected, prefix) {
     var domains = (state.me && state.me.domains) || [];
@@ -126,6 +126,7 @@
     var m = state.me.membership && state.me.membership.membership, blocked = m && !m.active, r = state.ready;
     var body;
     if (blocked) body = '<div class="callout warning"><p><strong>Essai terminé</strong>Choisissez un abonnement pour voir et accepter de nouveaux dossiers.</p></div>';
+    else if (state.me.account && state.me.account.barStatus === 'rejected') body = '<p class="lawyer-help">Les dossiers prêts s’affichent de nouveau dès que votre numéro du Barreau est confirmé.</p>';
     else if (!r) body = '<p class="lawyer-help">Les dossiers prêts n’ont pas pu être chargés. Rechargez la page.</p>';
     else if (!r.cases.length) body = '<div class="empty-state"><h2>Aucun dossier prêt pour l’instant</h2><p>' + (r.domains.length ? 'Aucun dossier prêt dans vos domaines de pratique. Élargissez vos domaines dans « Mon profil » ou revenez plus tard.' : 'Dès qu’une personne déclare son dossier prêt, il apparaît ici.') + (r.total > r.cases.length ? ' ' + esc(r.total - r.cases.length) + ' dossier(s) prêt(s) dans d’autres domaines.' : '') + '</p></div>';
     else body = '<div class="ready-list">' + r.cases.map(function (c) {
@@ -142,22 +143,49 @@
   }
   function joinPanel() {
     var m = state.me.membership && state.me.membership.membership, blocked = m && !m.active;
-    return '<section class="panel"><div class="panel-heading"><div><h2>Rejoindre le dossier d’un client</h2><p>Votre client génère un code dans son dossier (bouton « Inviter un avocat ») et vous le remet. Le code vaut 14 jours et sert une seule fois.</p></div></div><div class="panel-body">' + (blocked ? '<div class="callout warning"><p><strong>Essai terminé</strong>Choisissez un abonnement pour rejoindre de nouveaux dossiers.</p></div>' : '') + '<form id="lawyer-join" class="join-form"><div><label for="join-code">Code d’invitation</label><input id="join-code" name="code" type="text" placeholder="AV-XXXX-XXXX" maxlength="14" autocomplete="off" spellcheck="false" required' + (state.busy || blocked ? ' disabled' : '') + '></div><button class="button" type="submit"' + (state.busy || blocked ? ' disabled' : '') + '>Rejoindre le dossier</button></form><p class="lawyer-help">En rejoignant, vous devenez l’avocat du dossier : vous voyez les pièces, les échanges, les échéances et les rendez-vous, et chaque consultation est journalisée.</p></div></section>';
+    return '<section class="panel"><div class="panel-heading"><div><h2>Rejoindre le dossier d’un client</h2><p>Votre client génère un lien d’invitation dans son dossier (bouton « Inviter un avocat ») et vous le remet : il vous fait entrer directement dans le dossier, sans compte, pièces consultables et téléchargeables en lecture seule, et rouvre le dossier pendant 14 jours. Saisir le code ici, une fois votre espace créé, vous rattache au dossier comme avocat.</p></div></div><div class="panel-body">' + (blocked ? '<div class="callout warning"><p><strong>Essai terminé</strong>Choisissez un abonnement pour rejoindre de nouveaux dossiers.</p></div>' : '') + '<form id="lawyer-join" class="join-form"><div><label for="join-code">Code d’invitation</label><input id="join-code" name="code" type="text" placeholder="AV-XXXX-XXXX" maxlength="14" autocomplete="off" spellcheck="false" required' + (state.busy || blocked ? ' disabled' : '') + '></div><button class="button" type="submit"' + (state.busy || blocked ? ' disabled' : '') + '>Rejoindre le dossier</button></form><p class="lawyer-help">En rejoignant, vous devenez l’avocat du dossier : vous voyez les pièces, les échanges, les échéances et les rendez-vous, et chaque consultation est journalisée.</p></div></section>';
+  }
+  // Lot 74 : l'avocat voit où en est la vérification de son numéro du Barreau par l'équipe.
+  function barLine(status) {
+    var text = { verified: 'Vérifié par l’équipe BesoinAvocat. Vos clients voient « Membre du Barreau vérifié ». Changer votre nom ou ce numéro relance la vérification.', pending: 'En attente de vérification par l’équipe BesoinAvocat.', rejected: 'Nous n’avons pas pu confirmer ce numéro. Corrigez-le puis enregistrez : il sera vérifié de nouveau.', missing: 'Ajoutez votre numéro : l’équipe le vérifie et vos clients voient « Membre du Barreau vérifié ».' }[status];
+    return text ? '<small class="bar-status" data-status="' + esc(status) + '">' + esc(text) + '</small>' : '';
+  }
+  // Lot 92 : l'avocat joint le service à la clientèle, l'aide et la page de sécurité depuis son espace, comme le client.
+  function helpCard() {
+    return '<section class="panel trial-card lawyer-help-card"><span class="eyebrow">AIDE ET SÉCURITÉ</span><h2>Une question, un doute ?</h2><p>Écrivez au service à la clientèle depuis le portail et suivez la réponse au même endroit. Un appel ou un message suspect se signale aussi là.</p><div class="lawyer-help-links"><a class="button secondary small" href="./#support">Écrire au service à la clientèle</a><a class="text-button" href="/aide">Centre d’aide</a><a class="text-button" href="/securite">Votre sécurité</a></div></section>';
+  }
+  function announcementCallout() {
+    var a = state.announcement;
+    if (!a || state.announcementHidden === a.id) return '';
+    return '<div class="callout' + (a.level === 'alerte' ? ' warning' : '') + ' lawyer-announcement" role="status"><p><strong>' + (a.level === 'alerte' ? 'Alerte de BesoinAvocat' : 'Avis de BesoinAvocat') + '</strong>' + esc(a.body) + '</p><button type="button" class="text-button" data-action="announcement-hide">Masquer</button></div>';
+  }
+  function barCallout() {
+    if (!state.me.account || state.me.account.barStatus !== 'rejected') return '';
+    return '<div class="callout warning"><p><strong>Numéro du Barreau non confirmé</strong>L’équipe BesoinAvocat n’a pas pu confirmer votre numéro de membre du Barreau. Vous gardez vos dossiers actuels, mais vous ne pouvez pas prendre de nouveaux dossiers. Corrigez le numéro dans « Mon profil » ou écrivez au service à la clientèle depuis le centre de commandement.</p></div>';
   }
   function profilePanel() {
     var a = state.me.account;
-    return '<section class="panel"><div class="panel-heading"><div><h2>Mon profil</h2><p>Ce que vos clients voient dans leur dossier, et les domaines dont vous acceptez les dossiers.</p></div></div><div class="panel-body"><form id="lawyer-profile" class="profile-grid"><div class="full"><label for="profile-name">Nom</label><input id="profile-name" name="name" type="text" maxlength="160" value="' + esc(a.name) + '" required></div><div><label for="profile-bar">N° du Barreau</label><input id="profile-bar" name="barNumber" type="text" maxlength="40" value="' + esc(a.barNumber) + '"></div><div><label for="profile-firm">Cabinet</label><input id="profile-firm" name="firm" type="text" maxlength="160" value="' + esc(a.firm) + '"></div>' + domainBoxes(a.domains, 'profile') + '<div class="full form-actions"><button class="button secondary small" type="submit">Enregistrer</button></div></form>' + (a.email ? '<p class="lawyer-help">Courriel du compte : ' + esc(a.email) + '</p>' : '') + '</div></section>';
+    return '<section class="panel"><div class="panel-heading"><div><h2>Mon profil</h2><p>Ce que vos clients voient dans leur dossier, et les domaines dont vous acceptez les dossiers.</p></div></div><div class="panel-body"><form id="lawyer-profile" class="profile-grid"><div class="full"><label for="profile-name">Nom</label><input id="profile-name" name="name" type="text" maxlength="160" value="' + esc(a.name) + '" required></div><div><label for="profile-bar">N° du Barreau</label><input id="profile-bar" name="barNumber" type="text" maxlength="40" value="' + esc(a.barNumber) + '">' + barLine(a.barStatus) + '</div><div><label for="profile-firm">Cabinet</label><input id="profile-firm" name="firm" type="text" maxlength="160" value="' + esc(a.firm) + '"></div>' + domainBoxes(a.domains, 'profile') + '<div class="full form-actions"><button class="button secondary small" type="submit">Enregistrer</button></div></form>' + (a.email ? '<p class="lawyer-help">Courriel du compte : ' + esc(a.email) + '</p>' : '') + '</div></section>';
   }
   function activatePanel() {
-    return '<div class="lawyer-hero"><span class="lawyer-trial-pill">14 jours gratuits · puis 3 600 $ par année</span><h1>Ouvrir votre espace avocat</h1><p>Vous êtes connecté. Indiquez votre nom pour ouvrir votre espace avocat et démarrer l’essai gratuit; vos dossiers actuels restent inchangés.</p></div><section class="panel lawyer-split"><div>' + noticeHtml() + '<form id="lawyer-activate" class="auth-form"><label for="activate-name">Votre nom</label><input id="activate-name" name="name" type="text" autocomplete="name" maxlength="160" required><div class="profile-grid"><div><label for="activate-bar">N° de membre du Barreau <span class="table-subtext">facultatif</span></label><input id="activate-bar" name="barNumber" type="text" maxlength="40"></div><div><label for="activate-firm">Cabinet <span class="table-subtext">facultatif</span></label><input id="activate-firm" name="firm" type="text" maxlength="160"></div></div><button class="button" type="submit"' + (state.busy ? ' disabled' : '') + '>Ouvrir mon espace avocat</button></form><small>Si vous êtes la personne cliente d’un dossier, vous n’avez pas besoin de cet espace : utilisez le centre de commandement et le bouton « Inviter un avocat » de votre dossier.</small></div><div><h2>Partager un dossier avec votre avocat</h2><p>Sans ouvrir d’espace avocat, vous pouvez déjà inviter l’avocat d’un de vos dossiers : il recevra un code à saisir ici.</p>' + (state.me.cases && state.me.cases.length ? '<div class="lawyer-cases" style="margin-top:12px">' + state.me.cases.map(function (c) { return '<article class="lawyer-case"><span class="case-symbol" aria-hidden="true">§</span><div><strong>' + esc(c.title) + '</strong><small><span class="role-badge" data-role="' + esc(c.role) + '">' + esc(ROLE[c.role] || c.role) + '</span>' + esc(c.reference || '') + '</small></div><div class="lawyer-case-actions"><button type="button" class="button secondary small" data-action="invite" data-case="' + esc(c.id) + '" data-title="' + esc(c.title) + '">Inviter un avocat</button></div></article>'; }).join('') + '</div>' : '<p class="lawyer-help">Aucun dossier n’est rattaché à votre compte pour l’instant.</p>') + '</div></section>';
+    return '<div class="lawyer-hero"><span class="lawyer-trial-pill">14 jours gratuits · puis 3 600 $ par année</span><h1>Ouvrir votre espace avocat</h1><p>Vous êtes connecté. Indiquez votre nom pour ouvrir votre espace avocat et démarrer l’essai gratuit; vos dossiers actuels restent inchangés.</p></div><section class="panel lawyer-split"><div>' + noticeHtml() + '<form id="lawyer-activate" class="auth-form"><label for="activate-name">Votre nom</label><input id="activate-name" name="name" type="text" autocomplete="name" maxlength="160" required><div class="profile-grid"><div><label for="activate-bar">N° de membre du Barreau <span class="table-subtext">facultatif</span></label><input id="activate-bar" name="barNumber" type="text" maxlength="40"></div><div><label for="activate-firm">Cabinet <span class="table-subtext">facultatif</span></label><input id="activate-firm" name="firm" type="text" maxlength="160"></div></div><button class="button" type="submit"' + (state.busy ? ' disabled' : '') + '>Ouvrir mon espace avocat</button></form><small>Si vous êtes la personne cliente d’un dossier, vous n’avez pas besoin de cet espace : utilisez le centre de commandement et le bouton « Inviter un avocat » de votre dossier.</small></div><div><h2>Partager un dossier avec votre avocat</h2><p>Sans ouvrir d’espace avocat, vous pouvez déjà inviter l’avocat d’un de vos dossiers : le lien que vous lui remettez ouvre le dossier directement, sans compte, pièces en lecture seule.</p>' + (state.me.cases && state.me.cases.length ? '<div class="lawyer-cases is-spaced">' + state.me.cases.map(function (c) { return '<article class="lawyer-case"><span class="case-symbol" aria-hidden="true">§</span><div><strong>' + esc(c.title) + '</strong><small><span class="role-badge" data-role="' + esc(c.role) + '">' + esc(ROLE[c.role] || c.role) + '</span>' + esc(c.reference || '') + '</small></div><div class="lawyer-case-actions"><button type="button" class="button secondary small" data-action="invite" data-case="' + esc(c.id) + '" data-title="' + esc(c.title) + '">Inviter un avocat</button></div></article>'; }).join('') + '</div>' : '<p class="lawyer-help">Aucun dossier n’est rattaché à votre compte pour l’instant.</p>') + '<section class="panel lawyer-join-pending"><div class="panel-heading"><div><h2>Vous avez un code d’invitation ?</h2><p>Collez-le ici : votre espace avocat s’ouvre avec le nom du formulaire ci-contre, puis vous rejoignez le dossier.</p></div></div><div class="panel-body"><form id="lawyer-join-pending" class="join-form"><div><label for="join-pending-code">Code d’invitation</label><input id="join-pending-code" name="code" type="text" placeholder="AV-XXXX-XXXX" maxlength="14" autocomplete="off" spellcheck="false" required' + (state.busy ? ' disabled' : '') + '></div><button class="button" type="submit"' + (state.busy ? ' disabled' : '') + '>Ouvrir mon espace et rejoindre le dossier</button></form><p class="lawyer-help">Sans code, ouvrez simplement votre espace avec le formulaire ci-contre : les dossiers prêts de vos domaines vous y attendent.</p></div></section></div></section>';
   }
   function signedIn() {
     if (!state.me.account) return activatePanel();
-    return '<div class="lawyer-hero"><span class="eyebrow">ESPACE AVOCAT</span><h1>Bonjour, ' + esc(state.me.account.name) + '.</h1><p>Les dossiers prêts dans vos domaines, vos dossiers, votre essai et vos domaines de pratique.</p></div><div class="lawyer-grid"><div class="lawyer-stack">' + readyPanel() + casesPanel() + joinPanel() + profilePanel() + '</div><div class="lawyer-stack">' + trialCard() + '<section class="panel trial-card"><span class="eyebrow">CENTRE DE COMMANDEMENT</span><h2>Travailler dans un dossier</h2><p>Pièces, recherche, échanges, échéances, rendez-vous, appels et visioconférence : tout se passe dans l’espace de travail, dossier par dossier.</p><a class="button" href="./">Ouvrir le centre de commandement</a></section></div></div>';
+    return '<div class="lawyer-hero"><span class="eyebrow">ESPACE AVOCAT</span><h1>Bonjour, ' + esc(state.me.account.name) + '.</h1><p>Les dossiers prêts dans vos domaines, vos dossiers, votre essai et vos domaines de pratique.</p></div><div class="lawyer-grid"><div class="lawyer-stack">' + announcementCallout() + barCallout() + readyPanel() + casesPanel() + joinPanel() + profilePanel() + '</div><div class="lawyer-stack">' + trialCard() + helpCard() + '<section class="panel trial-card"><span class="eyebrow">CENTRE DE COMMANDEMENT</span><h2>Travailler dans un dossier</h2><p>Pièces, recherche, échanges, échéances, rendez-vous, appels et visioconférence : tout se passe dans l’espace de travail, dossier par dossier.</p><a class="button" href="./">Ouvrir le centre de commandement</a></section></div></div>';
   }
 
   function render() {
     $('lawyer-content').innerHTML = state.me ? signedIn() : signedOut();
+    // Phase 2 : un invité qui arrive de /invitation?code=… retrouve son code déjà saisi dans « Rejoindre le
+    // dossier d’un client » — sans jamais l'écraser s'il a déjà tapé autre chose.
+    try {
+      var code = new URLSearchParams(window.location.search).get('code') || '';
+      var input = $('join-code') || $('join-pending-code');
+      if (input && !input.value && /^AV-[A-Z2-9]{4}-[A-Z2-9]{4}$/iu.test(code)) input.value = code.toUpperCase();
+    } catch (e) { /* adresse laissée telle quelle */ }
+    // CSP stricte (style-src 'self') : pas d'attribut style; la largeur de la barre d'essai passe par le CSSOM.
+    Array.prototype.forEach.call($('lawyer-content').querySelectorAll('[data-pct]'), function (bar) { bar.style.width = Math.max(0, Math.min(100, Number(bar.getAttribute('data-pct')) || 0)) + '%'; });
     $('lawyer-logout').hidden = !state.me;
     showState('');
   }
@@ -172,13 +200,20 @@
       renderInvite(caseId, title, list.invitations, null);
     } catch (error) { content.innerHTML = '<h2 id="lawyer-dialog-title">Inviter un avocat</h2><p class="lawyer-notice is-error">' + esc(error.message) + '</p><div class="form-actions"><button class="button secondary" type="button" data-action="close">Fermer</button></div>'; }
   }
+  // Phase 2 : le lien invité ouvre le dossier directement (/invitation?code=…), pièces en lecture seule, sans compte; le courriel part de la messagerie du client.
+  function guestLink(code) { return window.location.origin + '/invitation?code=' + encodeURIComponent(code); }
+  function inviteMailto(title, code) {
+    var subject = 'Invitation à voir mon dossier BesoinAvocat — ' + title;
+    var body = 'Bonjour,\n\nJe vous invite à voir mon dossier « ' + title + ' » sur BesoinAvocat, sans créer de compte :\n' + guestLink(code) + '\n\nLe lien vous fait entrer directement dans le dossier, sans inscription : vous pouvez consulter et télécharger les pièces en lecture seule. Il vaut 14 jours et rouvre le dossier sans compte pendant toute sa validité. La création d’un compte vous sera proposée après la consultation, jamais avant.\n\nMerci,';
+    return 'mailto:?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+  }
   function renderInvite(caseId, title, invitations, code) {
     var items = invitations.length ? '<ul class="invite-list">' + invitations.map(function (i) {
       var label = { open: 'Valide', used: 'Utilisée', revoked: 'Révoquée', expired: 'Expirée' }[i.status] || i.status;
       return '<li data-status="' + esc(i.status) + '"><span><span class="invite-status" data-status="' + esc(i.status) + '">' + esc(label) + '</span> <small>créée le ' + esc(when(i.createdAt, true)) + (i.status === 'open' ? ', valide jusqu’au ' + esc(when(i.expiresAt)) : i.usedAt ? ', acceptée le ' + esc(when(i.usedAt, true)) : '') + '</small></span>' + (i.status === 'open' ? '<button type="button" class="button secondary small" data-action="revoke" data-case="' + esc(caseId) + '" data-id="' + esc(i.id) + '" data-title="' + esc(title) + '">Révoquer</button>' : '') + '</li>';
     }).join('') + '</ul>' : '<p>Aucun code n’a encore été créé pour ce dossier.</p>';
-    $('lawyer-dialog-content').innerHTML = '<h2 id="lawyer-dialog-title">Inviter un avocat</h2><p>Dossier « ' + esc(title) + ' ». Remettez ce code à votre avocat : il le saisit dans son espace avocat et devient l’avocat du dossier. Le code vaut 14 jours et ne sert qu’une fois.</p>' +
-      (code ? '<div class="invite-code" id="invite-code">' + esc(code) + '</div><div class="form-actions" style="justify-content:flex-start;margin-top:0"><button type="button" class="button secondary small" data-action="copy" data-code="' + esc(code) + '">Copier le code</button></div><p>Ce code ne sera plus affiché : notez-le ou copiez-le maintenant.</p>' : '') +
+    $('lawyer-dialog-content').innerHTML = '<h2 id="lawyer-dialog-title">Inviter un avocat</h2><p>Dossier « ' + esc(title) + ' ». Remettez ce lien à votre avocat : il entre directement dans ce dossier, sans créer de compte, et peut consulter et télécharger les pièces en lecture seule. Le lien vaut 14 jours et rouvre le dossier sans inscription pendant toute sa validité. La création d’un compte lui est proposée après la consultation, jamais avant.</p>' +
+      (code ? '<div class="invite-code" id="invite-code">' + esc(code) + '</div><div class="form-actions is-start"><button type="button" class="button secondary small" data-action="copy" data-code="' + esc(code) + '">Copier le code</button><button type="button" class="button secondary small" data-action="copy-link" data-link="' + esc(guestLink(code)) + '">Copier le lien invité</button><a class="button secondary small" href="' + esc(inviteMailto(title, code)) + '">Écrire le courriel</a></div><p>Ce code ne sera plus affiché : notez-le ou copiez-le maintenant. Le lien ouvre le dossier directement, pièces comprises, sans compte ; le courriel s’ouvre dans votre messagerie : c’est vous qui l’envoyez.</p>' : '') +
       items + '<div class="form-actions"><button class="button secondary" type="button" data-action="close">Fermer</button><button class="button" type="button" data-action="create-invite" data-case="' + esc(caseId) + '" data-title="' + esc(title) + '">Créer un nouveau code</button></div>';
   }
 
@@ -190,7 +225,10 @@
       else throw error;
     }
     state.ready = null;
-    if (state.me && state.me.account) {
+    // Lot 81 : l'avis de service de l'équipe (lot 80) s'affiche aussi dans l'espace avocat.
+    state.announcement = null;
+    if (state.me) { try { state.announcement = (await api('/api/announcement')).announcement || null; } catch (error) { state.announcement = null; } }
+    if (state.me && state.me.account && state.me.account.barStatus !== 'rejected') {
       try { state.ready = await api('/api/lawyer/ready-cases'); }
       catch (error) { state.ready = null; /* 402 : essai terminé, le panneau le dit; autre erreur : message de rechargement */ }
     }
@@ -238,6 +276,18 @@
       } else if (form.id === 'lawyer-profile') {
         await api('/api/lawyer/profile', { method: 'POST', body: { name: v('name'), barNumber: v('barNumber'), firm: v('firm'), domains: checkedDomains(form) } });
         state.busy = false; await loadMe(); render(); toast('Profil enregistré.'); return;
+      } else if (form.id === 'lawyer-join-pending') {
+        // Phase 2 : l'avocat qui tient un code n'a pas d'espace avocat encore — on l'ouvre avec le nom du
+        // formulaire d'activation, puis on rejoint le dossier avec le code, sans étape intermédiaire.
+        var pendingCode = v('code');
+        var activateForm = document.getElementById('lawyer-activate');
+        var pendingName = activateForm && activateForm.elements.name ? String(activateForm.elements.name.value || '').trim() : '';
+        if (!pendingName) throw new Error('Indiquez votre nom dans le formulaire « Ouvrir votre espace avocat », puis collez votre code.');
+        await api('/api/lawyer/activate', { method: 'POST', body: { name: pendingName, barNumber: activateForm.elements.barNumber ? String(activateForm.elements.barNumber.value || '').trim() : '', firm: activateForm.elements.firm ? String(activateForm.elements.firm.value || '').trim() : '' } });
+        var pendingJoined = await api('/api/lawyer/join', { method: 'POST', body: { code: pendingCode } });
+        state.busy = false; await loadMe(); render();
+        toast(pendingJoined.alreadyMember ? 'Vous faisiez déjà partie du dossier « ' + pendingJoined.case.title + ' ».' : 'Votre espace avocat est ouvert et vous êtes maintenant l’avocat du dossier « ' + pendingJoined.case.title + ' ».');
+        return;
       } else if (form.id === 'lawyer-join') {
         var joined = await api('/api/lawyer/join', { method: 'POST', body: { code: v('code') } });
         state.busy = false; await loadMe(); render();
@@ -245,7 +295,7 @@
         return;
       }
     } catch (error) {
-      if (form.id === 'lawyer-join' || form.id === 'lawyer-profile') { state.busy = false; toast(error.message, true); return; }
+      if (form.id === 'lawyer-join' || form.id === 'lawyer-join-pending' || form.id === 'lawyer-profile') { state.busy = false; toast(error.message, true); return; }
       if (error.status === 401 && /verify/.test(form.id)) fail({ message: 'Code non valide ou expiré. Demandez un nouveau code si besoin.' });
       else fail(error, 'Une erreur est survenue.');
     }
@@ -257,6 +307,7 @@
     var action = button.dataset.action;
     try {
       if (action === 'restart') { state.step = 'choose'; state.notice = null; render(); }
+      else if (action === 'announcement-hide') { state.announcementHidden = state.announcement && state.announcement.id; render(); }
       else if (action === 'invite') await openInvite(button.dataset.case, button.dataset.title);
       else if (action === 'accept') {
         if (state.busy) return;
@@ -278,6 +329,8 @@
         toast('Invitation révoquée.');
       } else if (action === 'copy') {
         try { await navigator.clipboard.writeText(button.dataset.code); toast('Code copié.'); } catch (e) { toast('Copie impossible : notez le code affiché.', true); }
+      } else if (action === 'copy-link') {
+        try { await navigator.clipboard.writeText(button.dataset.link); toast('Lien invité copié.'); } catch (e) { toast('Copie impossible : copiez le lien depuis la barre d’adresse du dossier invité.', true); }
       } else if (action === 'close') { $('lawyer-dialog').close(); }
       else if (action === 'checkout') { var s = await api('/api/membership/checkout', { method: 'POST', body: { plan: button.dataset.plan } }); window.location.assign(s.url); }
       else if (action === 'portal') { var p = await api('/api/membership/portal', { method: 'POST', body: {} }); window.location.assign(p.url); }

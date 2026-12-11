@@ -114,10 +114,10 @@ test('CSV: delimiter detected, quotes kept, French Excel output with semicolons'
 test('the server serves the PDF.js files from public/vendor with a long cache, and office.js', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'besoinavocat-office-test-'));
   const app = createApp({ dbPath: join(directory, 'db.sqlite'), blobDir: join(directory, 'blobs'), authenticate: async () => null });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  t.after(async () => { await new Promise(resolve => app.close(resolve)); await rm(directory, { recursive: true, force: true }); });
-  const base = `http://127.0.0.1:${app.address().port}`;
+  t.after(async () => { await new Promise(async resolve => await app.close(resolve)); await rm(directory, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   for (const [path, type] of [['/vendor/pdfjs-6.5.438/pdf.min.mjs', /javascript/u], ['/vendor/pdfjs-6.5.438/pdf.worker.min.mjs', /javascript/u], ['/vendor/pdfjs-6.5.438/pdf_viewer.css', /text\/css/u], ['/vendor/pdfjs-6.5.438/images/cursor-editorInk.svg', /svg/u], ['/vendor/pdfjs-6.5.438/standard_fonts/LiberationSans-Regular.ttf', /font/u]]) {
     const response = await fetch(base + path);
     assert.equal(response.status, 200, path);
@@ -127,7 +127,7 @@ test('the server serves the PDF.js files from public/vendor with a long cache, a
   }
   const office = await fetch(`${base}/office.js`);
   assert.equal(office.status, 200);
-  assert.match(office.headers.get('cache-control'), /no-store/u);
+  assert.match(office.headers.get('cache-control'), /no-cache/u, 'lot 28: application files are revalidated (ETag), not stored blindly');
   for (const path of ['/vendor/', '/vendor/pdfjs-6.5.438/../../server.mjs', '/vendor/pdfjs-6.5.438/LICENSE']) assert.equal((await fetch(base + path)).status, 404, path);
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   assert.ok(html.indexOf('office.js') < html.indexOf('workspace.js'), 'office.js is loaded before workspace.js');

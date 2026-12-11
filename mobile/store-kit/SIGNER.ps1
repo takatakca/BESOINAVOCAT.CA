@@ -67,6 +67,38 @@ if (-not $storePass) {
 if (-not $keyPass) { $keyPass = $storePass }
 $env:TK_STORE_PASS = $storePass; $env:TK_KEY_PASS = $keyPass
 
+# 3 bis. Amazon : la clé publique de l'app (AppstoreAuthenticationKey.pem) reste sur ce PC. Elle n'est ni dans le dépôt
+# ni dans GitHub; elle est ajoutée ici à l'APK Amazon avant la signature. Son contenu n'est jamais affiché.
+# Cherchée dans ce dossier, puis dans un sous-dossier AMAZON de ce dossier ou d'un dossier parent (BESOINAVOCAT\AMAZON).
+$pemName = 'AppstoreAuthenticationKey.pem'
+$pem = $null
+$dir = Get-Item $here
+while ($dir -and -not $pem) {
+  foreach ($candidate in @((Join-Path $dir.FullName $pemName), (Join-Path (Join-Path $dir.FullName 'AMAZON') $pemName))) {
+    if (Test-Path -LiteralPath $candidate -PathType Leaf) { $pem = Get-Item -LiteralPath $candidate; break }
+  }
+  $dir = $dir.Parent
+}
+if (-not $pem) {
+  Add-Type -AssemblyName System.Windows.Forms
+  $dialog = New-Object System.Windows.Forms.OpenFileDialog
+  $dialog.Title = "Choisissez la clé publique Amazon de l'app ($pemName, dossier BESOINAVOCAT\AMAZON)"
+  $dialog.Filter = "Clé publique Amazon ($pemName)|$pemName"
+  if ($dialog.ShowDialog() -eq 'OK') { $pem = Get-Item -LiteralPath $dialog.FileName }
+}
+if (-not $pem) { Fail "La clé publique Amazon ($pemName) est introuvable. Copiez-la dans le dossier BESOINAVOCAT\AMAZON, puis recommencez." }
+if ($pem.Length -lt 100 -or $pem.Length -gt 16384) { Fail "Le fichier $pemName n'a pas la taille d'une clé publique. Téléchargez-le de nouveau dans la console Amazon." }
+$apkWithKey = Join-Path ([IO.Path]::GetTempPath()) ("$app-amazon-" + [guid]::NewGuid().ToString('N') + '.apk')
+Copy-Item -LiteralPath $apk.FullName -Destination $apkWithKey
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$zip = [IO.Compression.ZipFile]::Open($apkWithKey, [IO.Compression.ZipArchiveMode]::Update)
+try {
+  $old = $zip.GetEntry("assets/$pemName")
+  if ($old) { $old.Delete() }
+  [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $pem.FullName, "assets/$pemName", [IO.Compression.CompressionLevel]::Optimal) | Out-Null
+} finally { $zip.Dispose() }
+Say "Clé publique Amazon ajoutée à l'APK (contenu non affiché)."
+
 # 4. Signature.
 $playOut = Join-Path $here "$app-v2-google-play.aab"
 $amazonOut = Join-Path $here "$app-v2-amazon.apk"
@@ -74,8 +106,11 @@ Say 'Signature du fichier Google Play (.aab)...'
 & $jarsigner -keystore $ks.FullName -storepass:env TK_STORE_PASS -keypass:env TK_KEY_PASS -sigalg SHA256withRSA -digestalg SHA-256 -signedjar $playOut $aab.FullName $alias | Out-Null
 if ($LASTEXITCODE -ne 0) { Fail 'La signature du .aab a échoué. Vérifiez le mot de passe et l''alias.' }
 Say 'Signature du fichier Amazon (.apk)...'
-& $javaExe -jar (Join-Path $here 'apksigner.jar') sign --ks $ks.FullName --ks-key-alias $alias --ks-pass env:TK_STORE_PASS --key-pass env:TK_KEY_PASS --out $amazonOut $apk.FullName
-if ($LASTEXITCODE -ne 0) { Fail 'La signature du .apk a échoué. Vérifiez le mot de passe et l''alias.' }
+# apksigner retire l'ancienne signature et réaligne les fichiers non compressés (4 octets, bibliothèques à la page).
+& $javaExe -jar (Join-Path $here 'apksigner.jar') sign --ks $ks.FullName --ks-key-alias $alias --ks-pass env:TK_STORE_PASS --key-pass env:TK_KEY_PASS --out $amazonOut $apkWithKey
+$signed = $LASTEXITCODE
+Remove-Item -LiteralPath $apkWithKey -ErrorAction SilentlyContinue
+if ($signed -ne 0) { Fail 'La signature du .apk a échoué. Vérifiez le mot de passe et l''alias.' }
 & $javaExe -jar (Join-Path $here 'apksigner.jar') verify $amazonOut
 if ($LASTEXITCODE -ne 0) { Fail 'Le .apk signé ne passe pas la vérification.' }
 Remove-Item Env:TK_STORE_PASS, Env:TK_KEY_PASS -ErrorAction SilentlyContinue

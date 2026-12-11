@@ -49,12 +49,12 @@ OPTIONAL_TABLES = {
     "lawyer_memberships", "lawyer_membership_events",
     "lawyer_signups", "lawyer_accounts", "case_invitations",
     "client_signups", "client_accounts", "case_profiles", "client_pending_requests", "case_fiches",
-    "case_deadlines", "case_deadline_events",
+    "case_deadlines", "case_deadline_events", "case_call_keys", "support_tickets", "support_messages", "support_ratings", "support_announcements", "login_devices", "session_cutoffs", "csp_reports", "assistant_usage", "notification_tokens",
     "calendar_feeds", "signature_envelopes", "signature_envelope_events",
     "notification_contacts", "notification_log", "push_keys", "push_subscriptions", "push_log",
     "canlii_cache", "canlii_usage",
     "clio_matters", "clio_time_exports",
-    "billing_accounts", "billing_subscriptions", "billing_plugins", "billing_events",
+    "billing_accounts", "billing_subscriptions", "billing_plugins", "billing_events", "billing_store_receipts",
 }
 INTAKE_TABLES = {"ba_intake_meta", "ba_intakes", "ba_intake_limits", "ba_intake_reviews", "ba_intake_notes", "ba_intake_access", "ba_intake_assignments"}
 INTAKE_APP_ID = 0x4241494E  # must match APP_ID in lib/intake.mjs

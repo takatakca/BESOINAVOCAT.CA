@@ -16,9 +16,9 @@ async function freePort() {
   const { port } = probe.address(); await new Promise(resolve => probe.close(resolve)); return port;
 }
 
-test('the startup report is the readiness report, printed through the given logger, without any secret value', () => {
+test('the startup report is the readiness report, printed through the given logger, without any secret value', async () => {
   const lines = [];
-  startupReport({ NODE_ENV: 'test', TAKATAK_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_secretvalue', BESOINAVOCAT_SESSION_KEY_FILE: '/nonexistent/key' }, line => lines.push(line));
+  await startupReport({ NODE_ENV: 'test', TAKATAK_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_secretvalue', BESOINAVOCAT_SESSION_KEY_FILE: '/nonexistent/key' }, line => lines.push(line));
   assert.equal(lines.length, 1);
   assert.match(lines[0], /^Préparation au déploiement \(lecture seule\) :\n/u);
   assert.match(lines[0], /blocking item/u);
@@ -39,7 +39,7 @@ test('the real server prints the report once it listens and still serves /api/he
     child.once('exit', code => { clearTimeout(timer); reject(new Error(`server exited early (${code}):\n${out}`)); });
   });
   await started;
-  assert.match(out, /BESOINAVOCAT pilote : http:\/\/127\.0\.0\.1:/u);
+  assert.match(out, /BESOINAVOCAT portail : http:\/\/127\.0\.0\.1:/u);
   assert.match(out, /Préparation au déploiement \(lecture seule\) :/u);
   assert.match(out, /FAIL login +TAKATAK_SUPABASE_URL/u, 'without login settings the report names the blocker');
   assert.match(out, /blocking item\(s\)\./u);

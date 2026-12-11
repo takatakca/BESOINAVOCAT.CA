@@ -134,15 +134,15 @@ class BackupCorpusTests(unittest.TestCase):
           const store = createStore({dbPath:path.join(directory,'actual-platform.sqlite'),blobDir:path.join(directory,'actual-blobs')});
           const client={tenantId:'synthetic-backup-tenant',subject:'synthetic-client'};
           const owner={tenantId:client.tenantId,subject:'synthetic-owner'};
-          const item=store.createCase(client,{title:'Synthetic backup fixture',reference:'SYNTHETIC'});
-          store.provisionMembership({...owner,caseId:item.id,role:'owner'});
+          const item=await store.createCase(client,{title:'Synthetic backup fixture',reference:'SYNTHETIC'});
+          await store.provisionMembership({...owner,caseId:item.id,role:'owner'});
           let clock=Date.parse('2026-11-01T18:00:00Z');
           const api=createCommunications({db:store.db,access:store.access,audit:store.audit,clock:()=>clock,rates:{videoCentsPerMinute:100}});
-          const session=api.schedule(owner,item.id,{title:'Synthetic appointment',kind:'video',scheduledAt:'2026-11-01T18:00:00Z'},'synthetic-backup-session');
-          api.start(client,item.id,session.id); clock+=61000; api.end(client,item.id,session.id);
-          const usage=api.listUsage(client,item.id).entries[0];
-          api.approveUsage(owner,item.id,usage.id);
-          store.close();
+          const session=await api.schedule(owner,item.id,{title:'Synthetic appointment',kind:'video',scheduledAt:'2026-11-01T18:00:00Z'},'synthetic-backup-session');
+          await api.start(client,item.id,session.id); clock+=61000; await api.end(client,item.id,session.id);
+          const usage=(await api.listUsage(client,item.id)).entries[0];
+          await api.approveUsage(owner,item.id,usage.id);
+          await store.close();
           console.log(JSON.stringify({caseId:item.id,sessionId:session.id,usageId:usage.id}));
         """
         result = subprocess.run([node, "--input-type=module", "-e", script, str(PROJECT), str(self.root)], capture_output=True, text=True, timeout=30, check=False)
@@ -180,10 +180,10 @@ class BackupCorpusTests(unittest.TestCase):
           const {createIntegrations,integrationConfiguration} = await import(pathToFileURL(path.join(project,'platform/lib/integrations.mjs')));
           const store=createStore({dbPath:path.join(directory,'integrations.sqlite'),blobDir:path.join(directory,'integrations-blobs')});
           const owner={tenantId:'synthetic-integration-tenant',subject:'synthetic-owner'};
-          const item=store.createCase(owner,{title:'Synthetic integrations backup',reference:'SYNTHETIC'});
-          store.provisionMembership({...owner,caseId:item.id,role:'owner'});
+          const item=await store.createCase(owner,{title:'Synthetic integrations backup',reference:'SYNTHETIC'});
+          await store.provisionMembership({...owner,caseId:item.id,role:'owner'});
           const communications=createCommunications({db:store.db,access:store.access,audit:store.audit});
-          const appointment=communications.schedule(owner,item.id,{title:'Synthetic appointment',kind:'video',scheduledAt:'2026-11-01T18:00:00Z'},'synthetic-integrations-backup');
+          const appointment=await communications.schedule(owner,item.id,{title:'Synthetic appointment',kind:'video',scheduledAt:'2026-11-01T18:00:00Z'},'synthetic-integrations-backup');
           const keyFile=path.join(directory,'synthetic-integrations.key');
           writeFileSync(keyFile,randomBytes(32),{mode:0o600,flag:'wx'});
           const env={APP_ORIGIN:'https://portal.example.test',BESOINAVOCAT_INTEGRATIONS_KEY_FILE:keyFile,
@@ -196,14 +196,14 @@ class BackupCorpusTests(unittest.TestCase):
             throw new Error('Unexpected provider request in synthetic-only fixture');
           };
           const api=createIntegrations({db:store.db,access:store.access,audit:store.audit,config:integrationConfiguration(env),fetch});
-          const first=api.connect(owner,'zoom');
+          const first=await api.connect(owner,'zoom');
           await api.complete(owner,{state:new URL(first.authorizationUrl).searchParams.get('state'),code:'synthetic-code'});
-          api.connect(owner,'zoom'); // A pending, sealed authorization is part of the snapshot too.
+          await api.connect(owner,'zoom'); // A pending, sealed authorization is part of the snapshot too.
           await api.linkAppointment(owner,item.id,appointment.id,'zoom');
           const raw=Buffer.from(JSON.stringify({event:'synthetic.backup'}));
           const {createHmac}=await import('node:crypto');
-          api.webhook('docusign',{raw,headers:{'x-docusign-signature-1':createHmac('sha256',env.BESOINAVOCAT_DOCUSIGN_CONNECT_HMAC_KEY).update(raw).digest('base64')}});
-          store.close();
+          await api.webhook('docusign',{raw,headers:{'x-docusign-signature-1':createHmac('sha256',env.BESOINAVOCAT_DOCUSIGN_CONNECT_HMAC_KEY).update(raw).digest('base64')}});
+          await store.close();
         """
         result = subprocess.run([node, "--input-type=module", "-e", script, str(PROJECT), str(self.root)], capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -397,10 +397,10 @@ class BackupCorpusTests(unittest.TestCase):
           const app = createApp({dbPath:path.join(directory,'server.sqlite'),blobDir:path.join(directory,'server-blobs'),authenticate:async()=>null,env});
           if (!app.intake?.configured && !(await import('node:fs')).existsSync(path.join(directory,'intake.sqlite'))) throw new Error('intake database not created');
           const owner={tenantId:'synthetic-server-tenant',subject:'synthetic-owner',product:'besoinavocat',active:true};
-          const item=app.store.createCase(owner,{title:'Synthetic server backup',reference:'SYNTHETIC'});
-          app.store.addDocument(owner,item.id,documentInput({name:'note.txt',mimeType:'text/plain',contentBase64:Buffer.from('Pièce fictive.').toString('base64'),sourceType:'original',reviewStatus:'a_verifier',extractedText:'Réparation fictive.'}));
-          const found=app.store.searchStructured(owner,'reparation').results.length;
-          app.store.close();
+          const item=await app.store.createCase(owner,{title:'Synthetic server backup',reference:'SYNTHETIC'});
+          await app.store.addDocument(owner,item.id,documentInput({name:'note.txt',mimeType:'text/plain',contentBase64:Buffer.from('Pièce fictive.').toString('base64'),sourceType:'original',reviewStatus:'a_verifier',extractedText:'Réparation fictive.'}));
+          const found=(await app.store.searchStructured(owner,'reparation')).results.length;
+          await app.store.close();
           console.log(JSON.stringify({found}));
         """
         result = subprocess.run([node, "--input-type=module", "-e", script, str(PROJECT), str(self.root)], capture_output=True, text=True, timeout=60, check=False)

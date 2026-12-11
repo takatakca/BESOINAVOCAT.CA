@@ -9,13 +9,13 @@ import { createApp } from '../server.mjs';
 test('the portal is installable on every device: manifest, service worker, icons and offline page', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'besoinavocat-pwa-'));
   const app = createApp({ dbPath: join(directory, 'test.sqlite'), blobDir: join(directory, 'blobs'), env: {}, authenticate: async () => null });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
   t.after(async () => {
-    await new Promise((done, fail) => app.close(error => error ? fail(error) : done()));
+    await new Promise(async (done, fail) => await app.close(error => error ? fail(error) : done()));
     assert.equal(dirname(directory), resolve(tmpdir())); assert.ok(basename(directory).startsWith('besoinavocat-pwa-'));
     await rm(directory, { recursive: true, force: true });
   });
-  const base = `http://127.0.0.1:${app.address().port}`;
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   const manifestResponse = await fetch(`${base}/manifest.webmanifest`);
   assert.equal(manifestResponse.status, 200);
   assert.match(manifestResponse.headers.get('content-type'), /^application\/manifest\+json/u);
@@ -62,11 +62,11 @@ test('Google Play app: /.well-known/assetlinks.json is served only once a valid 
   for (const [env, status] of [[{}, 404], [{ BESOINAVOCAT_ANDROID_CERT_SHA256: fingerprint }, 200]]) {
     const directory = await mkdtemp(join(tmpdir(), 'besoinavocat-pwa-'));
     const app = createApp({ dbPath: join(directory, 'test.sqlite'), blobDir: join(directory, 'blobs'), env, authenticate: async () => null });
-    app.listen(0, '127.0.0.1'); await once(app, 'listening');
-    const response = await fetch(`http://127.0.0.1:${app.address().port}/.well-known/assetlinks.json`);
+    await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+    const response = await fetch(`http://127.0.0.1:${(await app.address()).port}/.well-known/assetlinks.json`);
     assert.equal(response.status, status);
     if (status === 200) assert.equal((await response.json())[0].target.sha256_cert_fingerprints[0], fingerprint);
-    await new Promise((done, fail) => app.close(error => error ? fail(error) : done()));
+    await new Promise(async (done, fail) => await app.close(error => error ? fail(error) : done()));
     await rm(directory, { recursive: true, force: true });
   }
 });
@@ -76,10 +76,10 @@ test('store screenshots listed in the manifest are served with their declared si
   assert.ok(manifest.screenshots.some(s => s.form_factor === 'wide') && manifest.screenshots.some(s => s.form_factor === 'narrow'));
   const directory = await mkdtemp(join(tmpdir(), 'besoinavocat-pwa-'));
   const app = createApp({ dbPath: join(directory, 'test.sqlite'), blobDir: join(directory, 'blobs'), env: {}, authenticate: async () => null });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
-  t.after(async () => { await new Promise((done, fail) => app.close(error => error ? fail(error) : done())); await rm(directory, { recursive: true, force: true }); });
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  t.after(async () => { await new Promise(async (done, fail) => await app.close(error => error ? fail(error) : done())); await rm(directory, { recursive: true, force: true }); });
   for (const shot of manifest.screenshots) {
-    const response = await fetch(`http://127.0.0.1:${app.address().port}${shot.src}`);
+    const response = await fetch(`http://127.0.0.1:${(await app.address()).port}${shot.src}`);
     assert.equal(response.status, 200, shot.src);
     const bytes = Buffer.from(await response.arrayBuffer());
     assert.equal(`${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}`, shot.sizes);
@@ -92,10 +92,10 @@ test('lot 15: every front-page card screenshot referenced by app.js is served by
   assert.ok(images.length >= 11, `front images referenced: ${images.join(', ')}`);
   const directory = await mkdtemp(join(tmpdir(), 'besoinavocat-pwa-'));
   const app = createApp({ dbPath: join(directory, 'test.sqlite'), blobDir: join(directory, 'blobs'), env: {}, authenticate: async () => null });
-  app.listen(0, '127.0.0.1'); await once(app, 'listening');
-  t.after(async () => { await new Promise((done, fail) => app.close(error => error ? fail(error) : done())); await rm(directory, { recursive: true, force: true }); });
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  t.after(async () => { await new Promise(async (done, fail) => await app.close(error => error ? fail(error) : done())); await rm(directory, { recursive: true, force: true }); });
   for (const name of images) {
-    const response = await fetch(`http://127.0.0.1:${app.address().port}/screenshots/front/${name}.png`);
+    const response = await fetch(`http://127.0.0.1:${(await app.address()).port}/screenshots/front/${name}.png`);
     assert.equal(response.status, 200, `/screenshots/front/${name}.png must be in the server's static map`);
     const bytes = Buffer.from(await response.arrayBuffer());
     assert.equal(`${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}`, '1440x900', name);
@@ -110,4 +110,28 @@ test('pwa.js offers TV remote navigation only on TVs or with ?tv=1', async () =>
   assert.match(source, /classList\.add\('tv-mode'\)/u);
   const css = await readFile(new URL('../public/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.tv-mode/u);
+});
+
+test('lot 28: public files carry an ETag and must be revalidated (no-cache), answer 304 when unchanged, and /vendor/ stays immutable; the service worker bypasses the browser cache', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'besoinavocat-pwa-'));
+  const app = createApp({ dbPath: join(directory, 'test.sqlite'), blobDir: join(directory, 'blobs'), env: {}, authenticate: async () => null });
+  await app.listen(0, '127.0.0.1'); await once(app, 'listening');
+  t.after(async () => { await new Promise(async (done, fail) => await app.close(error => error ? fail(error) : done())); await rm(directory, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
+  const first = await fetch(base + '/styles.css');
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('cache-control'), 'no-cache');
+  const etag = first.headers.get('etag');
+  assert.match(etag, /^"[A-Za-z0-9_-]{27}"$/u);
+  const again = await fetch(base + '/styles.css', { headers: { 'If-None-Match': etag } });
+  assert.equal(again.status, 304);
+  assert.equal((await again.text()).length, 0);
+  assert.equal((await fetch(base + '/styles.css', { headers: { 'If-None-Match': `W/${etag}` } })).status, 304, 'weak form accepted');
+  assert.equal((await fetch(base + '/styles.css', { headers: { 'If-None-Match': '"other"' } })).status, 200);
+  const js = await fetch(base + '/app.js');
+  assert.equal(js.headers.get('cache-control'), 'no-cache');
+  assert.notEqual(js.headers.get('etag'), etag, 'one fingerprint per file');
+  const source = await readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
+  assert.match(source, /fetch\(request, \{ cache: 'no-cache' \}\)/u, 'assets are revalidated against the server, not the HTTP cache');
+  assert.match(source, /besoinavocat-shell-v2/u);
 });

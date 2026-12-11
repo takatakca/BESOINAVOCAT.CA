@@ -185,6 +185,12 @@ Pas d'app développeur à créer : Notarius ouvre son API par entente de partena
 
 Documentation : [API CanLII](https://github.com/canlii/API_documentation/blob/master/EN.md).
 
+### Amazon — paiements intégrés Appstore (réceptions)
+
+1. L'application BesoinAvocat vend ses abonnements dans l'Amazon Appstore par l'API de paiements intégrés (IAP) d'Amazon — exigé depuis le rejet de l'Appstore du 1er décembre 2026 (paiements numériques sans l'API IAP d'Amazon).
+2. La « Shared Key » du compte développeur (Groupe TAKATAK / Quadro Holdings Ltée, valide pour tout le compte) sert à valider les reçus côté serveur. Phrase exacte d'Amazon : « The shared key is unique to your developer account. Utilize it to validate transactions outside of your app. »
+3. Variable : `BESOINAVOCAT_AMAZON_SHARED_SECRET` — posée dans Coolify (production) le 1er décembre 2026. La clé ne s'écrit jamais dans le dépôt.
+
 ## Vérifier avec un vrai compte (à faire après la configuration)
 
 Les tests du dépôt ne prouvent rien sur les vrais comptes. Pour chaque fournisseur configuré, l'avocat de test vérifie :
@@ -251,6 +257,7 @@ Le portail ne connaît les personnes que par leur identifiant : chacun qui veut 
 - Limites : au plus un avis par sorte, par dossier et par personne toutes les 10 minutes, et 20 par jour. Chaque envoi est consigné (sorte, dossier, statut), jamais le contenu (table `notification_log`). L'envoi ne retarde ni ne bloque l'action qui le cause.
 - Suspendre ou retirer l'adresse en tout temps (table `notification_contacts`, ajoutée à la sauvegarde avec `notification_log`).
 - Fournisseur : Resend (`POST https://api.resend.com/emails`). Coolify : `BESOINAVOCAT_EMAIL_PROVIDER=resend`, `BESOINAVOCAT_EMAIL_API_KEY`, `BESOINAVOCAT_EMAIL_FROM` (ex. `BesoinAvocat <avis@besoinavocat.ca>`, domaine vérifié chez Resend : enregistrements SPF et DKIM à ajouter dans la zone DNS, sans toucher aux MX), `APP_ORIGIN`.
+- **SMTP (consigne du propriétaire du 7 décembre 2026 : « courriel = SMTP seulement, jamais Resend »)** : `platform/lib/smtp.mjs`, sans module externe. Dès que `BESOINAVOCAT_SMTP_HOST`, `BESOINAVOCAT_SMTP_USER` et `BESOINAVOCAT_SMTP_PASSWORD` sont posés dans Coolify, les avis partent par SMTP et Resend n'est plus jamais appelé, même si ses variables restent (un SMTP à moitié posé n'envoie rien et ne retombe pas sur Resend). `BESOINAVOCAT_SMTP_PORT` vaut 465 par défaut (TLS direct); tout autre port exige STARTTLS avant l'authentification, et un serveur sans STARTTLS est refusé : le mot de passe ne part jamais en clair. `BESOINAVOCAT_EMAIL_FROM` reste l'expéditeur (`BesoinAvocat <avis@besoinavocat.ca>`), qui doit être la boîte SMTP elle-même ou une adresse qu'elle peut envoyer. `/api/health` dit `emailTransport` : `smtp`, `resend` ou `null`, jamais un identifiant. Boîte suggérée : `avis@besoinavocat.ca` créée dans le cPanel de MochaHost (serveur `mail.besoinavocat.ca`, port 465), sans toucher aux MX. Les courriels de connexion envoyés par Supabase ne passent pas par ici (Supabase est géré par le développeur du propriétaire).
 
 ## CanLII : vérifier une décision citée (lot 11, 2026-11-06)
 
@@ -288,3 +295,10 @@ Directive du propriétaire : chaque client du portail (avocat, cabinet) relie **
 Adresse de rappel unique, à inscrire chez chaque fournisseur : `https://portail.besoinavocat.ca/integrations/callback`. Réceptions : `https://portail.besoinavocat.ca/api/webhooks/{zoom,stripe,docusign,twilio}` et `https://portail.besoinavocat.ca/api/mimt/webhook`.
 
 Déploiement : le déploiement automatique du portail est désactivé; après la fusion, le technicien ajoute les variables dans Coolify et relance le déploiement à la main (`docs/COOLIFY.md`).
+
+## Lot 109 (1er décembre 2026) : aucun bac à sable devant les clients
+
+DocuSign et QuickBooks restent éteints tant que `BESOINAVOCAT_DOCUSIGN_ENVIRONMENT=production` et
+`BESOINAVOCAT_QUICKBOOKS_ENVIRONMENT=production` ne sont pas posés dans Coolify avec des clés de production.
+Les valeurs `demo` / `sandbox` ne servent plus qu'aux tests (`BESOINAVOCAT_ALLOW_SANDBOX_CONNECTORS=true`, jamais en production).
+La page d'accueil n'affiche une intégration que si `/api/health` l'annonce dans `connectors`.

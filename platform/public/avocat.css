@@ -105,3 +105,57 @@
 .domain-grid legend { padding: 0 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .domain-grid label { display: flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 500; color: var(--ink-2); margin: 0; }
 .domain-grid input { width: 15px; height: 15px; flex-shrink: 0; }
+
+/* Lot 74 : sans attribut style (CSP stricte) + état de la vérification du Barreau. */
+.lawyer-cases.is-spaced { margin-top: 12px; }
+.form-actions.is-start { justify-content: flex-start; margin-top: 0; }
+.bar-status { display: block; margin-top: 6px; font-size: .82rem; color: var(--muted); }
+.bar-status[data-status="verified"] { color: var(--green); }
+.bar-status[data-status="rejected"] { color: var(--amber); }
+
+/* Lot 75 : sur téléphone, l'en-tête passe sur deux lignes au lieu de couper « Fermer la session ». */
+@media (max-width: 560px) {
+  .lawyer-top { flex-wrap: wrap; padding: 12px 16px; gap: 10px; }
+  .lawyer-top-actions { width: 100%; justify-content: space-between; gap: 10px; }
+  .lawyer-top-actions .text-button { white-space: nowrap; }
+}
+
+/* Lot 81 : avis de service de l'équipe dans l'espace avocat. */
+.lawyer-announcement { display: flex; gap: 12px; align-items: flex-start; }
+.lawyer-announcement p { flex: 1; margin: 0; }
+.lawyer-announcement .text-button { white-space: nowrap; }
+
+/* Lot 83 : contraste AA de la marque sur le fond marine de l'en-tête avocat (les règles claires du portail la rendaient pâle). */
+.lawyer-top .brand-light { color: #c9d3e2; }
+.lawyer-top .brand small { color: #d9b86c; }
+/* Lot 92 : aide et sécurité dans l'espace avocat. */
+.lawyer-help-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; }
+.lawyer-foot-links a { color: var(--ink-2, #3b4556); }
+.lawyer-foot-links span { padding: 0 4px; }
+/* 8 décembre 2026 : sélecteur de langue FR/EN/ES (EN et ES mènent à l'accueil du portail traduit). */
+.langs { display: inline-flex; gap: 4px; font-size: .8rem; font-weight: 700; }
+.langs a { display: inline-flex; align-items: center; min-height: 30px; padding: 2px 9px; border: 1px solid rgb(255 255 255 / 35%); border-radius: 999px; color: #fff; text-decoration: none; }
+.langs a[aria-current="page"] { background: #fff; border-color: #fff; color: var(--navy); }
+@media (max-width: 560px) {
+  /* 8 décembre 2026 : avec le sélecteur de langue, les actions de l'en-tête passent à la ligne au lieu de déborder. */
+  .lawyer-top-actions { flex-wrap: wrap; row-gap: 8px; }
+}
+@media (max-width: 560px) {
+  /* 8 décembre 2026 : au téléphone, les boutons d'action passent à la ligne au lieu de sortir de l'écran à gauche
+     (« Accepter ce dossier » de la page d'invitation était coupé à 360 px). */
+  .lawyer .form-actions { flex-wrap: wrap; }
+  .lawyer .form-actions > .button { flex: 1 1 auto; justify-content: center; }
+}
+@media (max-width: 380px) {
+  /* 8 décembre 2026 : sur les plus petits téléphones (320 px), Barreau et cabinet l'un sous l'autre au lieu de déborder. */
+  .profile-grid { grid-template-columns: 1fr; }
+  .lawyer input, .lawyer select, .lawyer textarea { min-width: 0; max-width: 100%; }
+  .lawyer .panel > *, .lawyer .auth-form { min-width: 0; }
+  .lawyer .auth-form .button { white-space: normal; height: auto; min-height: 44px; text-align: center; }
+}
+
+/* Invitation invité : liste des pièces en lecture seule (accès direct sans compte). */
+.guest-documents { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: .5rem; }
+.guest-documents li { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; padding: .6rem .75rem; border: 1px solid var(--border, #ddd); border-radius: .5rem; }
+.guest-document-name { font-weight: 600; overflow-wrap: anywhere; }
+.guest-document-meta { opacity: .75; font-size: .9em; margin-inline-end: auto; }

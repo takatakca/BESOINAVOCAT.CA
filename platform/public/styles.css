@@ -376,6 +376,8 @@ dialog::backdrop { background: rgb(9 18 33 / 45%); backdrop-filter: blur(2px); }
 .workbar-icon { display: inline-flex; padding: 8px; border-radius: var(--r); background: var(--sunken); color: var(--navy-3); }
 .contact-card { padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow-1); }
 .contact-card h3 { margin-bottom: 2px; }
+.contact-who { margin: 2px 0 6px; }
+.contact-who strong { color: var(--ink); }
 .contact-card > p { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
 .contact-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13px; }
 .contact-row:first-of-type { border-top: 0; padding-top: 0; }
@@ -1032,6 +1034,14 @@ dialog::backdrop { background: rgb(15 23 42 / 32%); backdrop-filter: blur(3px); 
 .guide-quote { font-size: 14px; font-weight: 550; line-height: 1.55; color: var(--ink-2); }
 .guide-badge { margin: 10px 0 8px; }
 .guide-badge .badge { white-space: normal; border-radius: 8px; line-height: 1.45; padding: 4px 9px; }
+.assistant-form { display: grid; gap: 6px; margin: 10px 0; }
+.assistant-form label { font-weight: 600; font-size: 0.9rem; }
+.assistant-form textarea { width: 100%; resize: vertical; min-height: 64px; font: inherit; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: inherit; }
+.assistant-form .button { justify-self: start; }
+.assistant-form small, .assistant-answer small { color: var(--muted); font-size: 0.8rem; }
+.assistant-answer { margin: 8px 0; padding: 10px 12px; border-left: 3px solid var(--accent); border-radius: 8px; background: var(--sunken); }
+.assistant-answer p { margin: 4px 0; white-space: pre-wrap; }
+.assistant-error { color: var(--red); font-size: 0.9rem; }
 .guide-actions { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .guide-action { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); text-align: left; transition: border-color var(--fast), background var(--fast); }
 .guide-action:hover { border-color: var(--accent-line); background: #fbf8f2; }
@@ -1229,8 +1239,8 @@ dialog::backdrop { background: rgb(15 23 42 / 32%); backdrop-filter: blur(3px); 
 .span-all { grid-column: 1 / -1; }
 .live-panel .panel-body { display: grid; gap: 16px; }
 .live-block { display: grid; gap: 14px; }
-.live-block h3, .live-card h4 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1rem; color: var(--ink); }
-.live-block h3 svg, .live-card h4 svg { width: 18px; height: 18px; color: var(--accent); }
+.live-block h3, .live-card h4, .live-card h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1rem; color: var(--ink); }
+.live-block h3 svg, .live-card h4 svg, .live-card h3 svg { width: 18px; height: 18px; color: var(--accent); }
 .live-sub { margin: 18px 0 8px; font-size: .78rem; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
 .live-card { display: grid; gap: 8px; align-content: start; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow-1); }
 .live-card p { margin: 0; color: var(--ink-2); }
@@ -1536,7 +1546,6 @@ body.signed-out .app-shell { min-height: 100vh; }
 .help-item { text-decoration: none; color: inherit; }
 /* Fonctionnalités */
 .front-features, .front-integrations, .front-apps, .front-plans, .front-faq { padding-top: clamp(48px, 7vh, 88px); }
-.front-legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .front-state { display: inline-flex; align-items: center; gap: 6px; padding: 1px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 650; letter-spacing: .02em; white-space: nowrap; background: var(--sunken); color: var(--muted); }
 .front-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .front-state.live { background: var(--green-pale, #e6f3ec); color: var(--green-dark, #17603b); }
@@ -1813,3 +1822,181 @@ body.signed-out .app-shell { min-height: 100vh; }
 .demo-sample .table-wrap { width: 100%; }
 .demo-sample p { margin: 0; color: var(--ink-2); }
 .demo-preview .callout { margin-bottom: 0; }
+
+/* Lot 19 — chronologie du dossier */
+.timeline { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 18px; }
+.timeline-day > h3 { margin: 0 0 10px; font-size: .78rem; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+.timeline-day > ol { list-style: none; margin: 0; padding: 0 0 0 4px; display: grid; gap: 10px; position: relative; }
+.timeline-day > ol::before { content: ''; position: absolute; left: 11px; top: 8px; bottom: 8px; width: 2px; background: var(--line); border-radius: 2px; }
+.timeline-item { position: relative; display: grid; grid-template-columns: 16px 1fr; gap: 14px; align-items: start; }
+.timeline-dot { position: relative; z-index: 1; display: grid; place-items: center; width: 16px; height: 16px; margin-top: 14px; }
+.timeline-dot i { width: 10px; height: 10px; border-radius: 50%; background: var(--surface); border: 2px solid var(--line-strong); box-shadow: 0 0 0 3px var(--surface); }
+.timeline-item[data-tone="teal"] .timeline-dot i { border-color: var(--green-dark); background: var(--green-pale); }
+.timeline-item[data-tone="warning"] .timeline-dot i { border-color: var(--amber); background: var(--amber-bg); }
+.timeline-card { display: grid; gap: 6px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow-1); min-width: 0; }
+.timeline-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; font-size: 12px; color: var(--muted); }
+.timeline-type { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; font-size: 11px; color: var(--ink-2); }
+.timeline-type svg { width: 14px; height: 14px; color: var(--accent); }
+.timeline-title { margin: 0; font-size: 14.5px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
+.timeline-meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px; color: var(--muted); }
+.timeline-link { justify-self: start; font-size: 13px; }
+@media (max-width: 640px) { .timeline-item { grid-template-columns: 14px 1fr; gap: 10px; } .timeline-day > ol::before { left: 10px; } }
+
+/* Lot 21 — nouveautés par dossier (pièces et échanges non vus) */
+.ws-case-new { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--wine); color: #fff; font-size: 11px; font-weight: 700; margin-right: 4px; }
+.case-new { font-weight: 600; }
+.ws-cases > li { min-width: 0; } /* un titre long ne pousse plus la pastille hors de la colonne (élément de grille : min-width auto) */
+.overview-figure.overview-new { border-color: var(--wine); background: var(--wine); color: #fff; } /* lot 22 : nouveautés aussi dans la vue d'ensemble de l'accueil */
+.overview-figure.overview-new:hover { background: var(--wine-dark); }
+.overview-figure.overview-new strong { color: #fff; }
+/* Lot 24 — dates partagées avec le client sur son accueil */
+.client-next[data-tone="late"] { border-left-color: var(--wine); }
+.client-dates { padding: 14px 18px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.client-dates h3 { margin: 0 0 8px; font-size: .9rem; font-weight: 600; color: var(--ink-2); }
+.client-dates ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: .95rem; color: var(--ink); }
+.live-deadline p .table-subtext, .live-request .table-subtext.inline { display: inline; margin-top: 0; } /* lot 24b : « dans 3 j · visible par le client » reste sur la ligne de la date */
+
+/* Lot 26 : personnes du dossier sous le titre (puces : initiales, nom, rôle). */
+.ws-people { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.ws-person { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); min-width: 0; }
+.ws-person.is-self { border-color: var(--wine); }
+.ws-person-mark { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; font: 600 10px/1 var(--mono); letter-spacing: .04em; background: var(--wine-pale); color: var(--wine); }
+.ws-person > span:not(.ws-person-mark) { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.ws-person strong { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+.ws-person small { font-size: 11px; color: var(--muted); }
+
+/* Lot 36 — balayage téléphone (390 px) : la fiche contact et les encadrés ne débordent plus de l'écran. */
+.contact-row { flex-wrap: wrap; }
+.contact-row > .tile-actions, .contact-row > a.button { flex: 0 1 auto; max-width: 100%; }
+.contact-row > span.tile-actions { display: flex; }
+.callout { min-width: 0; max-width: 100%; }
+.callout p, .callout strong { min-width: 0; overflow-wrap: anywhere; }
+
+/* Lot 41 — « Ouvrir » depuis la chronologie : l'élément visé est souligné trois secondes, puis le trait s'efface. */
+.is-revealed { outline: 2px solid var(--wine); outline-offset: 4px; border-radius: 6px; animation: reveal-fade 3.2s ease forwards; }
+tr.is-revealed { outline-offset: -2px; }
+@keyframes reveal-fade { 0%, 55% { outline-color: var(--wine); } 100% { outline-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .is-revealed { animation: none; } }
+
+/* Lot 45 : premier pas d'une personne cliente sans dossier */
+.first-steps-panel { max-width: 720px; }
+.first-steps-list { list-style: none; margin: 0 0 20px; padding: 0; display: grid; gap: 14px; }
+.first-step { display: grid; grid-template-columns: 36px 1fr; gap: 14px; align-items: start; }
+.first-step-n { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--wine); color: var(--wine); font-weight: 600; }
+.first-step strong { display: block; margin-bottom: 2px; }
+.first-step p { margin: 0; color: var(--muted); }
+
+/* Lot 47 : accepter un dossier prêt depuis le tableau de bord */
+#ready-cases .queue-item { align-items: center; }
+.ready-brief { display: block; margin-top: 2px; color: var(--muted); }
+.accept-recap { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0 0 16px; }
+.accept-recap dt { color: var(--muted); font-weight: 600; }
+.accept-recap dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .accept-recap { grid-template-columns: 1fr; gap: 2px; } .accept-recap dd { margin-bottom: 8px; } }
+
+/* Lot 51 : vérifier qui appelle (code anti-usurpation et code QR). */
+.verify-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.verify-code { font-size: 2.1rem; letter-spacing: 0.12em; font-weight: 700; color: var(--ink); margin: 0; }
+.verify-qr-box { margin: 12px 0; display: grid; justify-items: center; gap: 6px; }
+.verify-qr { width: 220px; height: 220px; background: #fff; border-radius: 10px; border: 1px solid var(--line, #e3ddd3); }
+.verify-qr path, svg.verify-qr path { fill: #000; stroke: none; stroke-width: 0; }
+.verify-qr { shape-rendering: crispEdges; }
+.verify-qr-box figcaption { font-size: 0.85rem; color: var(--muted); text-align: center; max-width: 34ch; }
+
+/* Lot 52 : service à la clientèle. */
+.support-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.support-item { border: 1px solid var(--line, #e3ddd3); border-radius: 12px; background: var(--surface, #fff); overflow: hidden; }
+.support-head { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; background: none; border: 0; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.support-title { display: grid; gap: 2px; min-width: 0; }
+.support-title small { color: var(--muted); }
+.support-badges { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.support-thread { border-top: 1px solid var(--line, #e3ddd3); padding: 12px 14px; display: grid; gap: 10px; }
+.support-msgs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.support-msg { padding: 10px 12px; border-radius: 10px; background: var(--sunken); white-space: pre-wrap; }
+.support-msg.from-team { background: #eef4f0; border-left: 3px solid #2f7a52; }
+.support-msg p { margin: 0; }
+.support-msg .support-meta { font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+.support-msg.is-internal { background: #fff7e0; border-left: 3px dashed #8a6d1d; }
+.support-compose { margin-bottom: 14px; }
+.support-queue { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--line, #e3ddd3); }
+.support-blocks { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line, #e3ddd3); border-radius: 12px; background: var(--sunken, #f6f2ea); }
+.support-blocks summary { cursor: pointer; font-weight: 600; font-size: 13.5px; }
+.support-blocks .security-list { margin-top: 10px; }
+.support-queue h3 { margin: 0 0 4px; }
+@media (max-width: 560px) { .support-head { flex-direction: column; align-items: flex-start; } .support-badges { justify-content: flex-start; } }
+
+/* Lot 53 : sécurité de mon compte. */
+.security-h { font-size: 0.95rem; margin: 14px 0 6px; }
+.security-h:first-child { margin-top: 0; }
+.security-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.security-list li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: var(--sunken); }
+.security-list li > span:last-child { display: grid; gap: 2px; }
+.security-list small { color: var(--muted); }
+.security-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 7px; flex-shrink: 0; background: #2f7a52; }
+.security-dot[data-tone="late"] { background: var(--wine); }
+.security-ok { display: flex; gap: 8px; align-items: center; color: #17603b; margin: 0 0 10px; }
+
+/* Lot 58 : avocat vérifié au Barreau */
+.bar-verified { display: inline-flex; align-items: center; gap: .35rem; margin-left: .5rem; padding: .1rem .55rem; border-radius: 999px; background: #e8f3ec; color: #1f5d3a; font-size: .82rem; font-weight: 600; }
+.bar-verified svg { width: 14px; height: 14px; }
+.bar-pending { display: flex; width: fit-content; align-items: center; margin: .4rem 0 0; padding: .2rem .6rem; border-radius: 10px; background: var(--amber-bg); color: var(--amber); font-size: .82rem; font-weight: 600; }
+.security-list li .tile-actions { margin-left: auto; flex-wrap: wrap; }
+
+/* Lot 59 : avertissement anti-fraude sous un message reçu */
+.message-caution { display: flex; gap: .45rem; align-items: flex-start; margin: .45rem 0 0; padding: .5rem .65rem; border-radius: 10px; background: #fff6e5; color: #6b4a00; border: 1px solid #f1d9a6; font-size: .86rem; line-height: 1.4; }
+.message-caution svg { flex: none; width: 16px; height: 16px; margin-top: .1rem; }
+.message-report { display: inline-block; margin: .35rem 0 0; padding: .15rem 0; border: 0; background: none; color: var(--muted, #6b6b6b); font: inherit; font-size: .8rem; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.message-report:hover, .message-report:focus-visible { color: var(--wine, #7a2331); }
+
+/* Lot 61 : qui écrit, dans la file de soutien */
+.support-who { display: block; color: var(--muted, #5b6170); }
+
+/* Lot 64 : réponses rapides du service à la clientèle */
+.support-faq { margin: 0 0 1rem; padding: .75rem .9rem; border: 1px solid var(--line, #e4e0d6); border-radius: 12px; background: var(--surface-2, #faf8f2); }
+.support-faq-title { margin: 0 0 .4rem; font-weight: 700; }
+.support-faq details { border-top: 1px solid var(--line, #e4e0d6); padding: .45rem 0; }
+.support-faq details:first-of-type { border-top: 0; }
+.support-faq summary { cursor: pointer; font-weight: 600; }
+.support-faq details p { margin: .35rem 0 0; }
+/* Lot 68 : avis après une demande d'aide résolue. */
+.support-rating { margin: .75rem 0; padding: .75rem .85rem; border: 1px solid var(--line); border-radius: 10px; background: var(--sunken); }
+.support-rating p { margin: 0 0 .5rem; }
+.support-rating-done { display: flex; gap: .4rem; align-items: center; margin: .5rem 0; font-size: .9rem; }
+.support-rating-done svg { flex: none; width: 16px; height: 16px; }
+
+/* Lot 80 : avis de service publié par l'équipe BesoinAvocat. */
+.announcement-banner { display: flex; gap: 12px; align-items: flex-start; padding: 10px 32px; background: var(--navy, #13233d); color: #fff; font-size: 14px; line-height: 1.45; }
+.announcement-banner[hidden] { display: none; }
+.announcement-banner[data-level="alerte"] { background: var(--red-bg); color: var(--red); border-bottom: 1px solid #efc7cc; }
+.announcement-banner svg { width: 18px; height: 18px; flex: 0 0 auto; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.announcement-banner p { margin: 0; flex: 1; }
+.announcement-banner strong { display: block; font-weight: 650; }
+.announcement-banner .text-button { color: inherit; font-weight: 600; white-space: nowrap; }
+@media (max-width: 720px) { .announcement-banner { padding: 10px 16px; } }
+/* 7 décembre 2026 — fenêtre d'inscription de l'accueil (offre réelle des notes; rabais seulement si le serveur l'annonce). */
+.welcome-dialog { width: min(440px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--surface, #fffdf8); color: var(--ink); box-shadow: var(--shadow-3); }
+.welcome-dialog::backdrop { background: rgb(16 24 40 / 45%); }
+.welcome-dialog > div { position: relative; padding: 28px 26px 22px; }
+.welcome-dialog h2 { margin: 8px 0 10px; font-size: 22px; line-height: 1.25; }
+.welcome-dialog p { margin: 0 0 12px; line-height: 1.5; }
+.welcome-dialog .welcome-close { position: absolute; top: 12px; right: 12px; }
+.welcome-deal { padding: 10px 12px; border-radius: var(--r); background: var(--green-pale, #e6f3ec); color: var(--green-dark, #17603b); }
+.welcome-deal code { font-weight: 700; letter-spacing: .04em; }
+.welcome-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 8px; }
+.front-privacy-officer a { color: inherit; }
+@media (max-width: 400px) { .front-nav .front-logo { padding: 0; } .front-nav .front-logo img { height: 20px; } .front-lang { padding: 3px 6px; } .front-nav .button.subtle.small { padding: 6px 9px; } }
+@media (max-width: 350px) { .front-nav { flex-wrap: wrap; row-gap: 6px; } }
+
+/* 8 décembre 2026 (mission « Parcours et conformité ») : bulle d'aide discrète en bas à droite. Sur téléphone, un seul
+   bouton rond (le guide reste dans le menu d'aide); partout, la bulle s'efface quand elle recouvrirait un bouton ou un champ
+   (classe posée par app.js, helpDockAvoid). */
+.help-dock { transition: opacity .18s ease; }
+.help-dock.is-tucked { opacity: 0; pointer-events: none; }
+@media (max-width: 640px) {
+  .help-dock .guide-avatar { display: none; }
+  .help-fab { width: 46px; height: 46px; padding: 0; justify-content: center; animation: none; }
+  .help-fab .fab-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .help-dock { transition: none; } }
+.auth-purpose { margin: 2px 0 10px; font-size: 12.5px; line-height: 1.45; color: #4a5468; }
+.auth-purpose a { color: inherit; text-decoration: underline; }

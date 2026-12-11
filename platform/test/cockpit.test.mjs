@@ -11,7 +11,7 @@ import { CLIENT_PLANS, LAWYER_ACCESS, PLUGIN_ACTIVATION } from '../lib/pricing.m
 const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
-const exported = ['state', 'start', 'render', 'navigate', 'statusLights', 'workItems', 'activityEntries', 'openIntegrationModal', 'startTour', 'endTour', 'showTourStep', 'tutorialMemory', 'localResults', 'TOUR_STEPS', 'ACADEMY_URL', 'MIMT_STEPS', 'mimtMemory', 'instruments', 'guideMemory', 'helpMemory', 'GUIDE_TEXT', 'GUIDE_DISCLAIMER', 'workspaceView', 'wsMemory', 'caseSwitcher', 'casesOverview', 'loadOverview', 'loadCase'];
+const exported = ['state', 'start', 'render', 'navigate', 'statusLights', 'workItems', 'activityEntries', 'openIntegrationModal', 'startTour', 'endTour', 'showTourStep', 'tutorialMemory', 'localResults', 'TOUR_STEPS', 'ACADEMY_URL', 'MIMT_STEPS', 'mimtMemory', 'instruments', 'guideMemory', 'helpMemory', 'GUIDE_TEXT', 'GUIDE_DISCLAIMER', 'workspaceView', 'wsMemory', 'caseSwitcher', 'casesOverview', 'loadOverview', 'loadCase', 'personName'];
 assert.equal(source.split('  void start();').length, 2, 'The harness must replace exactly one bootstrap call.');
 
 function harness(demo = false, { hash = '', search = '' } = {}) {
@@ -46,6 +46,7 @@ function harness(demo = false, { hash = '', search = '' } = {}) {
   });
   vm.runInContext(source.replace('  void start();', `  globalThis.UI = { ${exported.join(',')} };`), context);
   h.ui = context.UI;
+  h.context = context;
   h.main = () => node('main-content').innerHTML;
   // A click on a fake button: dataset drives the handler; inModal mimics a button inside the pop-up.
   h.click = (dataset, { inModal = false, id = '' } = {}) => {
@@ -82,7 +83,7 @@ function signedIn(h, { role = 'lawyer', providers = [], health = { status: 'ok' 
 const chipOf = (html, label) => html.match(new RegExp(`<button type="button" class="chip[^"]*"[^>]*>(?:(?!</button>).)*${label}(?:(?!</button>).)*</button>`, 'su'))?.[0] || '';
 const keydown = (h, event) => { for (const fn of h.listeners.keydown) fn(event); };
 
-test('the cockpit home shows compact instruments from loaded data; unknown figures say « bientôt »', () => {
+test('the cockpit home shows compact instruments from loaded data; an instrument without a real figure is left out (lot 106)', () => {
   const h = harness();
   signedIn(h);
   h.ui.render();
@@ -93,12 +94,9 @@ test('the cockpit home shows compact instruments from loaded data; unknown figur
   assert.match(chipOf(html, 'Messages'), /<span class="chip-value">1<\/span>/u);
   assert.match(chipOf(html, 'Connexion'), /data-tone="ok"/u);
   assert.doesNotMatch(html, /Dossiers accessibles|data-clock|>Courriel</u, 'lot 9: no clock, dossier count or second light in the rail');
-  assert.equal((html.match(/<button type="button" class="chip[^>]*>/gu) || []).length, 8, 'eight instruments');
-  for (const label of ['Nouvelles demandes', 'Échéances · 7 jours']) {
-    const tile = chipOf(html, label);
-    assert.match(tile, /class="chip-soon">bientôt</u);
-    assert.doesNotMatch(tile, /chip-value/u, `${label} shows no invented number`);
-  }
+  assert.equal((html.match(/<button type="button" class="chip[^>]*>/gu) || []).length, 6, 'six instruments with real figures');
+  for (const label of ['Nouvelles demandes', 'Échéances · 7 jours']) assert.doesNotMatch(html, new RegExp(`chip-label[^>]*>${label}<`, 'u'), `${label} is left out instead of saying « bientôt »`);
+  assert.doesNotMatch(html, /bientôt/u, 'nothing says « bientôt »');
   assert.match(chipOf(html, 'Téléphonie MIMT'), /data-action="mimt-board"/u);
   for (const chip of html.match(/<button type="button" class="chip[^>]*>/gu)) assert.match(chip, /data-action="(cockpit-drawer|mimt-board)"/u, 'every instrument is a control');
   assert.match(html, /id="work-queue"/u); assert.match(html, /id="activity-feed"/u); assert.match(html, /id="cockpit-integrations"/u);
@@ -118,7 +116,7 @@ test('an instrument opens its content in the drawer under the bar, toggles, and 
   for (const name of ['bail-fictif.pdf', 'courriel-fictif.eml', 'photo-fictive.jpg']) assert.match(html, new RegExp(name.replace('.', '\\.'), 'u'));
   assert.match(chipOf(html, 'Pièces à vérifier'), /aria-expanded="true"/u);
   assert.ok(h.focused.includes('#cockpit-dials [data-panel="pieces"]'), 'focus stays on the instrument');
-  for (const [panel, expected] of [['temps', /Lecture fictive/u], ['rendezvous', /Rencontre fictive/u], ['messages', /Message fictif/u], ['dossiers', /cockpit-select-case" data-id="case-b"/u], ['etat', /Sauvegarde : inconnu/u], ['demandes', /bientôt/u]]) {
+  for (const [panel, expected] of [['temps', /Lecture fictive/u], ['rendezvous', /Rencontre fictive/u], ['messages', /Message fictif/u], ['dossiers', /cockpit-select-case" data-id="case-b"/u], ['etat', /Sauvegarde : non suivie ici/u], ['demandes', /réservées à l’équipe qui les examine/u]]) {
     h.click({ action: 'cockpit-drawer', panel });
     assert.match(h.main(), expected, panel);
   }
@@ -162,8 +160,8 @@ test('the work queue lists one line per item with a direct action, from the sele
   // A client cannot validate time: no validation line.
   const client = harness(); signedIn(client, { role: 'client' });
   assert.ok(!client.ui.workItems().some(item => item.title.startsWith('Temps à valider')));
-  // Without dossiers the queue proposes the first one, and the feed says it is empty.
-  const empty = harness(); signedIn(empty); Object.assign(empty.ui.state, { cases: [], detail: null, selectedId: null }); empty.ui.render();
+  // Without dossiers the queue proposes the first one to a lawyer, and the feed says it is empty (a new client sees the first steps, lot 45).
+  const empty = harness(); signedIn(empty); Object.assign(empty.ui.state, { cases: [], detail: null, selectedId: null, capabilities: { lawyerSpace: { account: true } } }); empty.ui.render();
   assert.match(empty.main(), /Créer votre premier dossier/u);
   assert.match(empty.main(), /Aucune activité enregistrée dans le dossier sélectionné/u);
 });
@@ -183,8 +181,8 @@ test('status lights never show green for what the portal cannot verify', () => {
   signedIn(h, { health: { status: 'ok', emailCodeConfigured: true } });
   const lights = Object.fromEntries(h.ui.statusLights().map(light => [light.id, light]));
   assert.equal(lights.connexion.tone, 'ok');
-  assert.equal(lights.courriel.tone, 'warn'); assert.match(lights.courriel.state, /non vérifiée/u);
-  assert.equal(lights.sauvegarde.tone, 'unknown'); assert.equal(lights.sauvegarde.state, 'inconnu');
+  assert.equal(lights.courriel.tone, 'warn'); assert.match(lights.courriel.state, /sans suivi de livraison/u);
+  assert.equal(lights.sauvegarde.tone, 'unknown'); assert.equal(lights.sauvegarde.state, 'non suivie ici');
   h.ui.state.health = {}; assert.equal(h.ui.statusLights()[1].state, 'inconnu');
   Object.assign(h.ui.state, { mode: 'signedout', health: null });
   assert.equal(h.ui.statusLights()[0].tone, 'bad');
@@ -201,12 +199,13 @@ test('calling and partner-lawyer tiles say « à raccorder » until MIMT Connect
   assert.doesNotMatch(html, /Appeler un avocat/u, 'the old placeholder tile is replaced by the MIMT card');
   assert.doesNotMatch(html, /href="tel:/u);
   assert.doesNotMatch(html, /Me [A-Z]|disponible maintenant|en ligne maintenant|★/u);
-  // No Academy address is documented: the link is a labelled placeholder, never an invented URL.
+  // No Academy address is documented: no link is shown anywhere, and none is invented.
   assert.equal(h.ui.ACADEMY_URL, '');
-  assert.doesNotMatch(html, /TAKATAK Academy/u, 'lot 9: the Academy placeholder left the home; it stays in the guided tour');
-  assert.match(source, /Formation TAKATAK Academy · lien à confirmer/u);
+  assert.doesNotMatch(html, /TAKATAK Academy/u, 'lot 9: the Academy placeholder left the home');
+  assert.doesNotMatch(source, /lien à confirmer/u, 'the Academy placeholder left the guided tour too');
   assert.doesNotMatch(html, /academy[^"]*\.(?:ca|com)/iu);
-  assert.match(index, /Assistant IA : bientôt/u);
+  assert.doesNotMatch(index, /bientôt/u, 'lot 106: no « bientôt » badge');
+  assert.match(index, /class="ia-badge" id="ia-badge"[^>]* hidden>/u, 'the AI badge stays hidden until the server offers the assistant');
   assert.doesNotMatch(source, /openai|anthropic|\/api\/ai\b|localStorage|sessionStorage/iu, 'no AI call and no browser storage in the portal script');
 });
 
@@ -233,12 +232,12 @@ test('integration pop-up: explains what is shared, then asks for consent before 
   await new Promise(resolve => setTimeout(resolve, 5));
   assert.deepEqual(JSON.parse(JSON.stringify(h.requests.map(request => [request.path, request.options.method]))), [['/api/integrations/zoom/connect', 'POST']]);
   assert.deepEqual(h.assigned, ['https://zoom.us/oauth/authorize?state=fictif']);
-  // Planned and unconfigured services say « bientôt » and offer no connection.
+  // Planned and unconfigured services say they are not offered, never « bientôt », and offer no connection.
   h.ui.openIntegrationModal('notarius');
-  assert.match(content.innerHTML, /Bientôt : cette intégration n’est pas encore réalisée/u);
+  assert.match(content.innerHTML, /Ce service n’est pas offert sur ce serveur/u);
   assert.doesNotMatch(content.innerHTML, /integration-connect/u);
   h.ui.openIntegrationModal('twilio');
-  assert.match(content.innerHTML, /Bientôt : l’accès développeur de ce service n’est pas encore configuré/u);
+  assert.match(content.innerHTML, /Ce service n’est pas offert sur ce serveur/u);
   assert.doesNotMatch(content.innerHTML, /integration-connect/u);
 });
 
@@ -470,7 +469,8 @@ test('BesoinAvocat guide: exact text, disclaimer, existing actions only, once pe
   assert.equal(h.ui.GUIDE_TEXT, '« Je suis là pour vous aider et vous guider. Pas vous conseiller, mais bien vous guider à préparer votre dossier pour votre avocat. »');
   assert.ok(html.includes(h.ui.GUIDE_DISCLAIMER));
   assert.match(h.ui.GUIDE_DISCLAIMER, /pas un cabinet d’avocats et ne donne aucun conseil juridique/u);
-  assert.match(html, /Assistant IA : réponses automatiques bientôt — aucun conseil juridique/u);
+  assert.match(html, /<span class="badge neutral">Aucun conseil juridique<\/span>/u, 'without the assistant, no promise is shown');
+  assert.doesNotMatch(html, /bientôt|assistant-form/u);
   assert.match(html, /<svg class="guide-robot large"[^>]*role="img"/u, 'original inline illustration');
   for (const control of ['data-action="tutorial-start"', 'data-action="upload"', 'data-view="messages"', 'data-view="communications"']) assert.ok(html.includes(control), control);
   assert.doesNotMatch(html, /<input|<textarea|<form/u, 'no free-text question box: nothing is sent to an AI');
@@ -507,7 +507,7 @@ test('desktop workspace: dossiers list, selected dossier stage with tabs, guide 
   assert.match(html, /id="work-queue"/u); assert.match(html, /id="activity-feed"/u);
   assert.match(html, /data-action="mimt-board"[^>]*>.*?à raccorder/su, 'calls come from MIMT only and say « à raccorder » until configured');
   assert.match(html, /class="ws-call team" data-view="equipe"/u);
-  assert.match(html, /IA bientôt/u, 'no AI answer is pretended');
+  assert.doesNotMatch(html, /IA bientôt|badge teal">IA</u, 'no AI badge while the server has no assistant');
   assert.ok(html.includes(h.ui.GUIDE_DISCLAIMER.replace(/’/gu, '&#39;').slice(0, 30)) || html.includes(h.ui.GUIDE_DISCLAIMER.slice(0, 30)));
   assert.match(html, /Rencontre fictive/u, 'upcoming meeting from the loaded dossier');
   assert.equal(h.requests.length, 0);
@@ -599,7 +599,7 @@ test('loadOverview fetches the other dossiers only, once per minute, and the ove
   assert.match(rowB, /data-action="open-case-view" data-id="case-b" data-section="documents"><strong class="mono">1<\/strong> à vérifier/u);
   assert.match(rowB, /data-section="messages"><strong class="mono">2<\/strong> messages/u);
   assert.match(rowB, /data-section="time"><strong class="mono">30 min<\/strong> temps soumis/u);
-  assert.match(rowB, /data-section="communications">/u, 'the next meeting is a link too');
+  assert.match(rowB, /data-section="communications" data-ref-kind="session" data-ref-id="[^"]+">/u, 'the next meeting is a link too, to the exact row (lot 44)');
   assert.match(html, /File de travail<\/h2><p>Dossier fictif A et 1 autre dossier<\/p>/u);
   const titles = h.ui.workItems().map(item => item.title);
   assert.ok(titles.some(title => title.startsWith('Chronomètre en cours · FICTIF-B')), titles.join(' | '));
@@ -837,7 +837,7 @@ test('lot 18 (replaces lot 11): the preview Réglages shows the account-settings
 // logo, mentions, robot guide et pop-up, captures, choix de langue FR/EN, fonctions, intégrations, applications,
 // forfaits, avocats. Rien d'inventé : pas de chiffres d'usage, pas d'avis, pas de nom d'avocat. Le parcours de
 // connexion et d'inscription (lot 12 et avant) ne change pas.
-const FRONT_HEALTH = { status: 'ok', loginConfigured: true, emailCodeConfigured: true, clientSignup: true, googleSignIn: true, lawyerSpace: { url: './avocat', trialDays: 14 } };
+const FRONT_HEALTH = { connectors: { zoom: true, microsoft365: true, clio: true, quickbooks: true }, status: 'ok', loginConfigured: true, emailCodeConfigured: true, clientSignup: true, googleSignIn: true, lawyerSpace: { url: './avocat', trialDays: 14 } };
 test('lot 13: the signed-out front page shows the logo, the promise, the sign-in card, screenshots, the guide, every feature group, integrations, apps, plans, the firms band, a FAQ and a footer', () => {
   const h = harness();
   h.ui.state.mode = 'signedout'; h.ui.state.health = { ...FRONT_HEALTH };
@@ -861,29 +861,26 @@ test('lot 13: the signed-out front page shows the logo, the promise, the sign-in
   assert.match(html, /data-action="guide-open">Ouvrir le guide /u);
   assert.match(html, /<section class="front-features" id="fonctionnalites"/u);
   assert.match(html, /<h3 class="front-group-title">Pour la personne qui prépare son dossier<\/h3><ul class="front-grid">(<li class="front-card">.*?<\/li>){8}<\/ul>/su, 'eight client features');
-  assert.match(html, /<h3 class="front-group-title">Pour l’avocat et le cabinet<\/h3><ul class="front-grid three">(<li class="front-card">.*?<\/li>){6}<\/ul>/su, 'six lawyer features');
-  for (const feature of ['Dossier par domaine de droit', 'Pièces avec leur provenance', 'Outils de travail intégrés', 'Recherche qui cite ses sources', 'Salle vidéo du dossier', 'Paquet pour le tribunal', 'Dossiers prêts à accepter', 'Journal scellé et actes PDF', 'Groupe Équipe et appels']) assert.match(html, new RegExp(`<strong>${feature}</strong>`, 'u'));
-  assert.match(html, /<strong>Groupe Équipe et appels<\/strong><span class="front-state key">En activation<\/span>/u, 'telephony is shown as activating, not live');
+  assert.match(html, /<h3 class="front-group-title">Pour l’avocat et le cabinet<\/h3><ul class="front-grid">(<li class="front-card">.*?<\/li>){5}<\/ul>/su, 'five lawyer features: the Équipe card waits for the public number');
+  for (const feature of ['Dossier par domaine de droit', 'Pièces avec leur provenance', 'Outils de travail intégrés', 'Recherche qui cite ses sources', 'Salle vidéo du dossier', 'Paquet pour le tribunal', 'Dossiers prêts à accepter', 'Journal scellé et actes PDF']) assert.match(html, new RegExp(`<strong>${feature}</strong>`, 'u'));
+  // Lot 108 : rien « en activation », « à venir » ni « en examen » sur l'accueil; seul ce qui marche est montré.
+  assert.doesNotMatch(html, /front-state (key|soon)|En activation|À venir|en examen|front-legend|Groupe Équipe et appels/u);
   assert.match(html, /<section class="front-integrations" id="integrations-accueil"/u);
   // 30 novembre : Google Agenda, Zoom, Outlook et Clio ont leur accès développeur sur le serveur; chaque avocat connecte son compte.
   // Zoom : connexion réelle vérifiée en production le 30 nov.; Google Agenda attend la vérification Google (écran « app non vérifiée »).
   for (const name of ['Outlook · Microsoft 365', 'Clio Manage', 'QuickBooks Online', 'Zoom']) assert.match(html, new RegExp(`<strong>${name}</strong><span class="front-state live">En ligne</span>`, 'u'), `${name} is live`);
-  for (const name of ['Google Agenda']) assert.match(html, new RegExp(`<strong>${name}</strong><span class="front-state key">En activation</span>`, 'u'), `${name} is not public yet`);
-  for (const name of ['Stripe', 'Google Agenda', 'Zoom', 'Outlook · Microsoft 365', 'Clio Manage', 'DocuSign', 'QuickBooks Online', 'CanLII', 'Téléphonie MIMT', 'Lexius', 'Notarius']) assert.match(html, new RegExp(`<strong>${name}</strong>`, 'u'), name);
+  for (const name of ['Stripe', 'Zoom', 'Outlook · Microsoft 365', 'Clio Manage', 'QuickBooks Online', 'Lexius']) assert.match(html, new RegExp(`<strong>${name}</strong>`, 'u'), name);
   assert.match(html, /<strong>Stripe<\/strong><span class="front-state live">En ligne<\/span>/u);
-  assert.match(html, /<strong>Notarius<\/strong><span class="front-state soon">À venir<\/span>/u);
-  assert.match(html, /<strong>Téléphonie MIMT<\/strong><span class="front-state key">En activation<\/span><\/div><small>Appels et textos au \(855\) 3-AVOCAT<\/small>/u, 'the decided public number (D-037), shown as activating');
+  for (const name of ['Google Agenda', 'DocuSign', 'CanLII', 'Téléphonie MIMT', 'Notarius', 'Google Play', 'Amazon Appstore', 'Microsoft Store', 'Apps natives v2']) assert.doesNotMatch(html, new RegExp(`<strong>${name}</strong>`, 'u'), `${name} is hidden until it works`);
   // Lot 14 : real screens of the portal on the feature cards, monogram tiles for integrations and apps, one line of text each.
-  for (const shot of ['dossiers', 'pieces', 'outils', 'recherche', 'echanges', 'avocat', 'temps', 'annuaire', 'equipe']) assert.match(html, new RegExp(`<li class="front-card"><img class="front-card-shot" src="/screenshots/front/${shot}\\.png" width="1440" height="900" alt="" loading="lazy">`, 'u'), shot);
+  for (const shot of ['dossiers', 'pieces', 'outils', 'recherche', 'echanges', 'avocat', 'temps', 'annuaire']) assert.match(html, new RegExp(`<li class="front-card"><img class="front-card-shot" src="/screenshots/front/${shot}\\.png" width="1440" height="900" alt="" loading="lazy">`, 'u'), shot);
   assert.equal((html.match(/<span class="front-card-art (live|key|soon)">/gu) || []).length, 5, 'five cards without a demo screen get an illustrated tile');
   assert.match(html, /<li class="front-logo"><span class="front-mono violet" aria-hidden="true">S<\/span><div><div class="front-logo-head"><strong>Stripe<\/strong>/u);
-  assert.match(html, /<li class="front-logo"><span class="front-mono green" aria-hidden="true">Play<\/span><div><div class="front-logo-head"><strong>Google Play<\/strong>/u);
   for (const shot of ['dossiers', 'pieces', 'outils', 'recherche', 'echanges', 'avocat', 'temps', 'annuaire', 'equipe']) assert.ok(existsSync(new URL(`../public/screenshots/front/${shot}.png`, import.meta.url)), `${shot}.png is shipped`);
   assert.match(html, /<section class="front-apps" id="applications"/u);
-  assert.match(html, /<strong>Google Play<\/strong><span class="front-state key">/u, 'store apps are shown as under review, never as published');
   assert.match(html, /<section class="front-steps" id="fonctionnement" aria-label="Comment ça marche">.*<ol class="front-step-grid">(<li class="front-step"><div class="front-step-shot"><img class="front-card-shot" src="\/screenshots\/front\/(inscription|pieces|avocat)\.png"[^>]*><span class="front-step-number">0[123]<\/span><\/div><div class="front-card-body"><h3>[^<]+<\/h3><p>[^<]+<\/p><\/div><\/li>){3}<\/ol><\/section>/su, 'lot 15: the three steps are illustrated cards with a real screen each');
   assert.ok(existsSync(new URL('../public/screenshots/front/inscription.png', import.meta.url)), 'lot 15: the signup screen used by step 1 is shipped');
-  assert.match(html, /<h3 class="front-group-title">Pour l’avocat et le cabinet<\/h3><ul class="front-grid three">/u, 'lot 15: the six lawyer cards sit on three columns');
+  assert.match(html, /<h3 class="front-group-title">Pour l’avocat et le cabinet<\/h3><ul class="front-grid">/u, 'lot 15: the six lawyer cards sit on three columns');
   assert.match(html, /<section class="front-plans" id="forfaits-accueil"/u);
   assert.match(html, /<section class="front-firms" id="avocats">.*<a class="button light" href="\.\/avocat">Espace avocat · 14 jours gratuits /su, 'the firms band links to the lawyer space the server announced');
   assert.match(html, /<section class="front-faq" id="faq"[^>]*><h2 id="front-faq-title">Questions fréquentes<\/h2><dl>(<div><dt>[^<]+<\/dt><dd>[^<]+<\/dd><\/div>){4}<\/dl><\/section>/u);
@@ -945,8 +942,11 @@ test('lot 13: the EN switch translates the page around the French form; the guid
   assert.match(en, /<h1>Your case file,<br>ready for your lawyer\.<\/h1>/u);
   assert.match(en, /data-action="front-lang" data-lang="en" aria-pressed="true"/u);
   assert.match(en, /<h2 id="login-title">Sign in<\/h2>/u);
-  assert.match(en, /id="email-code-request-form"/u, 'the form itself stays the French form');
-  assert.match(en, /<p class="front-form-note">The sign-in form is in French; help is available in both languages\.<\/p>/u);
+  assert.match(en, /id="email-code-request-form"/u, 'same form, same ids');
+  // 8 décembre 2026 : le formulaire de connexion lui-même est traduit (parcours essentiel); plus d'avis « en français ».
+  assert.match(en, /<label for="login-email">Your email address<\/label>/u);
+  assert.match(en, />Send me a code by email /u);
+  assert.doesNotMatch(en, /front-form-note|The sign-in form is in French/u);
   assert.match(en, /<span class="front-state live">Live<\/span>/u);
   assert.match(en, /<strong>Lawyers and firms<\/strong><span class="front-price small">14 free days with a card, then \$3,600 per year or \$450 per month\.<\/span>/u);
   assert.match(en, /<p class="front-legal">BesoinAvocat is a preparation tool, not a law firm nor a legal advice service\./u);
@@ -971,4 +971,351 @@ test('lot 13: the EN switch translates the page around the French form; the guid
   assert.match(styles, /body\.signed-out \.topbar, body\.signed-out \.page-footer \{ display: none !important; \}/u, 'the page brings its own navigation bar and footer');
   assert.match(styles, /\.front-copy h1 \{ font-family: Inter/u);
   assert.equal(h.requests.length, 0);
+});
+
+test('lot 19: the dossier has a Chronologie tab; the view reads /api/cases/{id}/timeline once, groups by day, filters by type and links to the right section', async () => {
+  const h = harness(); signedIn(h);
+  assert.match(h.ui.workspaceView(), /class="ws-tab" data-view="timeline"/u, 'the tab sits in the dossier');
+  const timeline = { total: 3, counts: { dossier: 1, piece: 1, echeance: 1 }, role: 'lawyer', events: [
+    { type: 'echeance', typeLabel: 'Échéance', at: '2027-02-03T09:30:00', title: 'Audience : Audience', detail: 'à venir', by: 'lawyer', tone: 'warning' },
+    { type: 'piece', typeLabel: 'Pièce', at: '2026-10-29T10:00:00Z', title: 'Pièce versée : bail-fictif.pdf', detail: 'À vérifier', by: 'alice', tone: 'warning', ref: { kind: 'document', id: 'doc-bail' } },
+    { type: 'dossier', typeLabel: 'Dossier', at: '2026-10-28T10:00:00Z', title: 'Dossier ouvert', detail: 'FICTIF-A', by: 'alice', tone: 'neutral' }] };
+  h.handler = async path => { assert.equal(path, '/api/cases/case-a/timeline'); return response(timeline); };
+  h.ui.navigate('timeline');
+  assert.match(h.main(), /Lecture de la chronologie/u);
+  await new Promise(resolve => setImmediate(resolve)); await new Promise(resolve => setImmediate(resolve));
+  const html = h.main();
+  assert.equal(h.requests.filter(r => r.path.endsWith('/timeline')).length, 1);
+  assert.match(html, /3 événements/u);
+  assert.match(html, /class="timeline-day"><h3>3 févr\. 2027<\/h3>/u);
+  assert.match(html, /data-action="timeline-filter" data-type="echeance" aria-pressed="false">Échéances<span class="mono">1<\/span>/u);
+  assert.match(html, /data-action="timeline-open" data-view="documents" data-ref-kind="document" data-ref-id="[^"]+">Ouvrir Pièces et sources</u, "lot 41: the link carries the event reference");
+  assert.doesNotMatch(html, /data-action="timeline-open" data-view="home"/u, 'the dossier line has no link to itself');
+  assert.match(html, /data-live-action="generate" data-kind="timeline"/u, 'lot 20: a lawyer can file the chronology as a PDF');
+  assert.doesNotMatch(html, /style="/u);
+  h.click({ action: 'timeline-filter', type: 'piece' });
+  const filtered = h.main();
+  assert.match(filtered, /filtre : Pièces/u); assert.match(filtered, /bail-fictif\.pdf/u); assert.doesNotMatch(filtered, /Dossier ouvert/u);
+  h.click({ action: 'timeline-filter', type: 'piece' });
+  assert.match(h.main(), /Dossier ouvert/u, 'clicking the chip again removes the filter');
+  assert.equal(h.requests.filter(r => r.path.endsWith('/timeline')).length, 1, 'rendering again does not reload');
+  h.click({ action: 'timeline-open', view: 'documents' });
+  assert.equal(h.ui.state.view, 'documents');
+
+  const demo = harness(true); await demo.ui.start();
+  demo.handler = async () => { throw new Error('the preview calls no service'); };
+  demo.ui.navigate('timeline');
+  const preview = demo.main();
+  assert.match(preview, /Dossier ouvert/u); assert.match(preview, /Pièce versée/u); assert.match(preview, /data-type="message"/u);
+  assert.doesNotMatch(preview, /data-live-action="generate"/u, 'the preview files nothing');
+});
+
+test('lot 21: dossier rows and cards show the news count others added; opening the dossier clears it locally', async () => {
+  const h = harness(); const { cases } = signedIn(h);
+  cases[1].unread = { documents: 2, messages: 1, total: 3 };
+  let html = h.ui.workspaceView();
+  assert.match(html, /data-id="case-b"[^>]*>(?:(?!<\/button>).)*class="ws-case-new mono" title="3 nouveautés : 2 pièces, 1 échange" aria-label="3 nouveautés : 2 pièces, 1 échange">3<\/span>/su);
+  assert.doesNotMatch(html, /data-id="case-a"[^>]*>(?:(?!<\/button>).)*ws-case-new/su, 'no badge without news');
+  h.ui.state.view = 'cases'; h.ui.render();
+  html = h.main();
+  assert.match(html, /<span class="badge wine case-new" title="3 nouveautés : 2 pièces, 1 échange">3 nouveautés : 2 pièces, 1 échange<\/span>/u);
+  assert.doesNotMatch(html, /style="/u);
+  h.handler = async path => response({ ...h.ui.state.detail, case: cases[1] });
+  await h.ui.loadCase('case-b', 'home');
+  assert.equal(JSON.stringify(cases[1].unread), JSON.stringify({ documents: 0, messages: 0, total: 0 }), 'opened: nothing new any more (object made in the app realm, hence the JSON compare)');
+  assert.doesNotMatch(h.ui.workspaceView(), /ws-case-new/u);
+});
+
+test('lot 21b: the Chronologie is reachable from the case tools menu (phones have no dossier tab bar)', () => {
+  assert.match(index, /<nav class="primary-nav secondary-nav" aria-label="Outils du dossier">\s*<button type="button" data-view="timeline" title="Chronologie du dossier"><span class="nav-icon" data-icon="list"><\/span><span class="nav-text">Chronologie<\/span><\/button>/u);
+});
+
+test('lot 22: the home overview lists the news of each dossier first, with a jump to the right section', () => {
+  const h = harness(); const { cases } = signedIn(h);
+  cases[1].unread = { documents: 0, messages: 2, total: 2 };
+  h.ui.state.overview = { 'case-b': { summary: { toVerify: 0, messages: 2, submitted: 0, next: null, running: 0, toApprove: 0 }, at: Date.now() } };
+  h.ui.render();
+  assert.match(h.main(), /<button type="button" class="overview-figure overview-new" data-action="open-case-view" data-id="case-b" data-section="messages" title="2 nouveautés : 2 échanges"><strong class="mono">2<\/strong> nouveautés<\/button>/u);
+  assert.doesNotMatch(h.main(), /data-id="case-a" data-section="[a-z]+" title="[^"]*nouveaut/u);
+  assert.match(h.main(), /<h2 id="cases-overview-title">Vue d’ensemble<\/h2>(?:(?!<ul).)*<span class="badge wine" title="[^"]+">2 nouveautés<\/span><span class="badge outline mono">2<\/span>/su, 'the heading totals the news of all dossiers');
+});
+
+test('lot 23: the work queue lists the pieces a client provided (to check) and the week’s deadlines, once live.js has them', () => {
+  const h = harness(); signedIn(h);
+  const extras = { requests: { canRequest: true, requests: [
+    { id: 'r1', title: 'Relevé bancaire', status: 'provided', documentName: 'releve-fictif.pdf' },
+    { id: 'r2', title: 'Bail', status: 'requested' }] },
+    deadlines: [{ id: 'd1', title: 'Audience', dueDate: '2026-12-03', dueTime: '09:30', caseId: 'case-b', caseTitle: 'Dossier fictif B', daysLeft: 3, overdue: false },
+      { id: 'd2', title: 'Dépôt de la défense', dueDate: '2026-11-28', dueTime: null, caseId: 'case-a', caseTitle: 'Dossier fictif A', daysLeft: -2, overdue: true }] };
+  h.context.window.BALive = { afterRender() {}, workExtras: () => extras };
+  h.ui.render();
+  const rows = (h.main().match(/<ol class="queue-list">.*?<\/ol>/su) || [''])[0].replace(/<svg.*?<\/svg>/gu, '');
+  assert.ok(rows.includes('<strong>Pièce fournie à vérifier : Relevé bancaire</strong><small>Pièce jointe : releve-fictif.pdf</small></span><button type="button" class="button secondary small" data-view="documents" data-ref-kind="request" data-ref-id="r1">Vérifier</button>'), rows);
+  assert.ok(!rows.includes('Pièce fournie à vérifier : Bail'), 'a piece still requested is the client’s job, not the lawyer’s');
+  assert.ok(rows.includes('<strong>Échéance : Audience</strong><small>2026-12-03 à 09:30 · Dossier fictif B</small></span><button type="button" class="button secondary small" data-action="open-case-view" data-id="case-b" data-section="communications" data-ref-kind="deadline" data-ref-id="d1">Voir</button>'), rows);
+  assert.ok(rows.includes('<strong>Échéance : Dépôt de la défense</strong><small>2026-11-28 · Dossier fictif A · dépassée</small></span><button type="button" class="button small" data-action="open-case-view" data-id="case-a"'), 'an overdue deadline gets the primary button');
+  h.context.window.BALive = { afterRender() {}, workExtras: () => ({ requests: null, deadlines: null }) };
+  h.ui.render();
+  assert.doesNotMatch(h.main(), /Échéance : Audience|Pièce fournie/u, 'nothing is shown before the server answered');
+});
+
+test('lot 25: messages, time, usage and the timeline name people from detail.people (account name, else role), never a bare identifier', async () => {
+  const h = harness(); const { detail } = signedIn(h);
+  detail.people = { 'client-fictif': { role: 'client', name: 'Jeanne Fictive' }, 'avocat-fictif': { role: 'lawyer', name: null } };
+  h.ui.state.view = 'messages'; h.ui.render();
+  let html = h.main();
+  assert.ok(html.includes('Jeanne Fictive'), 'messages show the account name');
+  assert.ok(!html.includes('client-fictif'), 'the identifier never shows');
+  h.ui.state.view = 'time'; h.ui.render();
+  html = h.main();
+  assert.ok(html.includes('Jeanne Fictive'), 'time entries show the account name');
+  assert.ok(!html.includes('client-fictif'));
+  detail.messages.push({ id: 'm2', authorSubject: 'avocat-fictif', body: 'Mot de l’avocat', createdAt: '2026-10-30T10:00:00Z' });
+  h.ui.state.view = 'messages'; h.ui.render();
+  html = h.main();
+  assert.ok(html.includes('Votre avocat'), 'no account name: the role is used');
+  assert.ok(!html.includes('avocat-fictif'));
+  assert.equal(h.ui.personName(h.ui.state.user.subject), 'vous');
+  assert.equal(h.ui.personName('inconnu'), 'inconnu', 'unknown subject falls back to the identifier');
+  assert.equal(h.ui.personName(null), 'auteur non précisé');
+});
+
+test('lot 25b: message avatars use the person’s initials when an account name exists (VO for oneself, ÉC otherwise)', () => {
+  const h = harness(); const { detail } = signedIn(h);
+  detail.people = { 'client-fictif': { role: 'client', name: 'Me Jeanne Tremblay' } };
+  detail.messages.push({ id: 'm2', authorSubject: 'inconnu-fictif', body: 'Sans compte', createdAt: '2026-10-30T10:00:00Z' }, { id: 'm3', authorSubject: h.ui.state.user.subject, body: 'De moi', createdAt: '2026-10-30T11:00:00Z' });
+  h.ui.state.view = 'messages'; h.ui.render();
+  const html = h.main();
+  assert.ok(html.includes('<span class="avatar" aria-hidden="true">JT</span>'), 'initials skip the honorific Me');
+  assert.ok(html.includes('<span class="avatar" aria-hidden="true">ÉC</span>'), 'no account name: generic avatar');
+  assert.ok(html.includes('<span class="avatar" aria-hidden="true">VO</span>'), 'own message');
+});
+
+test('lot 26: the dossier head lists its people (you first, then lawyer, then client) with initials and role; never real people in demo', () => {
+  const h = harness(); const { detail } = signedIn(h);
+  detail.people = { 'client-fictif': { role: 'client', name: 'Jeanne Tremblay' }, [h.ui.state.user.subject]: { role: 'lawyer', name: null }, 'avocat-2': { role: 'lawyer', name: 'Me Paul Essai' } };
+  const html = h.ui.workspaceView();
+  const list = html.match(/<ul class="ws-people"[^]*?<\/ul>/u)?.[0];
+  assert.ok(list, 'the chips exist');
+  const names = [...list.matchAll(/<strong>([^<]+)<\/strong><small>([^<]+)<\/small>/gu)].map(m => `${m[1]} (${m[2]})`);
+  assert.equal(JSON.stringify(names), JSON.stringify(['Vous (avocat)', 'Me Paul Essai (avocat)', 'Jeanne Tremblay (personne cliente)']));
+  assert.ok(list.includes('>PE</span>') && list.includes('>JT</span>') && list.includes('>VO</span>'));
+  assert.ok(!html.includes('style="'));
+});
+
+test('lot 30: dossier rows and cards show the client’s name to the lawyer; the client sees her role as before', () => {
+  const h = harness(); const { cases } = signedIn(h);
+  cases[0].client = { subject: 'client-fictif', name: 'Jeanne Tremblay' };
+  cases[1].client = { subject: 'client-2', name: null };
+  let html = h.ui.workspaceView();
+  assert.ok(html.includes('FICTIF-A · Jeanne Tremblay</small>'), 'row: client name instead of the access label');
+  assert.ok(html.includes('FICTIF-B · Avocat</small>'), 'no account name: role as before');
+  h.ui.state.view = 'cases'; h.ui.render();
+  html = h.main();
+  assert.ok(html.includes('<p>Jeanne Tremblay · Créé le '), 'card: client before the creation date');
+  assert.ok(html.includes('data-case-filter="dossier fictif a fictif-a jeanne tremblay"'), 'the local filter finds the client');
+  cases[0].role = 'client';
+  assert.ok(!h.ui.workspaceView().includes('Jeanne Tremblay'), 'a client never sees this line');
+});
+
+test('lot 32: the work queue names who submitted the time or usage to validate; the preview shows fictive people chips', async () => {
+  const h = harness(); const { detail } = signedIn(h);
+  detail.people = { 'client-fictif': { role: 'client', name: 'Jeanne Tremblay' } };
+  const items = h.ui.workItems();
+  const time = items.find(i => i.title.startsWith('Temps à valider'));
+  assert.equal(time.sub, '45 min · par Jeanne Tremblay');
+  const demo = harness(true); demo.ui.state.demo = true;
+  await demo.ui.start();
+  const chips = demo.ui.workspaceView().match(/<ul class="ws-people"[^]*?<\/ul>/u)?.[0];
+  assert.ok(chips, 'the preview shows the people chips too');
+  assert.ok(chips.includes('Personne cliente — fictive') && chips.includes('Professionnel — fictif'), 'with fictive labels only');
+});
+
+test('lot 36: at phone width the contact card rows wrap and callouts never exceed their panel', () => {
+  assert.match(styles, /\.contact-row \{ flex-wrap: wrap; \}/u);
+  assert.match(styles, /\.contact-row > span\.tile-actions \{ display: flex; \}/u);
+  assert.match(styles, /\.callout \{ min-width: 0; max-width: 100%; \}/u);
+  assert.match(styles, /\.callout p, \.callout strong \{ min-width: 0; overflow-wrap: anywhere; \}/u);
+});
+
+test('lot 41: « Ouvrir » from the timeline carries the event reference and reveals the exact row in the target view', async () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const live = readFileSync(new URL('../public/live.js', import.meta.url), 'utf8');
+  assert.match(app, /data-action="timeline-open" data-view="\$\{TIMELINE_VIEW\[e\.type\]\}"\$\{e\.ref\?\.kind && e\.ref\?\.id \? ` data-ref-kind=/u);
+  assert.match(app, /state\.revealRef = refKind && refId \? \{ kind: refKind, id: refId \} : null;/u, 'set before the generic data-view navigation, which returns early');
+  assert.match(app, /if \(state\.revealRef\?\.kind === 'document'\) \{ state\.documentCategory = ''; state\.onlyUnresolved = false; \}/u, 'a filtered-out document is shown again');
+  assert.match(app, /if \(state\.revealRef\) revealPending\(\);/u, 'render triggers the reveal');
+  assert.match(app, /document\.querySelector\(`\[data-ref="\$\{ref\.kind\}:\$\{ref\.id\}"\]`\) \|\| document\.getElementById\(`\$\{ref\.kind\}-\$\{ref\.id\}`\)/u);
+  assert.match(app, /if \(attempt < 12\) setTimeout\(\(\) => revealPending\(attempt \+ 1\), 250\)/u, 'waits for live panels');
+  for (const ref of ['data-ref="document:${id}"', 'data-ref="document:${esc(doc.id)}"', 'data-ref="message:${esc(message.id)}"', 'data-ref="time:${esc(entry.id)}"', 'data-ref="session:${esc(item.id)}"']) assert.ok(await app.includes(ref), ref);
+  assert.ok(live.includes('id="request-${esc(r.id)}"') && live.includes('class="live-card live-deadline" id="deadline-${esc(d.id)}"'), 'live panels expose request and deadline ids');
+  assert.match(app, /if \(target\.classList\.contains\('is-revealed'\)\) return;/u, 'a re-render during the three seconds re-applies the mark without scrolling again');
+  assert.match(styles, /\.is-revealed \{ outline: 2px solid var\(--wine\)/u);
+  assert.match(styles, /@media \(prefers-reduced-motion: reduce\) \{ \.is-revealed \{ animation: none; \} \}/u);
+});
+
+test('lot 42: the work queue and the client next step carry the reference of the row they point to', async () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const live = readFileSync(new URL('../public/live.js', import.meta.url), 'utf8');
+  for (const ref of ['data-view="communications" data-ref-kind="session" data-ref-id="${esc(item.id)}">Voir<', 'data-view="communications" data-ref-kind="session" data-ref-id="${esc(item.id)}">Ouvrir<', 'data-view="time" data-ref-kind="time" data-ref-id="${esc(entry.id)}">Valider<', 'data-view="usage" data-ref-kind="usage" data-ref-id="${esc(entry.id)}">Valider<', 'data-view="documents" data-ref-kind="request" data-ref-id="${esc(r.id)}">Vérifier<', 'data-section="communications" data-ref-kind="deadline" data-ref-id="${esc(d.id)}">Voir<', '<tr data-ref="usage:${esc(entry.id)}">']) assert.ok(await app.includes(ref), ref);
+  assert.match(app, /if \(action === 'open-case-view'[^\n]*state\.revealRef = button\.dataset\.refKind && button\.dataset\.refId \? \{ kind: button\.dataset\.refKind, id: button\.dataset\.refId \} : null; void loadCase\(/u, 'a deadline of another dossier is revealed after that dossier loads');
+  for (const ref of ['data-view="communications" data-ref-kind="deadline" data-ref-id="${esc(soon.id)}">Voir les échéances<', 'data-view="communications" data-ref-kind="session" data-ref-id="${esc(next.id)}">Voir le rendez-vous<']) assert.ok(live.includes(ref), ref);
+});
+
+test('lot 44: calls, video rooms, signatures and the overview next meeting can be revealed too', async () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const live = readFileSync(new URL('../public/live.js', import.meta.url), 'utf8');
+  for (const ref of ['<tr data-ref="call:${esc(c.id)}">', '<li data-ref="video:${esc(r.id)}">', '<div class="live-card" id="signature-${esc(e.id)}">']) assert.ok(live.includes(ref), ref);
+  for (const ref of ['data-section="communications" data-ref-kind="session" data-ref-id="${esc(summary.next.id)}">', "go('communications', 'Voir', { kind: 'session', id: summary.next.id })"]) assert.ok(await app.includes(ref), ref);
+  assert.match(app, /const go = \(view, label, ref\) =>/u);
+});
+
+test('lot 45: a client with no dossier sees three first steps, not the lawyer cockpit; empty pieces say so plainly', async () => {
+  const h = harness();
+  signedIn(h, { role: 'client' });
+  Object.assign(h.ui.state, { cases: [], detail: null, selectedId: null, capabilities: { lawyerSpace: { account: false } } });
+  h.ui.render();
+  let html = h.main();
+  assert.match(html, /class="cockpit first-steps"/u);
+  assert.match(html, /<h1>Préparons votre dossier\.<\/h1>/u);
+  assert.equal((html.match(/class="first-step"/gu) || []).length, 3);
+  assert.match(html, /data-action="new-case">[^]*Créer mon dossier/u);
+  assert.doesNotMatch(html, /File de travail|cockpit-dials|Accès développeur/u, 'no lawyer cockpit for a new client');
+  h.ui.state.capabilities = { lawyerSpace: { account: true } };
+  h.ui.render();
+  html = h.main();
+  assert.doesNotMatch(html, /first-steps/u, 'a lawyer with no dossier keeps the cockpit');
+  assert.match(html, /File de travail/u);
+  const d = harness(true); d.ui.state.demo = true; signedIn(d); d.ui.state.demo = true; d.ui.state.cases = []; d.ui.render();
+  assert.doesNotMatch(d.main(), /first-steps/u, 'the preview is unchanged');
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.ok(await app.includes('Aucune pièce pour l’instant. Déposez un premier fichier ci-dessous'));
+  assert.ok(await app.includes("desktop() && !firstSteps());"), 'the desktop three-pane layout is off for the first steps');
+  assert.match(styles, /\.first-step-n \{/u);
+});
+
+test('lot 46: a lawyer sees the dossiers ready to accept on the dashboard, from the lawyer space API', async () => {
+  const h = harness();
+  signedIn(h);
+  h.ui.state.capabilities = { lawyerSpace: { account: true } };
+  h.handler = async path => response(path === '/api/lawyer/ready-cases' ? { cases: [{ id: 'r1', title: 'Bail fictif prêt', domainLabel: 'Civil et contrats', documents: 2 }, { id: 'r2', title: 'Deux', documents: 1 }, { id: 'r3', title: 'Trois', documents: 0 }, { id: 'r4', title: 'Quatre', documents: 0 }], total: 4 } : null);
+  h.ui.navigate('home');
+  await new Promise(resolve => setImmediate(resolve)); await new Promise(resolve => setImmediate(resolve));
+  assert.ok(h.requests.some(r => r.path === '/api/lawyer/ready-cases'));
+  const html = h.main();
+  assert.match(html, /<h2 id="ready-cases-title">Dossiers prêts à accepter<\/h2><p>Préparés par les personnes, dans vos domaines · 1 autre\.<\/p><\/div><span class="badge outline mono">4<\/span>/u);
+  assert.match(html, /<strong>Bail fictif prêt<\/strong><small>Civil et contrats · 2 pièces<\/small>/u);
+  assert.equal((html.match(/id="ready-cases"[^]*?<\/section>/u)[0].match(/class="queue-item"/gu) || []).length, 3, 'three at most');
+  assert.match(html, /<a class="button small" href="\/avocat">Voir et accepter/u);
+  const client = harness(); signedIn(client, { role: 'client' }); client.ui.state.capabilities = { lawyerSpace: { account: false } };
+  client.ui.navigate('home'); await new Promise(resolve => setImmediate(resolve));
+  assert.ok(!client.requests.some(r => r.path === '/api/lawyer/ready-cases'), 'a client never asks');
+  assert.doesNotMatch(client.main(), /ready-cases/u);
+  const trial = harness(); signedIn(trial); trial.ui.state.capabilities = { lawyerSpace: { account: true } };
+  trial.handler = async () => ({ status: 402, ok: false, json: async () => ({ error: { code: 'TRIAL_ENDED', message: 'Essai terminé' } }) });
+  trial.ui.navigate('home'); await new Promise(resolve => setImmediate(resolve)); await new Promise(resolve => setImmediate(resolve));
+  assert.match(trial.main(), /Votre période d’essai est terminée/u);
+});
+
+test('lot 46: with no dossier at all, section pages offer to create one, and the workspace hides the empty progress ring', async () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.ok(await app.includes('Vous n’avez pas encore de dossier. Créez-le en une minute'));
+  assert.ok(await app.includes("if (!state.demo && !state.cases.length) return ''; // Lot 46"));
+});
+
+test('lot 47: a lawyer accepts a ready dossier from the dashboard after a recap, then lands in it', async () => {
+  const h = harness();
+  signedIn(h);
+  h.ui.state.capabilities = { lawyerSpace: { account: true } };
+  const ready = { cases: [{ id: 'r1', title: 'Bail fictif prêt', domainLabel: 'Civil et contrats', summary: 'Réparations non faites.', documents: 2 }] };
+  const accepted = [];
+  h.handler = async (path, options) => {
+    if (path === '/api/lawyer/ready-cases') return response(accepted.length ? { cases: [] } : ready);
+    if (path === '/api/lawyer/accept') { accepted.push(JSON.parse(options.body)); return response({ case: { id: 'r1', title: 'Bail fictif prêt', role: 'lawyer' } }); }
+    if (path === '/api/cases') return response({ cases: [...h.ui.state.cases, { id: 'r1', title: 'Bail fictif prêt', role: 'lawyer' }] });
+    return response(null);
+  };
+  h.ui.navigate('home');
+  await new Promise(resolve => setImmediate(resolve)); await new Promise(resolve => setImmediate(resolve));
+  assert.match(h.main(), /<small class="ready-brief">Réparations non faites\.<\/small><\/span><button type="button" class="button secondary small" data-action="ready-accept" data-id="r1">Accepter<\/button>/u);
+  h.click({ action: 'ready-accept', id: 'r1' });
+  const recap = h.node('dialog-content').innerHTML;
+  assert.match(recap, /<h2 id="dialog-title">Accepter ce dossier<\/h2>/u);
+  assert.match(recap, /<dt>Résumé<\/dt><dd>Réparations non faites\.<\/dd><dt>Pièces<\/dt><dd>2 pièces, visibles après l’acceptation<\/dd>/u);
+  assert.match(recap, /<form id="ready-accept-form"><input type="hidden" name="caseId" value="r1">/u);
+  assert.equal(accepted.length, 0, 'nothing is accepted before the confirmation');
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.ok(await app.includes("else if (form.id === 'ready-accept-form') void submitAcceptReady(form);"));
+  assert.ok(await app.includes("await api('/api/lawyer/accept', { method: 'POST', body: JSON.stringify({ caseId }) });"));
+  assert.ok(await app.includes("if (state.cases.some(item => item.id === caseId)) await loadCase(caseId, 'home', true);"));
+  assert.match(styles, /\.accept-recap \{/u);
+});
+
+test('lot 48: for a lawyer, the « Nouvelles demandes » instrument counts the ready dossiers and opens them with « Accepter »', async () => {
+  const h = harness();
+  signedIn(h);
+  h.ui.state.capabilities = { lawyerSpace: { account: true } };
+  h.handler = async path => response(path === '/api/lawyer/ready-cases' ? { cases: [{ id: 'r1', title: 'Bail fictif prêt', domainLabel: 'Civil et contrats', documents: 1 }, { id: 'r2', title: 'Garde fictive', domainLabel: 'Famille et jeunesse', documents: 0 }] } : null);
+  h.ui.navigate('home');
+  await new Promise(resolve => setImmediate(resolve)); await new Promise(resolve => setImmediate(resolve));
+  const chipHtml = chipOf(h.main(), 'Dossiers prêts');
+  assert.match(chipHtml, /<span class="chip-value">2<\/span>/u);
+  h.click({ action: 'cockpit-drawer', panel: 'demandes' });
+  const html = h.main();
+  assert.match(html, /<h2 id="cockpit-drawer-title">Dossiers prêts à accepter<\/h2>/u);
+  assert.equal((html.match(/id="cockpit-drawer"[^]*?<\/section>/u)[0].match(/data-action="ready-accept"/gu) || []).length, 2);
+  const other = harness(); signedIn(other); other.ui.state.capabilities = { lawyerSpace: { account: false } }; other.ui.render();
+  assert.doesNotMatch(other.main(), /chip-label[^>]*>Nouvelles demandes</u, 'without a lawyer account or review role, the instrument is left out (lot 106)');
+  const reviewer = harness(); signedIn(reviewer); reviewer.ui.state.capabilities = { lawyerSpace: { account: true }, intakeReview: true }; reviewer.ui.render();
+  assert.match(reviewer.main(), /Nouvelles demandes/u, 'the intake reviewer keeps the intake counts');
+});
+
+test('lot 49: the client sees which lawyer accepted the dossier (contact card and readiness), and a plain line when none has', () => {
+  const h = harness(); const { detail } = signedIn(h, { role: 'client' });
+  h.ui.navigate('cases'); h.ui.render();
+  assert.match(h.main(), /<p class="contact-who">Aucun avocat n’a encore accepté votre dossier\.<\/p>/u);
+  detail.people = { ...(detail.people || {}), 'avocat-x': { role: 'lawyer', name: 'Me Paul Essai' } };
+  detail.case.profile = { status: 'accepte', domain: 'civil', domainLabel: 'Civil', summary: 'Résumé', acceptedAt: '2026-11-30T19:00:00Z' };
+  h.ui.render();
+  const html = h.main();
+  assert.match(html, /<strong>Me Paul Essai<\/strong> a accepté votre dossier\./u, '« Me » is never doubled');
+  assert.doesNotMatch(html, /Me Me/u);
+  h.ui.navigate('home'); h.ui.render();
+  assert.match(h.main(), /Dossier accepté par Me Paul Essai/u);
+  detail.people = { 'avocat-x': { role: 'lawyer', name: null } };
+  h.ui.render();
+  assert.match(h.main(), /Dossier accepté par un avocat/u, 'no account name: nothing is invented');
+});
+
+test('lot 106: when the server offers the assistant, the guide shows the question form and the IA badge', () => {
+  const h = harness();
+  signedIn(h); h.ui.state.capabilities = { ...(h.ui.state.capabilities || {}), ai: true }; h.ui.render();
+  h.click({}, { id: 'guide-avatar' });
+  const html = h.node('cockpit-guide').innerHTML;
+  assert.match(html, /<form id="assistant-form" class="assistant-form">/u);
+  assert.match(html, /name="question"[^>]*maxlength="800"/u);
+  assert.match(html, /Seule votre question est envoyée, sans aucune donnée de votre dossier/u);
+  h.ui.state.assistant = { answer: 'Ouvrez <b>le dossier</b>.' }; h.ui.render(); h.click({}, { id: 'guide-avatar' });
+  const answered = h.node('cockpit-guide').innerHTML;
+  assert.match(answered, /Ouvrez &lt;b&gt;le dossier&lt;\/b&gt;\./u, 'the answer is escaped');
+  assert.match(answered, /sans conseil juridique/u);
+  assert.equal(h.requests.filter(request => request.path === '/api/assistant').length, 0, 'nothing is sent before the person asks');
+});
+
+test('lot 108: an integration in activation appears on the front page, as live, once the server announces its developer access', () => {
+  const h = harness();
+  h.ui.state.mode = 'signedout'; h.ui.state.health = { ...FRONT_HEALTH, connectors: { google: true, docusign: false } };
+  h.ui.render();
+  const html = h.main();
+  assert.match(html, /<strong>Google Agenda<\/strong><span class="front-state live">En ligne<\/span>/u);
+  assert.doesNotMatch(html, /<strong>DocuSign<\/strong>/u, 'not configured, so not shown');
+});
+
+test('lot 109: a connector the server does not announce (sandbox, missing keys) is not on the front page', () => {
+  const h = harness();
+  h.ui.state.mode = 'signedout'; h.ui.state.health = { ...FRONT_HEALTH, connectors: { zoom: true } };
+  h.ui.render();
+  const html = h.main();
+  assert.match(html, /<strong>Zoom<\/strong><span class="front-state live">En ligne<\/span>/u);
+  for (const name of ['QuickBooks Online', 'Clio Manage', 'Outlook · Microsoft 365', 'DocuSign']) assert.doesNotMatch(html, new RegExp(`<strong>${name}</strong>`, 'u'), name);
 });

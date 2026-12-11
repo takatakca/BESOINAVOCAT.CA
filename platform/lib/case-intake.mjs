@@ -1,4 +1,5 @@
 import { CONTACT_PREFERENCES, DOMAINS, OBJECTIVES, REGIONS, STAGES, URGENCIES } from './catalog.mjs';
+import { toDatabase } from './db.mjs';
 import { QUESTIONNAIRE_SCHEMA, legalAidAsked, otherPartiesAsked, pruneQuestionnaireAnswers } from './questionnaire.mjs';
 import { HttpError, invalid } from './validation.mjs';
 
@@ -132,6 +133,7 @@ export function questionsFor(domain) {
 }
 
 export function createCaseIntake({ db, access, audit, clock = Date.now }) {
+  db = toDatabase(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS client_pending_requests (
       tenantId TEXT NOT NULL, subject TEXT NOT NULL, fiche TEXT NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL,
@@ -147,68 +149,68 @@ export function createCaseIntake({ db, access, audit, clock = Date.now }) {
   const now = () => new Date(clock()).toISOString();
   const parse = row => { try { return row ? JSON.parse(row.fiche) : null; } catch { return null; } };
   const PENDING_DAYS = 60;
-  const pendingRow = user => {
-    const row = sql('SELECT * FROM client_pending_requests WHERE tenantId=? AND subject=?').get(user.tenantId, user.subject);
-    if (row && Date.parse(row.updatedAt) < clock() - PENDING_DAYS * 86_400_000) { sql('DELETE FROM client_pending_requests WHERE tenantId=? AND subject=?').run(user.tenantId, user.subject); return null; }
+  const pendingRow = async user => {
+    const row = await sql('SELECT * FROM client_pending_requests WHERE tenantId=? AND subject=?').get(user.tenantId, user.subject);
+    if (row && Date.parse(row.updatedAt) < clock() - PENDING_DAYS * 86_400_000) { await sql('DELETE FROM client_pending_requests WHERE tenantId=? AND subject=?').run(user.tenantId, user.subject); return null; }
     return row ?? null;
   };
   const publicPending = row => { const fiche = parse(row); return fiche ? { fiche, sections: describeFiche(fiche), suggestedTitle: suggestedTitle(fiche), savedAt: row.updatedAt } : null; };
-  const ficheRow = (tenantId, caseId) => sql('SELECT * FROM case_fiches WHERE tenantId=? AND caseId=?').get(tenantId, caseId) ?? null;
-  const write = (user, caseId, fiche, source) => {
+  const ficheRow = async (tenantId, caseId) => (await sql('SELECT * FROM case_fiches WHERE tenantId=? AND caseId=?').get(tenantId, caseId)) ?? null;
+  const write = async (user, caseId, fiche, source) => {
     const at = now();
-    sql(`INSERT INTO case_fiches (tenantId,caseId,fiche,source,createdAt,updatedAt) VALUES (?,?,?,?,?,?)
+    await sql(`INSERT INTO case_fiches (tenantId,caseId,fiche,source,createdAt,updatedAt) VALUES (?,?,?,?,?,?)
       ON CONFLICT(tenantId,caseId) DO UPDATE SET fiche=excluded.fiche,updatedAt=excluded.updatedAt`).run(user.tenantId, caseId, JSON.stringify(fiche), source, at, at);
   };
   const publicFiche = row => { const fiche = parse(row); return fiche ? { fiche, sections: describeFiche(fiche), source: row.source, updatedAt: row.updatedAt } : { fiche: null, sections: [], source: null, updatedAt: null }; };
 
   return {
     version: FICHE_VERSION,
-    pending(user) { return publicPending(pendingRow(user)); },
-    savePending(user, body) {
+    async pending(user) { return publicPending(await pendingRow(user)); },
+    async savePending(user, body) {
       const fiche = sanitizeFiche(body, clock());
       if (empty(fiche)) throw invalid('La demande est vide.');
       const at = now();
-      sql(`INSERT INTO client_pending_requests (tenantId,subject,fiche,createdAt,updatedAt) VALUES (?,?,?,?,?)
+      await sql(`INSERT INTO client_pending_requests (tenantId,subject,fiche,createdAt,updatedAt) VALUES (?,?,?,?,?)
         ON CONFLICT(tenantId,subject) DO UPDATE SET fiche=excluded.fiche,updatedAt=excluded.updatedAt`).run(user.tenantId, user.subject, JSON.stringify(fiche), at, at);
-      audit(user, null, 'client.request_saved', null, { domain: fiche.domain, answers: Object.keys(fiche.answers || {}).length, deadline: Boolean(fiche.deadline) });
-      return publicPending(pendingRow(user));
+      await audit(user, null, 'client.request_saved', null, { domain: fiche.domain, answers: Object.keys(fiche.answers || {}).length, deadline: Boolean(fiche.deadline) });
+      return publicPending(await pendingRow(user));
     },
-    discardPending(user) { sql('DELETE FROM client_pending_requests WHERE tenantId=? AND subject=?').run(user.tenantId, user.subject); return { pending: null }; },
+    async discardPending(user) { await sql('DELETE FROM client_pending_requests WHERE tenantId=? AND subject=?').run(user.tenantId, user.subject); return { pending: null }; },
     // Appelé par le serveur une fois le dossier créé (même transaction logique) : la demande devient la fiche du dossier.
-    attachPending(user, caseId, overrides = {}) {
-      const fiche = parse(pendingRow(user));
+    async attachPending(user, caseId, overrides = {}) {
+      const fiche = parse(await pendingRow(user));
       if (!fiche) throw new HttpError(404, 'NO_PENDING_REQUEST', 'Aucune demande en attente pour ce compte.');
       const merged = { ...fiche, ...(overrides.domain !== undefined ? { domain: overrides.domain } : {}), ...(overrides.summary !== undefined ? { summary: overrides.summary } : {}) };
       if (merged.domain !== fiche.domain) delete merged.answers;
-      write(user, caseId, merged, 'demande');
-      sql('DELETE FROM client_pending_requests WHERE tenantId=? AND subject=?').run(user.tenantId, user.subject);
-      audit(user, caseId, 'case.fiche_created', caseId, { source: 'demande', domain: merged.domain });
+      await write(user, caseId, merged, 'demande');
+      await sql('DELETE FROM client_pending_requests WHERE tenantId=? AND subject=?').run(user.tenantId, user.subject);
+      await audit(user, caseId, 'case.fiche_created', caseId, { source: 'demande', domain: merged.domain });
       return merged;
     },
     // `domain` : la catégorie actuelle du dossier; ses questions accompagnent la fiche pour y répondre du tableau de bord.
-    fiche(user, caseId, domain = null) { access(user, caseId); return { ...publicFiche(ficheRow(user.tenantId, caseId)), questions: questionsFor(domain) }; },
+    async fiche(user, caseId, domain = null) { await access(user, caseId); return { ...publicFiche(await ficheRow(user.tenantId, caseId)), questions: questionsFor(domain) }; },
     // Questions du domaine répondues depuis le tableau de bord (dossier créé sans passer par la demande, ou réponses
     // à revoir). Seules les réponses aux questions du domaine du dossier changent; le reste de la fiche est gardé.
-    answer(user, caseId, domain, body) {
-      access(user, caseId, ['owner', 'client', 'lawyer']);
+    async answer(user, caseId, domain, body) {
+      await access(user, caseId, ['owner', 'client', 'lawyer']);
       if (!plain(body) || Object.keys(body).some(key => key !== 'answers') || !plain(body.answers)) throw invalid('Réponses invalides.');
       if (!domain || !Object.hasOwn(QUESTIONNAIRE_SCHEMA.domains, domain)) throw new HttpError(409, 'DOMAIN_REQUIRED', 'Précisez d’abord le domaine de droit du dossier.');
-      const current = parse(ficheRow(user.tenantId, caseId)) ?? { version: FICHE_VERSION, domain, summary: '' };
+      const current = parse(await ficheRow(user.tenantId, caseId)) ?? { version: FICHE_VERSION, domain, summary: '' };
       const answers = pruneQuestionnaireAnswers(domain, body.answers);
       const next = { ...current, version: FICHE_VERSION, domain, answers };
       if (!Object.keys(answers).length) delete next.answers;
-      write(user, caseId, next, ficheRow(user.tenantId, caseId)?.source ?? 'tableau');
-      audit(user, caseId, 'case.fiche_answered', caseId, { domain, answers: Object.keys(answers).length });
-      return { ...publicFiche(ficheRow(user.tenantId, caseId)), questions: questionsFor(domain) };
+      await write(user, caseId, next, (await ficheRow(user.tenantId, caseId))?.source ?? 'tableau');
+      await audit(user, caseId, 'case.fiche_answered', caseId, { domain, answers: Object.keys(answers).length });
+      return { ...publicFiche(await ficheRow(user.tenantId, caseId)), questions: questionsFor(domain) };
     },
     // Résumé non identifiant pour la liste « Dossiers prêts à accepter ».
-    briefFor(tenantId, caseId) { return briefOf(parse(ficheRow(tenantId, caseId))); },
+    async briefFor(tenantId, caseId) { return briefOf(parse(await ficheRow(tenantId, caseId))); },
     // Catégorie (domaine) d'un dossier changée : les réponses de l'ancien domaine ne s'appliquent plus.
-    domainChanged(tenantId, caseId, domain) {
-      const fiche = parse(ficheRow(tenantId, caseId));
+    async domainChanged(tenantId, caseId, domain) {
+      const fiche = parse(await ficheRow(tenantId, caseId));
       if (!fiche || fiche.domain === domain) return;
       const next = { ...fiche, domain }; delete next.answers;
-      sql('UPDATE case_fiches SET fiche=?,updatedAt=? WHERE tenantId=? AND caseId=?').run(JSON.stringify(next), now(), tenantId, caseId);
+      await sql('UPDATE case_fiches SET fiche=?,updatedAt=? WHERE tenantId=? AND caseId=?').run(JSON.stringify(next), now(), tenantId, caseId);
     },
   };
 }

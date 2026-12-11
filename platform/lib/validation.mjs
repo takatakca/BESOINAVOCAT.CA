@@ -27,6 +27,65 @@ export const MIME_TYPES = new Set([
   'video/webm', 'video/mp4', 'audio/webm', 'audio/mp4', 'audio/mpeg',
 ]);
 
+// Lot 62 : le contenu d'un fichier doit correspondre à son type déclaré (signature des premiers octets), et un
+// programme exécutable est toujours refusé, peu importe son nom ou son type. Les types texte ne sont pas sondés.
+const starts = (bytes, sig, at = 0) => bytes.length >= at + sig.length && sig.every((b, i) => bytes[at + i] === b);
+const ascii = text => [...text].map(c => c.charCodeAt(0));
+const ZIP = [0x50, 0x4b, 0x03, 0x04], OLE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+// Un fichier mal nommé reste accepté s'il est de la même famille (une photo PNG nommée .jpg, un .doc qui est un .docx).
+const IMAGE = b => starts(b, [0xff, 0xd8, 0xff]) || starts(b, [0x89, 0x50, 0x4e, 0x47]) || (starts(b, ascii('RIFF')) && starts(b, ascii('WEBP'), 8)) || starts(b, [0x49, 0x49, 0x2a, 0x00]) || starts(b, [0x4d, 0x4d, 0x00, 0x2a]);
+const OFFICE = b => starts(b, ZIP) || starts(b, OLE);
+const MEDIA = b => starts(b, [0x1a, 0x45, 0xdf, 0xa3]) || starts(b, ascii('ftyp'), 4) || starts(b, ascii('ID3')) || (b.length > 1 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0) || starts(b, ascii('OggS'));
+const SIGNATURES = {
+  'application/pdf': b => bytes1024(b).includes('%PDF-'),
+  'image/jpeg': IMAGE, 'image/png': IMAGE, 'image/webp': IMAGE, 'image/tiff': IMAGE,
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': OFFICE,
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': OFFICE,
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': OFFICE,
+  'application/msword': OFFICE, 'application/vnd.ms-excel': OFFICE,
+  'video/webm': MEDIA, 'audio/webm': MEDIA, 'video/mp4': MEDIA, 'audio/mp4': MEDIA, 'audio/mpeg': MEDIA,
+};
+function bytes1024(b) { return Buffer.from(b.subarray(0, 1024)).toString('latin1'); }
+const EXECUTABLE = [[0x4d, 0x5a], [0x7f, 0x45, 0x4c, 0x46], [0xfe, 0xed, 0xfa, 0xce], [0xfe, 0xed, 0xfa, 0xcf], [0xcf, 0xfa, 0xed, 0xfe], [0xce, 0xfa, 0xed, 0xfe], [0xca, 0xfe, 0xba, 0xbe], [0x23, 0x21]];
+export function checkFileContent(mimeType, bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : Buffer.from(bytes || []);
+  if (EXECUTABLE.some(sig => starts(b, sig))) throw invalid('Ce fichier ressemble à un programme exécutable ou à un script : il est refusé.');
+  const check = SIGNATURES[mimeType];
+  if (check && !check(b)) throw invalid('Le contenu du fichier ne correspond pas à son type. Vérifiez le fichier et réessayez.');
+}
+
+// Lot 86 : un nom de fichier ne peut pas déguiser un programme. Les extensions qui s'exécutent d'un double-clic
+// (Windows, macOS, Linux, Android), les pages web, les documents Office à macros et les raccourcis sont refusés, même
+// quand le contenu est du texte. Les caractères invisibles qui inversent le sens d'écriture (« fdp.exe » affiché
+// « exe.pdf ») sont aussi refusés.
+const DANGEROUS_EXTENSIONS = new Set(['exe', 'com', 'bat', 'cmd', 'scr', 'pif', 'msi', 'msp', 'mst', 'cpl', 'scf', 'lnk', 'url', 'reg', 'inf', 'hta',
+  'vbs', 'vbe', 'js', 'jse', 'mjs', 'wsf', 'wsh', 'ws', 'ps1', 'psm1', 'psd1', 'msc', 'gadget', 'application', 'appref-ms', 'jar', 'jnlp',
+  'html', 'htm', 'xhtml', 'shtml', 'svg', 'svgz', 'xsl', 'mht', 'mhtml', 'swf',
+  'docm', 'dotm', 'xlsm', 'xltm', 'xlam', 'pptm', 'potm', 'ppam', 'ppsm', 'sldm',
+  'app', 'command', 'tool', 'pkg', 'mpkg', 'dmg', 'workflow', 'sh', 'bash', 'zsh', 'csh', 'run', 'bin', 'elf', 'deb', 'rpm', 'apk', 'ipa',
+  'iso', 'img', 'vhd', 'vhdx', 'library-ms', 'settingcontent-ms', 'chm', 'hlp', 'diagcab', 'py', 'pyw']);
+const BIDI_CONTROLS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
+export function checkFileName(name) {
+  if (typeof name !== 'string') throw invalid('Nom du fichier invalide.');
+  if (BIDI_CONTROLS.test(name)) throw invalid('Le nom du fichier contient des caractères invisibles qui en cachent l’extension. Renommez le fichier et réessayez.');
+  const extension = /\.([^.\s]+)\s*$/u.exec(name)?.[1]?.toLowerCase();
+  if (extension && DANGEROUS_EXTENSIONS.has(extension)) throw invalid(`Les fichiers « .${extension} » sont refusés pour protéger les personnes du dossier. Envoyez plutôt un PDF, une image ou un document Word ou Excel.`);
+  return name;
+}
+
+// Lot 89 : un nom affiché aux autres personnes d'un dossier ne peut pas se faire passer pour BesoinAvocat ou pour son
+// équipe (« Service à la clientèle », « Équipe BesoinAvocat », « Sécurité »…), ni cacher du texte par un caractère
+// d'inversion du sens d'écriture. Le nom d'un cabinet peut contenir « Services », mais jamais la marque.
+const flatText = value => value.normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toLowerCase();
+const BRAND = value => /besoinavocat|takatak/u.test(flatText(value).replace(/[^a-z0-9]/gu, '').replace(/0/gu, 'o').replace(/1/gu, 'l'));
+const STAFF = /\b(?:support|soutien|service (?:a la )?client(?:ele)?|service clients?|customer service|equipe|team|administrat\w*|admin|moderat\w*|securite|security|staff|helpdesk|assistance technique)\b/u;
+export function displayName(value, label = 'Nom', max = 160, { firm = false, optional = false } = {}) {
+  const name = text(value, label, max, { optional }).trim();
+  if (BIDI_CONTROLS.test(name)) throw invalid(`${label} contient des caractères invisibles. Retapez-le sans copier-coller.`);
+  if (BRAND(name) || (!firm && STAFF.test(flatText(name)))) throw invalid(`${label} ne peut pas reprendre le nom de BesoinAvocat ou de son équipe. Inscrivez votre propre nom.`);
+  return name;
+}
+
 export function invalid(message = 'Les données transmises sont invalides.') {
   return new HttpError(400, 'INVALID_INPUT', message);
 }
@@ -70,6 +129,7 @@ export function documentMetadata(body, { withContent = false } = {}) {
     ['name', 'mimeType', ...(withContent ? ['contentBase64'] : []), 'sourceType', 'reviewStatus']);
   const name = text(body.name, 'Nom du fichier', 240).trim();
   if (/[\\/:<>"|?*]/u.test(name) || /^\.+$/u.test(name) || name.endsWith('.')) throw invalid('Nom du fichier invalide.');
+  checkFileName(name);
   if (!MIME_TYPES.has(body.mimeType)) throw invalid('Type de fichier non pris en charge.');
   if (!['original', 'declaration', 'analyse', 'ocr'].includes(body.sourceType)) throw invalid('Provenance invalide.');
   if (!['a_verifier', 'controle_visuel'].includes(body.reviewStatus)) throw invalid('État de lecture invalide.');

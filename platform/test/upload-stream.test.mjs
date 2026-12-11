@@ -20,11 +20,11 @@ async function fixture(t) {
   const directory = await mkdtemp(path.join(tmpdir(), 'besoinavocat-stream-test-'));
   const app = createApp({ dbPath: path.join(directory, 'database.sqlite'), blobDir: path.join(directory, 'blobs'),
     authenticate: async token => users[token] ?? null });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   t.after(async () => {
-    await new Promise((resolve, reject) => app.close(error => error ? reject(error) : resolve()));
+    await new Promise(async (resolve, reject) => await app.close(error => error ? reject(error) : resolve()));
     await rm(directory, { recursive: true, force: true });
   });
   const request = async (route, { token = 'alice', method = 'GET', headers = {}, body } = {}) => {
@@ -96,12 +96,12 @@ test('the streaming route enforces the same limits and access rules', async t =>
 
 test('a new version through the streaming route keeps the version chain', async t => {
   const { stream } = await fixture(t);
-  const first = await stream(Buffer.from('version 1 fictive'));
+  const first = await stream(Buffer.from('%PDF-1.4 version 1 fictive'));
   assert.equal(first.status, 201);
-  const second = await stream(Buffer.from('version 2 fictive'), { 'X-BesoinAvocat-Document': header({ ...meta, versionOf: first.json.document.id }) });
+  const second = await stream(Buffer.from('%PDF-1.4 version 2 fictive'), { 'X-BesoinAvocat-Document': header({ ...meta, versionOf: first.json.document.id }) });
   assert.equal(second.status, 201, second.text);
   assert.equal(second.json.document.versionNumber, 2);
   assert.equal(second.json.document.rootDocumentId, first.json.document.id);
-  const stale = await stream(Buffer.from('version 3 fictive'), { 'X-BesoinAvocat-Document': header({ ...meta, versionOf: first.json.document.id }) });
+  const stale = await stream(Buffer.from('%PDF-1.4 version 3 fictive'), { 'X-BesoinAvocat-Document': header({ ...meta, versionOf: first.json.document.id }) });
   assert.equal(stale.status, 409);
 });

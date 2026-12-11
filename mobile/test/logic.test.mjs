@@ -29,3 +29,70 @@ test('French formatting', () => {
   assert.equal(mimeFor('photo.heic', 'image/heic'), 'image/heic');
   assert.equal(initials('Marie Tremblay'), 'MT');
 });
+
+test('Amazon: only owner-approved terms are requested and displayed', async () => {
+  const { AMAZON_TERMS, offeredTerms, intervalLabel, isKnownSku } = await import('../src/lib/amazon.ts');
+  // Test mobile volontairement isolé du portail : npm ci mobile n'installe pas les dépendances serveur (dont pg).
+  // Le test platform/test/billing-amazon.test.mjs vérifie séparément le catalogue serveur et les SKU historiques.
+  assert.deepEqual(AMAZON_TERMS.map(t => t.sku).sort(), [
+    'ca.besoinavocat.membre.annuel', 'ca.besoinavocat.membre.mensuel', 'ca.besoinavocat.premium.mensuel',
+  ].sort());
+  const products = [
+    { sku: 'ca.besoinavocat.premium.mensuel', price: 'CDN$ 63.70' },
+    { sku: 'ca.besoinavocat.premium.semestriel', price: 'CDN$ 253.50' },
+    { sku: 'ca.besoinavocat.premium.annuel', price: null },
+    { sku: 'ca.besoinavocat.membre.annuel', price: 'CDN$ 195.00' },
+  ];
+  assert.deepEqual(offeredTerms('premium', products).map(t => [t.interval, t.price]), [['month', 'CDN$ 63.70']]);
+  assert.deepEqual(offeredTerms('member', products).map(t => t.interval), ['year']);
+  assert.deepEqual(offeredTerms('free', products), []);
+  assert.equal(intervalLabel('halfyear'), 'tous les 6 mois');
+  assert.equal(isKnownSku('ca.besoinavocat.membre.mensuel'), true);
+  assert.equal(isKnownSku('autre.sku'), false);
+});
+
+test('Amazon: receipts sent to the portal are BesoinAvocat subscriptions, once each', async () => {
+  const { receiptsToVerify } = await import('../src/lib/amazon.ts');
+  const r = (receiptId, sku, extra = {}) => ({ receiptId, sku, termSku: sku, productType: 'SUBSCRIPTION', canceled: false, ...extra });
+  const kept = receiptsToVerify([
+    r('a', 'ca.besoinavocat.membre.annuel'), r('a', 'ca.besoinavocat.membre.annuel'),
+    r('b', 'ca.besoinavocat.premium.mensuel', { canceled: true }),
+    r('c', 'ca.besoinavocat.membre.mensuel', { productType: 'CONSUMABLE' }),
+    r('d', 'other.app.sku'), r('', 'ca.besoinavocat.membre.annuel'),
+    r('e', 'ca.besoinavocat.premium', { termSku: null }),
+  ]);
+  assert.deepEqual(kept.map(x => x.receiptId), ['a', 'b', 'e']);
+});
+
+test('Amazon: one subscription at a time, and messages never point to a card', async () => {
+  const { liveSubscription, purchaseMessage, amazonErrorMessage } = await import('../src/lib/amazon.ts');
+  assert.equal(liveSubscription(null), null);
+  assert.equal(liveSubscription({ member: { live: false, store: 'amazon' } }), null);
+  assert.deepEqual(liveSubscription({ member: { live: true, store: 'amazon' }, premium: null }), { plan: 'member', store: 'amazon' });
+  assert.deepEqual(liveSubscription({ member: { live: true, store: 'stripe' }, premium: { live: true, store: 'stripe' } }), { plan: 'premium', store: 'web' });
+  assert.equal(purchaseMessage('SUCCESSFUL'), null);
+  assert.match(purchaseMessage('FAILED'), /Aucun montant/u);
+  const card = amazonErrorMessage('CARD_REQUIRED', 'Ajoutez votre carte dans Réglages, « Mon forfait ».');
+  assert.doesNotMatch(card, /carte/u);
+  assert.match(card, /Amazon/u);
+  assert.equal(amazonErrorMessage('PLAN_REQUIRED', 'Passez au forfait Membre dans Réglages, « Mon forfait ».'), 'Passez au forfait Membre dans Compte, « Mon forfait ».');
+});
+
+test('Amazon: the Amazon build shows no link to the web portal, where plans are paid by card', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../src/app/(tabs)/account.tsx', import.meta.url), 'utf8');
+  // La ligne « Ouvrir le portail Web » n'existe que hors de la version Amazon (refus Amazon du 1er décembre 2026).
+  assert.match(source, /isAmazonBuild \? null : <Row icon="globe" title="Ouvrir le portail Web"/);
+  assert.equal((source.match(/LINKS\.web/g) ?? []).length, 1);
+  // L'écran des forfaits ne renvoie au portail que hors de la version Amazon.
+  const plans = await readFile(new URL('../src/app/plans.tsx', import.meta.url), 'utf8');
+  assert.match(plans, /\) : isAmazonBuild \? null : \(\s*<Notice icon="globe">Pour changer de forfait/);
+});
+
+test('Amazon: help and legal pages open with ?app=amazon in the Amazon build, so the portal hides card-paid plans there', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const config = await readFile(new URL('../src/lib/config.ts', import.meta.url), 'utf8');
+  assert.match(config, /const PAGE_MODE = isAmazonBuild \? '\?app=amazon' : '';/);
+  for (const page of ['confidentialite', 'conditions', 'suppression-compte', 'aide']) assert.ok(config.includes(`/${page}\${PAGE_MODE}\``), page);
+  assert.match(config, /web: PORTAL_ORIGIN,/);
+});

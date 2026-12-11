@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { toDatabase } from './db.mjs';
 import { HttpError, fields, invalid } from './validation.mjs';
 import { CARD_TRIAL, CLIENT_PLANS, DEFAULT_INTERVAL, GB, INTEGRATIONS_SUBSCRIPTION, PAID_PLAN_IDS, PLUGINS, PLUGIN_IDS, STORAGE_PACK, TRIAL_DAYS, publicPricing } from './pricing.mjs';
 
@@ -34,6 +35,12 @@ const ITEMS = Object.freeze(['member', 'premium', 'storage', 'integrations']);
 const LIVE = new Set(['active', 'trialing', 'past_due']);
 const STATUSES = new Set(['incomplete', 'incomplete_expired', 'trialing', 'active', 'past_due', 'canceled', 'unpaid', 'paused']);
 const DAY = 86_400_000;
+// Abonnements vendus par une boutique d'applications (Amazon, lib/billing-amazon.mjs) : même table que Stripe, identifiant
+// « amzn_… ». Leur fin de période vient du dernier reçu vérifié; au-delà de 3 jours sans nouvelle vérification, le forfait
+// ne compte plus (la vérification suivante le rétablit s'il a été renouvelé).
+const STORE_PREFIX = 'amzn_';
+const STORE_GRACE = 3 * DAY;
+const isStore = s => typeof s?.subscriptionId === 'string' && s.subscriptionId.startsWith(STORE_PREFIX);
 const unavailable = missing => new HttpError(503, 'PAYMENTS_NOT_CONFIGURED', `Le paiement en ligne n’est pas encore ouvert (${missing.join(', ')}). Aucun paiement n’est possible pour l’instant.`);
 const stripeError = () => new HttpError(502, 'STRIPE_UNAVAILABLE', 'Le service de paiement n’a pas répondu correctement. Aucun paiement n’a été effectué.');
 
@@ -58,6 +65,7 @@ export function billingConfiguration(env = process.env) {
 }
 
 export function createBilling({ db, config = billingConfiguration(), fetch = globalThis.fetch, clock = Date.now, isClient = () => false, isLawyer = () => false, trialDays = TRIAL_DAYS, cardTrial = CARD_TRIAL }) {
+  db = toDatabase(db);
   const cardFirst = Boolean(cardTrial && config.configured);
   db.exec(`
     CREATE TABLE IF NOT EXISTS billing_accounts (
@@ -83,41 +91,45 @@ export function createBilling({ db, config = billingConfiguration(), fetch = glo
   const now = () => new Date(clock()).toISOString();
   const keyOf = user => `bc_${createHash('sha256').update(`${user.tenantId}\u0000${user.subject}`).digest('hex').slice(0, 32)}`;
   // Qui paie : une personne cliente (forfaits, espace, modules) ou un avocat inscrit (modules seulement).
-  const kindOf = user => (isClient(user) ? 'client' : isLawyer(user) ? 'lawyer' : null);
-  const row = user => sql('SELECT * FROM billing_accounts WHERE tenantId=? AND subject=?').get(user.tenantId, user.subject);
-  function ensure(user) {
-    const kind = kindOf(user);
+  const kindOf = async user => ((await isClient(user)) ? 'client' : (await isLawyer(user)) ? 'lawyer' : null);
+  const row = async user => await sql('SELECT * FROM billing_accounts WHERE tenantId=? AND subject=?').get(user.tenantId, user.subject);
+  async function ensure(user) {
+    const kind = await kindOf(user);
     if (!kind) return null;
-    const existing = row(user);
+    const existing = await row(user);
     if (existing) return existing;
     const at = clock();
     // L'essai Premium sans carte ne concerne que les comptes clients, et seulement tant que la carte n'est pas exigée.
     const trial = kind === 'client' && !cardFirst ? [new Date(at).toISOString(), new Date(at + trialDays * DAY).toISOString()] : [null, null];
-    sql('INSERT OR IGNORE INTO billing_accounts (tenantId,subject,accountKey,trialStartedAt,trialEndsAt,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?)')
+    await sql('INSERT OR IGNORE INTO billing_accounts (tenantId,subject,accountKey,trialStartedAt,trialEndsAt,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?)')
       .run(user.tenantId, user.subject, keyOf(user), trial[0], trial[1], new Date(at).toISOString(), new Date(at).toISOString());
-    return row(user);
+    return await row(user);
   }
-  const subscription = (accountKey, item) => sql(`SELECT * FROM billing_subscriptions WHERE accountKey=? AND item=? ORDER BY CASE WHEN status IN ('active','trialing','past_due') THEN 0 ELSE 1 END, updatedAt DESC LIMIT 1`).get(accountKey, item) ?? null;
-  const live = s => Boolean(s && LIVE.has(s.status));
-  const hadPlan = accountKey => Boolean(sql("SELECT 1 FROM billing_subscriptions WHERE accountKey=? AND item IN ('member','premium') LIMIT 1").get(accountKey));
-  const trialOf = r => {
+  const live = s => Boolean(s && LIVE.has(s.status) && !(isStore(s) && s.currentPeriodEnd && Date.parse(s.currentPeriodEnd) + STORE_GRACE < clock()));
+  // L'abonnement en vigueur d'un article (Stripe ou boutique), sinon le plus récent.
+  const subscription = async (accountKey, item) => {
+    const rows = await sql('SELECT * FROM billing_subscriptions WHERE accountKey=? AND item=? ORDER BY updatedAt DESC').all(accountKey, item);
+    return rows.find(live) ?? rows[0] ?? null;
+  };
+  const hadPlan = async accountKey => Boolean(await sql("SELECT 1 FROM billing_subscriptions WHERE accountKey=? AND item IN ('member','premium') LIMIT 1").get(accountKey));
+  const trialOf = async r => {
     if (!r?.trialEndsAt) return null;
     const endsAt = Date.parse(r.trialEndsAt);
     return { startedAt: r.trialStartedAt, endsAt: r.trialEndsAt, days: trialDays, daysLeft: Math.max(0, Math.ceil((endsAt - clock()) / DAY)), active: endsAt > clock() };
   };
-  function usedBytes(user) {
-    return sql(`SELECT COALESCE(SUM(bytes),0) AS n FROM (SELECT d.caseId, d.sha256, MAX(d.bytes) AS bytes FROM documents d
-      JOIN cases c ON c.tenantId=d.tenantId AND c.id=d.caseId WHERE c.tenantId=? AND c.createdBy=? GROUP BY d.caseId, d.sha256)`).get(user.tenantId, user.subject).n;
+  async function usedBytes(user) {
+    return (await sql(`SELECT COALESCE(SUM(bytes),0) AS n FROM (SELECT d.caseId, d.sha256, MAX(d.bytes) AS bytes FROM documents d
+      JOIN cases c ON c.tenantId=d.tenantId AND c.id=d.caseId WHERE c.tenantId=? AND c.createdBy=? GROUP BY d.caseId, d.sha256)`).get(user.tenantId, user.subject)).n;
   }
-  const casesCreated = user => sql('SELECT COUNT(*) AS n FROM cases WHERE tenantId=? AND createdBy=?').get(user.tenantId, user.subject).n;
+  const casesCreated = async user => (await sql('SELECT COUNT(*) AS n FROM cases WHERE tenantId=? AND createdBy=?').get(user.tenantId, user.subject)).n;
 
   // Droits d'un compte. null : compte non facturé (équipe), aucune limite de ce module.
-  function entitlements(user) {
-    const kind = kindOf(user);
+  async function entitlements(user) {
+    const kind = await kindOf(user);
     if (!kind) return null;
-    const r = ensure(user);
-    const premium = subscription(r.accountKey, 'premium'), member = subscription(r.accountKey, 'member'), storage = subscription(r.accountKey, 'storage'), integrations = subscription(r.accountKey, 'integrations');
-    const trial = trialOf(r);
+    const r = await ensure(user);
+    const premium = await subscription(r.accountKey, 'premium'), member = await subscription(r.accountKey, 'member'), storage = await subscription(r.accountKey, 'storage'), integrations = await subscription(r.accountKey, 'integrations');
+    const trial = await trialOf(r);
     const paidPremium = live(premium), paidMember = live(member);
     const planId = kind !== 'client' ? 'free' : paidPremium ? 'premium' : paidMember ? 'member' : trial?.active ? 'premium' : 'free';
     const plan = CLIENT_PLANS[planId];
@@ -126,7 +138,7 @@ export function createBilling({ db, config = billingConfiguration(), fetch = glo
     const cardRequired = kind === 'client' && cardFirst && config.enforced && !paid && !trial?.active;
     // L'espace additionnel s'ajoute à un forfait payé; il reste compté tant que son abonnement court.
     const packs = live(storage) ? Math.min(Math.max(1, storage.quantity), STORAGE_PACK.maxQuantity) : 0;
-    const activated = sql('SELECT plugin, activatedAt FROM billing_plugins WHERE accountKey=? ORDER BY activatedAt').all(r.accountKey);
+    const activated = await sql('SELECT plugin, activatedAt FROM billing_plugins WHERE accountKey=? ORDER BY activatedAt').all(r.accountKey);
     return {
       kind, account: r, cardRequired, planId, plan, source: kind !== 'client' ? null : paid ? 'subscription' : trial?.active ? 'trial' : 'free', trial, paid,
       storageQuotaBytes: kind === 'client' ? plan.storageBytes + packs * STORAGE_PACK.bytes : null, packs,
@@ -135,8 +147,8 @@ export function createBilling({ db, config = billingConfiguration(), fetch = glo
       subscriptions: { member, premium, storage, integrations },
     };
   }
-  const payerOfCase = (tenantId, caseId) => {
-    const c = sql('SELECT createdBy FROM cases WHERE tenantId=? AND id=?').get(tenantId, caseId);
+  const payerOfCase = async (tenantId, caseId) => {
+    const c = await sql('SELECT createdBy FROM cases WHERE tenantId=? AND id=?').get(tenantId, caseId);
     return c ? { tenantId, subject: c.createdBy } : null;
   };
   const human = bytes => `${Math.round((bytes / GB) * 10) / 10} Go`;
@@ -160,7 +172,7 @@ export function createBilling({ db, config = billingConfiguration(), fetch = glo
     });
     return form;
   };
-  const publicSubscription = s => (s ? { status: s.status, live: live(s), quantity: s.quantity, currentPeriodEnd: s.currentPeriodEnd, cancelAtPeriodEnd: Boolean(s.cancelAtPeriodEnd) } : null);
+  const publicSubscription = s => (s ? { status: s.status, live: live(s), quantity: s.quantity, currentPeriodEnd: s.currentPeriodEnd, cancelAtPeriodEnd: Boolean(s.cancelAtPeriodEnd), store: isStore(s) ? 'amazon' : 'stripe' } : null);
 
   return {
     configured: () => config.configured,
@@ -169,58 +181,58 @@ export function createBilling({ db, config = billingConfiguration(), fetch = glo
     entitlements,
     // Rang de priorité d'une personne cliente auprès des avocats (D-047) : 2 Premium payé, 1 Membre payé, 0 sinon.
     // L'essai Stripe avec carte (« trialing ») compte comme payé; l'essai sans carte et Découverte ne comptent pas.
-    priorityRank(user) {
-      if (!isClient(user)) return 0;
-      const r = row(user);
+    async priorityRank(user) {
+      if (!(await isClient(user))) return 0;
+      const r = await row(user);
       if (!r) return 0;
-      if (live(subscription(r.accountKey, 'premium'))) return 2;
-      return live(subscription(r.accountKey, 'member')) ? 1 : 0;
+      if (live(await subscription(r.accountKey, 'premium'))) return 2;
+      return live(await subscription(r.accountKey, 'member')) ? 1 : 0;
     },
     pricing: () => publicPricing({ available: config.available }),
-    overview(user) {
-      const e = entitlements(user);
+    async overview(user) {
+      const e = await entitlements(user);
       const base = { configured: config.configured, enforced: config.enforced, mode: config.secretKey ? config.mode : null, missing: config.missing, available: { ...config.available }, pricing: publicPricing({ available: config.available }) };
       if (!e) return { ...base, billed: false };
-      const used = usedBytes(user);
+      const used = await usedBytes(user);
       return { ...base, billed: true, kind: e.kind, cardRequired: e.cardRequired, defaultInterval: DEFAULT_INTERVAL, trialDays, plan: { id: e.planId, label: e.plan.label, source: e.source }, trial: e.trial,
-        usage: e.kind === 'client' ? { bytes: used, quotaBytes: e.storageQuotaBytes, percent: Math.min(100, Math.round((used / e.storageQuotaBytes) * 100)), cases: casesCreated(user), maxCases: e.maxCases } : null,
+        usage: e.kind === 'client' ? { bytes: used, quotaBytes: e.storageQuotaBytes, percent: Math.min(100, Math.round((used / e.storageQuotaBytes) * 100)), cases: await casesCreated(user), maxCases: e.maxCases } : null,
         features: { video: e.video, storagePacks: e.packs, priority: e.kind === 'client' ? (live(e.subscriptions.premium) ? 2 : live(e.subscriptions.member) ? 1 : 0) : 0, prioritySupport: e.kind === 'client' && live(e.subscriptions.premium) },
         subscriptions: { member: publicSubscription(e.subscriptions.member), premium: publicSubscription(e.subscriptions.premium), storage: publicSubscription(e.subscriptions.storage), integrations: publicSubscription(e.subscriptions.integrations) },
         plugins: PLUGINS.map(p => ({ ...p, activated: e.plugins.has(p.id), active: e.plugins.has(p.id) && e.integrationsActive })),
         canManage: Boolean(e.account.customerId) };
     },
     // Appelé dans la transaction d'ajout d'une pièce (store.addDocument), avant l'écriture.
-    checkUpload(user, caseId, { bytes, hash, mimeType }) {
+    async checkUpload(user, caseId, { bytes, hash, mimeType }) {
       if (!config.enforced) return;
-      const payer = payerOfCase(user.tenantId, caseId);
-      const e = payer && entitlements(payer);
+      const payer = await payerOfCase(user.tenantId, caseId);
+      const e = payer && await entitlements(payer);
       if (!e || e.kind !== 'client') return;
       const own = payer.subject === user.subject;
       if (e.cardRequired) throw new HttpError(402, 'CARD_REQUIRED', own ? 'Choisissez votre forfait pour commencer vos 14 jours gratuits : la carte est demandée, rien n’est facturé avant la fin de l’essai.' : 'La personne cliente doit d’abord activer son forfait pour qu’on puisse déposer des pièces dans ce dossier.');
       if (/^video\//u.test(mimeType) && !e.video) throw new HttpError(402, 'PLAN_REQUIRED', own ? 'Les vidéos sont comprises dans les forfaits Membre et Premium. Choisissez un forfait dans Réglages, « Mon forfait ».' : 'Ce dossier est au forfait Découverte : les vidéos y sont réservées aux forfaits Membre et Premium de la personne cliente.');
       // L'espace du compte remplace alors le plafond fixe par dossier (BA_CASE_STORAGE_QUOTA_BYTES).
-      if (sql('SELECT 1 FROM documents WHERE tenantId=? AND caseId=? AND sha256=? LIMIT 1').get(user.tenantId, caseId, hash)) return { accountQuota: true };
-      if (usedBytes(payer) + bytes > e.storageQuotaBytes) throw new HttpError(402, 'STORAGE_LIMIT', own ? `Votre espace de ${human(e.storageQuotaBytes)} est plein. Choisissez un forfait plus grand ou ajoutez de l’espace dans Réglages, « Mon forfait ».` : 'L’espace du compte de la personne cliente est plein. Elle peut en ajouter depuis son forfait.');
+      if (await sql('SELECT 1 FROM documents WHERE tenantId=? AND caseId=? AND sha256=? LIMIT 1').get(user.tenantId, caseId, hash)) return { accountQuota: true };
+      if (await usedBytes(payer) + bytes > e.storageQuotaBytes) throw new HttpError(402, 'STORAGE_LIMIT', own ? `Votre espace de ${human(e.storageQuotaBytes)} est plein. Choisissez un forfait plus grand ou ajoutez de l’espace dans Réglages, « Mon forfait ».` : 'L’espace du compte de la personne cliente est plein. Elle peut en ajouter depuis son forfait.');
       return { accountQuota: true };
     },
-    checkCaseCreate(user) {
+    async checkCaseCreate(user) {
       if (!config.enforced) return;
-      const e = entitlements(user);
+      const e = await entitlements(user);
       if (!e || e.kind !== 'client') return;
       if (e.cardRequired) throw new HttpError(402, 'CARD_REQUIRED', 'Choisissez votre forfait pour commencer vos 14 jours gratuits : la carte est demandée, rien n’est facturé avant la fin de l’essai.');
       if (e.maxCases === null) return;
-      if (casesCreated(user) >= e.maxCases) throw new HttpError(402, 'PLAN_REQUIRED', `Le forfait ${e.plan.label} comprend ${e.maxCases} dossier${e.maxCases > 1 ? 's' : ''}. ${e.planId === 'free' ? 'Membre en permet 5, Premium sans limite' : 'Premium n’a pas de limite'} : choisissez un forfait dans Réglages, « Mon forfait ».`);
+      if (await casesCreated(user) >= e.maxCases) throw new HttpError(402, 'PLAN_REQUIRED', `Le forfait ${e.plan.label} comprend ${e.maxCases} dossier${e.maxCases > 1 ? 's' : ''}. ${e.planId === 'free' ? 'Membre en permet 5, Premium sans limite' : 'Premium n’a pas de limite'} : choisissez un forfait dans Réglages, « Mon forfait ».`);
     },
-    checkPlugin(user, provider) {
+    async checkPlugin(user, provider) {
       if (!config.enforced || !PLUGIN_IDS.includes(provider)) return;
-      const e = entitlements(user);
+      const e = await entitlements(user);
       if (!e) return;
       if (!e.plugins.has(provider)) throw new HttpError(402, 'PLUGIN_REQUIRED', 'Ce module d’intégration s’active dans Réglages, « Mon forfait », avant la connexion de votre compte.');
       if (!e.integrationsActive) throw new HttpError(402, 'PLUGIN_REQUIRED', 'Votre abonnement Intégrations n’est plus actif. Réactivez-le dans Réglages, « Mon forfait ».');
     },
     async checkout(user, body) {
       if (!config.configured) throw unavailable(config.missing);
-      const e = entitlements(user);
+      const e = await entitlements(user);
       if (!e) throw new HttpError(403, 'NOT_BILLED', 'Ce compte n’a pas de forfait à gérer.');
       const { item, interval, quantity, plugin } = fields(body, ['item', 'interval', 'quantity', 'plugin'], ['item']);
       const r = e.account, key = r.accountKey;
@@ -234,11 +246,14 @@ export function createBilling({ db, config = billingConfiguration(), fetch = glo
         const price = config.prices[`${item}_${every}`];
         if (!price) throw unavailable([PRICE_ENV[`${item}_${every}`]]);
         // Un seul forfait payé à la fois : le changement Membre ↔ Premium se fait dans le portail Stripe.
-        if (e.paid) throw new HttpError(409, 'ALREADY_SUBSCRIBED', `Votre forfait ${e.plan.label} est déjà actif. Changez-le ou résiliez-le avec « Gérer mes paiements ».`);
+        if (e.paid) {
+          const current = live(e.subscriptions.premium) ? e.subscriptions.premium : e.subscriptions.member;
+          throw new HttpError(409, 'ALREADY_SUBSCRIBED', isStore(current) ? `Votre forfait ${e.plan.label} est payé par Amazon. Changez-le ou résiliez-le dans votre compte Amazon (Vos applis, Abonnements).` : `Votre forfait ${e.plan.label} est déjà actif. Changez-le ou résiliez-le avec « Gérer mes paiements ».`);
+        }
         // Les jours d'essai qui restent sont gardés (Stripe exige au moins 48 h avant la fin d'un essai).
         // Sinon, un premier forfait commence par les 14 jours gratuits chez Stripe, carte exigée (D-046).
         const keep = e.trial?.active && Date.parse(e.trial.endsAt) - clock() >= 48 * 3600_000 ? { 'subscription_data[trial_end]': String(Math.floor(Date.parse(e.trial.endsAt) / 1000)) }
-          : cardTrial && !e.trial?.active && !hadPlan(key) ? { 'subscription_data[trial_period_days]': String(trialDays), payment_method_collection: 'always' } : {};
+          : cardTrial && !e.trial?.active && !await hadPlan(key) ? { 'subscription_data[trial_period_days]': String(trialDays), payment_method_collection: 'always' } : {};
         form = { mode: 'subscription', ...lineItems([[price, 1]]), ...metadata, ...subMeta, ...keep };
       } else if (item === 'storage') {
         if (e.kind !== 'client') throw new HttpError(403, 'NOT_A_CLIENT', 'L’espace additionnel est offert aux comptes clients.');
@@ -276,7 +291,7 @@ export function createBilling({ db, config = billingConfiguration(), fetch = glo
     },
     async portal(user) {
       if (!config.configured) throw unavailable(config.missing);
-      const r = kindOf(user) ? ensure(user) : null;
+      const r = await kindOf(user) ? await ensure(user) : null;
       if (!r?.customerId) throw new HttpError(409, 'NO_CUSTOMER', 'Aucun paiement à gérer pour l’instant.');
       const session = await stripe('billing_portal/sessions', { customer: r.customerId, return_url: `${config.origin}/#settings`, locale: 'fr-CA' });
       const url = safeUrl(session.url, ['billing.stripe.com']);
@@ -284,7 +299,7 @@ export function createBilling({ db, config = billingConfiguration(), fetch = glo
       return { url };
     },
     // Appelé seulement avec un événement dont la signature Stripe est vérifiée et qui n'est pas un doublon.
-    stripeEvent(event) {
+    async stripeEvent(event) {
       const type = typeof event?.type === 'string' ? event.type : '';
       const object = event?.data?.object;
       if (!object || typeof object !== 'object' || typeof event.id !== 'string') return { handled: false };
@@ -293,18 +308,17 @@ export function createBilling({ db, config = billingConfiguration(), fetch = glo
       if (!isSession && !isSub) return { handled: false };
       const key = isSession ? (object.metadata?.bc_account ?? object.client_reference_id) : object.metadata?.bc_account;
       if (typeof key !== 'string' || !/^bc_[0-9a-f]{32}$/u.test(key)) return { handled: false };
-      const account = sql('SELECT * FROM billing_accounts WHERE accountKey=?').get(key);
+      const account = await sql('SELECT * FROM billing_accounts WHERE accountKey=?').get(key);
       if (!account) return { handled: false };
       const cus = typeof object.customer === 'string' && /^cus_[A-Za-z0-9]{1,250}$/u.test(object.customer) ? object.customer : null;
-      db.exec('BEGIN IMMEDIATE');
-      try {
-        const fresh = sql('INSERT OR IGNORE INTO billing_events (eventId,accountKey,type,at) VALUES (?,?,?,?)').run(event.id, key, type, now());
+      await db.transaction(async () => {
+        const fresh = await sql('INSERT OR IGNORE INTO billing_events (eventId,accountKey,type,at) VALUES (?,?,?,?)').run(event.id, key, type, now());
         if (fresh.changes) {
-          if (cus && cus !== account.customerId) sql('UPDATE billing_accounts SET customerId=?, updatedAt=? WHERE accountKey=?').run(cus, now(), key);
+          if (cus && cus !== account.customerId) await sql('UPDATE billing_accounts SET customerId=?, updatedAt=? WHERE accountKey=?').run(cus, now(), key);
           if (isSession) {
             const plugin = object.metadata?.bc_plugin;
             const paid = object.payment_status === 'paid' || object.payment_status === 'no_payment_required';
-            if (paid && PLUGIN_IDS.includes(plugin)) sql('INSERT OR IGNORE INTO billing_plugins (accountKey,plugin,activatedAt,sessionId) VALUES (?,?,?,?)').run(key, plugin, now(), typeof object.id === 'string' ? object.id.slice(0, 255) : null);
+            if (paid && PLUGIN_IDS.includes(plugin)) await sql('INSERT OR IGNORE INTO billing_plugins (accountKey,plugin,activatedAt,sessionId) VALUES (?,?,?,?)').run(key, plugin, now(), typeof object.id === 'string' ? object.id.slice(0, 255) : null);
           } else if (typeof object.id === 'string' && /^sub_[A-Za-z0-9]{1,250}$/u.test(object.id)) {
             const item = ITEMS.includes(object.metadata?.bc_item) ? object.metadata.bc_item : null;
             if (item) {
@@ -312,16 +326,26 @@ export function createBilling({ db, config = billingConfiguration(), fetch = glo
               const status = type === 'customer.subscription.deleted' ? 'canceled' : STATUSES.has(object.status) ? object.status : 'incomplete';
               const quantity = Number.isSafeInteger(first?.quantity) && first.quantity > 0 ? first.quantity : 1;
               const periodEnd = object.current_period_end ?? first?.current_period_end;
-              sql(`INSERT INTO billing_subscriptions (subscriptionId,accountKey,item,status,priceId,quantity,currentPeriodEnd,cancelAtPeriodEnd,updatedAt) VALUES (?,?,?,?,?,?,?,?,?)
+              await sql(`INSERT INTO billing_subscriptions (subscriptionId,accountKey,item,status,priceId,quantity,currentPeriodEnd,cancelAtPeriodEnd,updatedAt) VALUES (?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(subscriptionId) DO UPDATE SET status=excluded.status, priceId=excluded.priceId, quantity=excluded.quantity, currentPeriodEnd=excluded.currentPeriodEnd, cancelAtPeriodEnd=excluded.cancelAtPeriodEnd, updatedAt=excluded.updatedAt`)
                 .run(object.id, key, item, status, typeof first?.price?.id === 'string' ? first.price.id.slice(0, 255) : null, quantity,
                   Number.isSafeInteger(periodEnd) ? new Date(periodEnd * 1000).toISOString() : null, object.cancel_at_period_end ? 1 : 0, now());
             }
           }
         }
-        db.exec('COMMIT');
-      } catch (error) { db.exec('ROLLBACK'); throw error; }
+      });
       return { handled: true };
+    },
+    // Abonnement vendu par une boutique (Amazon), inscrit seulement après vérification du reçu chez la boutique
+    // (lib/billing-amazon.mjs). Même table et mêmes droits qu'un abonnement Stripe.
+    async recordStoreSubscription({ accountKey, subscriptionId, item, status, priceId, currentPeriodEnd, cancelAtPeriodEnd, eventId, type }) {
+      if (!/^bc_[0-9a-f]{32}$/u.test(accountKey) || !subscriptionId.startsWith(STORE_PREFIX) || !['member', 'premium'].includes(item) || !STATUSES.has(status)) throw new TypeError('Invalid store subscription');
+      await db.transaction(async () => {
+        await sql('INSERT OR IGNORE INTO billing_events (eventId,accountKey,type,at) VALUES (?,?,?,?)').run(eventId, accountKey, type, now());
+        await sql(`INSERT INTO billing_subscriptions (subscriptionId,accountKey,item,status,priceId,quantity,currentPeriodEnd,cancelAtPeriodEnd,updatedAt) VALUES (?,?,?,?,?,1,?,?,?)
+          ON CONFLICT(subscriptionId) DO UPDATE SET status=excluded.status, priceId=excluded.priceId, currentPeriodEnd=excluded.currentPeriodEnd, cancelAtPeriodEnd=excluded.cancelAtPeriodEnd, updatedAt=excluded.updatedAt`)
+          .run(subscriptionId, accountKey, item, status, priceId, currentPeriodEnd, cancelAtPeriodEnd ? 1 : 0, now());
+      });
     },
     subscriptionItems: ITEMS,
     priceEnv: PRICE_ENV,

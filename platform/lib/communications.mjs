@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { toDatabase } from './db.mjs';
 import { fields, HttpError, identifier, invalid, text } from './validation.mjs';
 
 const MANAGERS = ['owner', 'lawyer'];
@@ -51,6 +52,7 @@ function rate(value) {
 }
 
 export function createCommunications({ db, access, audit, clock = Date.now, rates = {} }) {
+  db = toDatabase(db);
   if (!db || typeof access !== 'function' || typeof audit !== 'function') throw new Error('Communications require db, access and audit');
   const configuredRates = Object.freeze({ video: rate(rates.videoCentsPerMinute), phone: rate(rates.phoneCentsPerMinute) });
   const timestamp = () => {
@@ -100,23 +102,19 @@ export function createCommunications({ db, access, audit, clock = Date.now, rate
     CREATE TRIGGER IF NOT EXISTS communication_approval_no_delete BEFORE DELETE ON communication_usage_approvals BEGIN SELECT RAISE(ABORT,'approval_is_append_only'); END;
   `);
   const sql = query => db.prepare(query);
-  const transaction = fn => {
-    db.exec('BEGIN IMMEDIATE');
-    try { const result = fn(); db.exec('COMMIT'); return result; }
-    catch (error) { db.exec('ROLLBACK'); throw error; }
-  };
-  const session = (user, caseId, sessionId) => {
+  const transaction = fn => db.transaction(fn);
+  const session = async (user, caseId, sessionId) => {
     identifier(sessionId);
-    const row = sql('SELECT * FROM communication_sessions WHERE tenantId=? AND caseId=? AND id=?').get(user.tenantId, caseId, sessionId);
+    const row = await sql('SELECT * FROM communication_sessions WHERE tenantId=? AND caseId=? AND id=?').get(user.tenantId, caseId, sessionId);
     if (!row) throw missing();
     return row;
   };
-  const ownTimer = (user, caseId, sessionId) => sql('SELECT * FROM communication_timers WHERE tenantId=? AND caseId=? AND sessionId=? AND authorSubject=?').get(user.tenantId, caseId, sessionId, user.subject);
+  const ownTimer = async (user, caseId, sessionId) => await sql('SELECT * FROM communication_timers WHERE tenantId=? AND caseId=? AND sessionId=? AND authorSubject=?').get(user.tenantId, caseId, sessionId, user.subject);
   const publicTimer = row => row ? { id: row.id, status: row.status, startedAt: row.startedAt, endedAt: row.endedAt, seconds: row.seconds,
     durationSource: 'manual_server_timer', providerVerified: false, rateCentsPerMinute: row.rateCentsPerMinute, currency: 'CAD' } : null;
-  const publicSession = (user, row) => ({ id: row.id, caseId: row.caseId, kind: row.kind, title: row.title, scheduledAt: row.scheduledAt,
+  const publicSession = async (user, row) => ({ id: row.id, caseId: row.caseId, kind: row.kind, title: row.title, scheduledAt: row.scheduledAt,
     joinUrl: row.joinUrl, status: row.status, createdBy: row.createdBy, createdAt: row.createdAt, cancelledAt: row.cancelledAt,
-    ownTimer: publicTimer(ownTimer(user, row.caseId, row.id)), providerState: COMMUNICATION_PROVIDERS[row.kind] });
+    ownTimer: publicTimer(await ownTimer(user, row.caseId, row.id)), providerState: COMMUNICATION_PROVIDERS[row.kind] });
   const page = (offset, limit) => {
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000 || !Number.isSafeInteger(limit) || limit < 1 || limit > 200) throw invalid('Pagination invalide.');
   };
@@ -125,53 +123,53 @@ export function createCommunications({ db, access, audit, clock = Date.now, rate
     status: row.approvedAt ? 'approved_internal_only' : 'submitted', providerVerified: false, billed: false, currency: 'CAD', amountMode: 'estimate_only' }; };
   return {
     // Pages of 200 by default; `offset` reads older pages. The caller's running timer stays first.
-    list(user, caseId, { offset = 0, limit = 200 } = {}) {
-      access(user, caseId);
+    async list(user, caseId, { offset = 0, limit = 200 } = {}) {
+      await access(user, caseId);
       page(offset, limit);
       // Keep the caller's running timer reachable even when older appointments
       // fall outside the bounded list. Other members' timers do not change it.
-      const rows = sql(`SELECT s.* FROM communication_sessions s WHERE s.tenantId=? AND s.caseId=?
+      const rows = await sql(`SELECT s.* FROM communication_sessions s WHERE s.tenantId=? AND s.caseId=?
         ORDER BY EXISTS(SELECT 1 FROM communication_timers t
           WHERE t.tenantId=s.tenantId AND t.caseId=s.caseId AND t.sessionId=s.id
             AND t.authorSubject=? AND t.status='running') DESC, s.scheduledAt DESC,s.id LIMIT ? OFFSET ?`)
         .all(user.tenantId, caseId, user.subject, limit + 1, offset);
       const hasMore = rows.length > limit;
-      return { sessions: rows.slice(0, limit).map(row => publicSession(user, row)), hasMore, offset, limit, nextOffset: hasMore ? offset + limit : null, providers: COMMUNICATION_PROVIDERS };
+      return { sessions: await Promise.all(rows.slice(0, limit).map(row => publicSession(user, row))), hasMore, offset, limit, nextOffset: hasMore ? offset + limit : null, providers: COMMUNICATION_PROVIDERS };
     },
-    schedule(user, caseId, body, key) {
-      access(user, caseId, MANAGERS);
+    async schedule(user, caseId, body, key) {
+      await access(user, caseId, MANAGERS);
       const input = communicationInput(body); idempotency(key);
       const hash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
-      return transaction(() => {
-        const prior = sql('SELECT * FROM communication_sessions WHERE tenantId=? AND caseId=? AND createdBy=? AND idempotencyKey=?').get(user.tenantId, caseId, user.subject, key);
+      return transaction(async () => {
+        const prior = await sql('SELECT * FROM communication_sessions WHERE tenantId=? AND caseId=? AND createdBy=? AND idempotencyKey=?').get(user.tenantId, caseId, user.subject, key);
         if (prior) {
           if (prior.inputHash !== hash) throw conflict('Cette clé a déjà servi pour un autre rendez-vous.');
           return publicSession(user, prior);
         }
         const id = randomUUID();
-        sql(`INSERT INTO communication_sessions VALUES (?,?,?,?,?,?,?,'scheduled',?,?,NULL,?,?)`).run(id, user.tenantId, caseId, input.kind, input.title, input.scheduledAt, input.joinUrl, user.subject, timestamp(), key, hash);
-        audit(user, caseId, 'communication.scheduled', id, { kind: input.kind });
-        return publicSession(user, session(user, caseId, id));
+        await sql(`INSERT INTO communication_sessions VALUES (?,?,?,?,?,?,?,'scheduled',?,?,NULL,?,?)`).run(id, user.tenantId, caseId, input.kind, input.title, input.scheduledAt, input.joinUrl, user.subject, timestamp(), key, hash);
+        await audit(user, caseId, 'communication.scheduled', id, { kind: input.kind });
+        return publicSession(user, await session(user, caseId, id));
       });
     },
-    start(user, caseId, sessionId) {
-      access(user, caseId);
-      return transaction(() => {
-        const row = session(user, caseId, sessionId);
+    async start(user, caseId, sessionId) {
+      await access(user, caseId);
+      return transaction(async () => {
+        const row = await session(user, caseId, sessionId);
         if (row.status === 'cancelled') throw conflict('Ce rendez-vous est annulé.');
-        const prior = ownTimer(user, caseId, sessionId);
+        const prior = await ownTimer(user, caseId, sessionId);
         if (prior) return publicTimer(prior);
-        if (sql("SELECT id FROM communication_timers WHERE tenantId=? AND authorSubject=? AND status='running'").get(user.tenantId, user.subject)) throw conflict('Arrêtez votre chronomètre actif avant d’en ouvrir un autre.');
-        sql("INSERT INTO communication_timers VALUES (?,?,?,?,?,'running',?,NULL,NULL,?)").run(randomUUID(), user.tenantId, caseId, sessionId, user.subject, timestamp(), configuredRates[row.kind]);
-        audit(user, caseId, 'communication.timer_started', sessionId, { durationSource: 'manual_server_timer' });
-        return publicTimer(ownTimer(user, caseId, sessionId));
+        if (await sql("SELECT id FROM communication_timers WHERE tenantId=? AND authorSubject=? AND status='running'").get(user.tenantId, user.subject)) throw conflict('Arrêtez votre chronomètre actif avant d’en ouvrir un autre.');
+        await sql("INSERT INTO communication_timers VALUES (?,?,?,?,?,'running',?,NULL,NULL,?)").run(randomUUID(), user.tenantId, caseId, sessionId, user.subject, timestamp(), configuredRates[row.kind]);
+        await audit(user, caseId, 'communication.timer_started', sessionId, { durationSource: 'manual_server_timer' });
+        return publicTimer(await ownTimer(user, caseId, sessionId));
       });
     },
-    end(user, caseId, sessionId) {
-      access(user, caseId);
-      return transaction(() => {
-        const row = session(user, caseId, sessionId);
-        const timer = ownTimer(user, caseId, sessionId);
+    async end(user, caseId, sessionId) {
+      await access(user, caseId);
+      return transaction(async () => {
+        const row = await session(user, caseId, sessionId);
+        const timer = await ownTimer(user, caseId, sessionId);
         if (!timer) throw conflict('Vous n’avez pas démarré de chronomètre pour ce rendez-vous.');
         if (timer.status === 'ended') return publicTimer(timer);
         const endedAt = timestamp();
@@ -181,41 +179,41 @@ export function createCommunications({ db, access, audit, clock = Date.now, rate
         // Forgotten timers retain the full elapsed duration, but cannot be approved or priced.
         const needsReview = seconds > 86400;
         const estimate = timer.rateCentsPerMinute === null || needsReview ? null : Number((BigInt(seconds) * BigInt(timer.rateCentsPerMinute) + 59n) / 60n);
-        sql("UPDATE communication_timers SET status='ended',endedAt=?,seconds=? WHERE id=? AND status='running'").run(endedAt, seconds, timer.id);
-        sql("INSERT INTO communication_usage VALUES (?,?,?,?,?,?,?,?,'manual_server_timer',?,?,?,?)").run(randomUUID(), user.tenantId, caseId, sessionId, timer.id, user.subject, row.kind, seconds, timer.rateCentsPerMinute, estimate, Number(needsReview), endedAt);
-        audit(user, caseId, 'communication.timer_ended', sessionId, { seconds, needsReview, providerVerified: false });
-        return publicTimer(ownTimer(user, caseId, sessionId));
+        await sql("UPDATE communication_timers SET status='ended',endedAt=?,seconds=? WHERE id=? AND status='running'").run(endedAt, seconds, timer.id);
+        await sql("INSERT INTO communication_usage VALUES (?,?,?,?,?,?,?,?,'manual_server_timer',?,?,?,?)").run(randomUUID(), user.tenantId, caseId, sessionId, timer.id, user.subject, row.kind, seconds, timer.rateCentsPerMinute, estimate, Number(needsReview), endedAt);
+        await audit(user, caseId, 'communication.timer_ended', sessionId, { seconds, needsReview, providerVerified: false });
+        return publicTimer(await ownTimer(user, caseId, sessionId));
       });
     },
-    cancel(user, caseId, sessionId) {
-      access(user, caseId, MANAGERS);
-      return transaction(() => {
-        const row = session(user, caseId, sessionId);
+    async cancel(user, caseId, sessionId) {
+      await access(user, caseId, MANAGERS);
+      return transaction(async () => {
+        const row = await session(user, caseId, sessionId);
         if (row.status === 'cancelled') return publicSession(user, row);
-        if (sql('SELECT id FROM communication_timers WHERE tenantId=? AND caseId=? AND sessionId=?').get(user.tenantId, caseId, sessionId)) throw conflict('Un rendez-vous déjà chronométré ne peut pas être annulé.');
-        sql("UPDATE communication_sessions SET status='cancelled',cancelledAt=? WHERE id=?").run(timestamp(), row.id);
-        audit(user, caseId, 'communication.cancelled', row.id);
-        return publicSession(user, session(user, caseId, row.id));
+        if (await sql('SELECT id FROM communication_timers WHERE tenantId=? AND caseId=? AND sessionId=?').get(user.tenantId, caseId, sessionId)) throw conflict('Un rendez-vous déjà chronométré ne peut pas être annulé.');
+        await sql("UPDATE communication_sessions SET status='cancelled',cancelledAt=? WHERE id=?").run(timestamp(), row.id);
+        await audit(user, caseId, 'communication.cancelled', row.id);
+        return publicSession(user, await session(user, caseId, row.id));
       });
     },
-    listUsage(user, caseId, { offset = 0, limit = 200 } = {}) {
-      access(user, caseId);
+    async listUsage(user, caseId, { offset = 0, limit = 200 } = {}) {
+      await access(user, caseId);
       page(offset, limit);
-      const rows = sql(`${usageQuery} WHERE u.tenantId=? AND u.caseId=? ORDER BY u.createdAt DESC,u.id LIMIT ? OFFSET ?`).all(user.tenantId, caseId, limit + 1, offset);
+      const rows = await sql(`${usageQuery} WHERE u.tenantId=? AND u.caseId=? ORDER BY u.createdAt DESC,u.id LIMIT ? OFFSET ?`).all(user.tenantId, caseId, limit + 1, offset);
       const hasMore = rows.length > limit;
       return { entries: rows.slice(0, limit).map(publicUsage), hasMore, offset, limit, nextOffset: hasMore ? offset + limit : null, billingEnabled: false };
     },
-    approveUsage(user, caseId, usageId) {
-      access(user, caseId, MANAGERS); identifier(usageId);
-      return transaction(() => {
-        const row = sql(`${usageQuery} WHERE u.tenantId=? AND u.caseId=? AND u.id=?`).get(user.tenantId, caseId, usageId);
+    async approveUsage(user, caseId, usageId) {
+      await access(user, caseId, MANAGERS); identifier(usageId);
+      return transaction(async () => {
+        const row = await sql(`${usageQuery} WHERE u.tenantId=? AND u.caseId=? AND u.id=?`).get(user.tenantId, caseId, usageId);
         if (!row) throw missing();
         if (row.authorSubject === user.subject) throw forbidden();
         if (row.needsReview) throw conflict('Cette durée dépasse 24 heures et exige une correction documentée.');
         if (row.approvedAt) return publicUsage(row);
-        sql('INSERT INTO communication_usage_approvals VALUES (?,?,?,?,?)').run(usageId, user.tenantId, caseId, user.subject, timestamp());
-        audit(user, caseId, 'communication.usage_approved_internal', usageId, { billed: false });
-        return publicUsage(sql(`${usageQuery} WHERE u.id=?`).get(usageId));
+        await sql('INSERT INTO communication_usage_approvals VALUES (?,?,?,?,?)').run(usageId, user.tenantId, caseId, user.subject, timestamp());
+        await audit(user, caseId, 'communication.usage_approved_internal', usageId, { billed: false });
+        return publicUsage(await sql(`${usageQuery} WHERE u.id=?`).get(usageId));
       });
     },
   };

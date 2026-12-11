@@ -22,7 +22,8 @@
   <script src="./office.js" defer></script>
   <script src="./workspace.js" defer></script>
   <script src="./live.js" defer></script>
-  <script src="./app.js" defer></script>
+  <script src="/prefs.js" defer></script>
+  <script src="./app.js" defer></script>\n  <script src="/help-bubble.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Aller au contenu</a>
@@ -42,6 +43,7 @@
       </nav>
       <p class="nav-label nav-label-tools">OUTILS DU DOSSIER</p>
       <nav class="primary-nav secondary-nav" aria-label="Outils du dossier">
+        <button type="button" data-view="timeline" title="Chronologie du dossier"><span class="nav-icon" data-icon="list"></span><span class="nav-text">Chronologie</span></button>
         <button type="button" data-view="search" title="Recherche dans les pièces"><span class="nav-icon" data-icon="search"></span><span class="nav-text">Recherche</span></button>
         <button type="button" data-view="live" title="Appels et vidéo"><span class="nav-icon" data-icon="phone"></span><span class="nav-text">Appels et vidéo</span></button>
         <button type="button" data-view="journal" title="Journal et actes"><span class="nav-icon" data-icon="lock"></span><span class="nav-text">Journal et actes</span></button>
@@ -66,15 +68,16 @@
           <kbd class="search-kbd" aria-hidden="true">Ctrl K</kbd><span class="search-scope-chip" id="cockpit-search-hint">Recherche locale</span>
           <div class="cockpit-search-results" id="cockpit-search-results" hidden></div>
         </form>
-        <span class="ia-badge" title="Aucun service d’IA n’est raccordé : aucune donnée n’est envoyée à une IA."><span data-icon="spark"></span>Assistant IA : bientôt</span>
+        <span class="ia-badge" id="ia-badge" title="Le guide répond aux questions sur le portail. Seule la question est envoyée, sans aucune donnée du dossier." hidden><span data-icon="spark"></span>Guide IA</span>
         <div class="topbar-right">
           <div class="status-lights" id="status-lights" role="group" aria-label="Voyants d’état"></div>
-          <span class="environment-badge" id="environment-badge"><span class="status-dot" aria-hidden="true"></span>Version pilote</span>
+          <span class="environment-badge" id="environment-badge"><span class="status-dot" aria-hidden="true"></span>Portail sécurisé</span>
           <div class="user-chip" id="user-chip"><span class="avatar" aria-hidden="true">BA</span><span><strong id="user-chip-name">Espace personnel</strong><small id="user-chip-role">Non connecté</small></span></div>
           <button type="button" id="help-button" class="icon-button" aria-label="Comprendre cet espace" title="Comprendre cet espace"><span data-icon="info"></span></button>
         </div>
       </header>
       <div id="demo-banner" class="demo-banner" hidden><div><strong>Aperçu — données fictives</strong><span>Explorez l’interface en lecture seule. Aucun dossier réel n’est chargé.</span></div><a href="./">Quitter l’aperçu <span aria-hidden="true">↗</span></a></div>
+      <div id="announcement-banner" class="announcement-banner" role="status" hidden></div>
       <main id="main-content" class="content" tabindex="-1"><div class="loading-state" role="status"><span class="loading-dot"></span>Ouverture de votre espace…</div></main>
       <nav class="tabbar" aria-label="Sections principales">
         <button type="button" data-view="home"><span data-icon="home"></span>Accueil</button>
@@ -96,6 +99,7 @@
     <button type="button" id="guide-avatar" class="guide-avatar" aria-label="Ouvrir le guide BesoinAvocat" aria-controls="cockpit-guide" aria-expanded="false" hidden></button>
     <button type="button" id="help-fab" class="help-fab" aria-controls="help-menu" aria-expanded="false"><span data-icon="message"></span><span class="fab-label">Besoin d’aide ?</span></button>
   </div>
+  <dialog id="welcome-dialog" class="welcome-dialog" aria-labelledby="welcome-title" aria-describedby="welcome-text"><div id="welcome-content"></div></dialog>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <noscript><div class="noscript">Activez JavaScript pour utiliser le portail. Aucun fichier n’est transmis sans action dans un espace authentifié.</div></noscript>
 </body>

@@ -73,6 +73,13 @@ export const LAWYER_PLANS = Object.freeze({
 export const LAWYER_ACCESS = Object.freeze({ status: 'paid', trialDays: TRIAL_DAYS, cardRequired: CARD_TRIAL, label: '14 jours gratuits avec carte, puis 3 600 $ par année ou 450 $ par mois',
   plans: Object.freeze(Object.values(LAWYER_PLANS).map(p => ({ ...p }))) });
 
+// Ventes par une boutique d'applications (propriétaire, 1er décembre 2026, « Paiement par Amazon » puis « +30% ») :
+// l'Amazon Appstore exige son propre paiement dans l'app et garde une commission, donc les forfaits Membre et Premium
+// vendus par Amazon coûtent 30 % de plus que sur le site. Montants à poser tels quels dans la console Amazon
+// (lib/billing-amazon.mjs, AMAZON_SKUS). Le site et Stripe gardent la grille ci-dessus.
+export const STORE_MARKUP_PERCENT = Object.freeze({ amazon: 30 });
+export const storeAmount = (cents, store) => Math.round(cents * (100 + STORE_MARKUP_PERCENT[store]) / 100);
+
 const formatMoney = cents => new Intl.NumberFormat('fr-CA', { style: 'currency', currency: 'CAD' }).format(cents / 100);
 export { formatMoney };
 
@@ -85,6 +92,7 @@ export function publicPricing({ available = {} } = {}) {
     client: { plans: [plan(CLIENT_PLANS.free), plan(CLIENT_PLANS.member), plan(CLIENT_PLANS.premium)], storagePack: { ...STORAGE_PACK, forPlans: [...STORAGE_PACK.forPlans], prices: { ...STORAGE_PACK.prices } } },
     plugins: { activation: { ...PLUGIN_ACTIVATION.prices }, subscription: { ...INTEGRATIONS_SUBSCRIPTION.prices }, items: PLUGINS.map(p => ({ ...p })) },
     lawyer: { ...LAWYER_ACCESS, plans: LAWYER_ACCESS.plans.map(p => ({ ...p })) },
+    stores: { amazon: { markupPercent: STORE_MARKUP_PERCENT.amazon } },
     purchaseAvailable: { member: Boolean(available.member), memberYear: Boolean(available.memberYear), premium: Boolean(available.premium), premiumYear: Boolean(available.premiumYear), storage: Boolean(available.storage), plugin: Boolean(available.plugin), integrationsYear: Boolean(available.integrationsYear) },
   };
 }

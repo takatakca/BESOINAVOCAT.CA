@@ -1,5 +1,46 @@
 # DECISIONS — BESOINAVOCAT.CA
 
+## D-060 — Courriel du code : un expéditeur par produit; pour BesoinAvocat, avis@besoinavocat.ca (10 décembre 2026)
+- **Décision de Matt** (9 décembre 2026, 18 h 27 HNE) : l'expéditeur des courriels de code est un expéditeur par produit. Pour BesoinAvocat, c'est `avis@besoinavocat.ca`, et non l'expéditeur TAKATAK partagé (`noreply@mimt.ca`). Chaque produit envoie par son propre serveur, avec son propre expéditeur.
+- **Autorité inchangée** : le fournisseur d'identité TAKATAK (Supabase) crée et vérifie le code. BesoinAvocat n'envoie que le courriel. Aucune autorité d'identité parallèle (AGENTS.md).
+- **Mécanisme** :
+  - Supabase appelle son *Send Email Hook*, qui passe par un routeur d'identité TAKATAK (propriétaire : TAKATAK-V1, hors de ce dépôt).
+  - Le routeur transmet les demandes BesoinAvocat, reconnues par l'hôte de `redirect_to`, à `POST /api/auth/email-hook`, signées selon Standard Webhooks avec un secret propre à BesoinAvocat.
+  - Le portail envoie le courriel par son SMTP, avec l'objet en français d'abord et le corps en français, en anglais et en espagnol, sans lien.
+- **Inactif par défaut** : rien ne change tant que `BESOINAVOCAT_AUTH_EMAIL_HOOK_SECRET` n'est pas posé. `/api/health` affiche `codeEmailSender`.
+- **Détail, contrat du routeur et ordre d'activation** : [COURRIEL-CODE-PAR-PRODUIT.md](COURRIEL-CODE-PAR-PRODUIT.md).
+
+## D-059 — Parcours et conformité : langue du navigateur et choix gardé, politique FR/EN/ES, bulle d'aide qui ne couvre rien (8 décembre 2026)
+- Numéro D-059 : D-058 est pris par l'invitation directe en mode invité (PR 252, autre session).
+- Ordre de Matt du 8 décembre (mission « Parcours, conformité, finalisation 100 % ») et consignes du 6 décembre pour tous les sites (sélecteur FR/EN/ES toujours visible, langue du navigateur par défaut, choix mémorisé, essentiel traduit, offre d'inscription jamais remontrée à un client déjà inscrit, bulle d'aide discrète qui ne cache aucun bouton).
+- **Deux préférences du navigateur, et seulement deux** : `besoinavocat-lang` (`fr`, `en`, `es`) et `besoinavocat-inscrit` (`1`). Elles passent par `platform/public/prefs.js`, liste fermée qui refuse toute autre clé ou valeur; `app.js` ne touche toujours pas lui-même au stockage du navigateur (tests `auth-http` et `cockpit` inchangés). Aucun identifiant, aucun jeton, rien n'est envoyé au serveur; la politique (§9) les décrit. Cette décision précise D-029 (« aucun stockage navigateur ») pour ces deux préférences seulement.
+- Langue de l'accueil : `?lang=`, puis le choix gardé, puis la langue du navigateur, puis le français. Le formulaire de connexion et d'inscription est traduit (EN, ES); les messages d'erreur venant du serveur restent en français.
+- Politique de confidentialité en anglais (`/privacy`) et en espagnol (`/privacidad`), traductions de la version française qui fait foi, générées par `scripts/legal-pages.py` avec liens `hreflang`. Sélecteur FR/EN/ES en HTML seul sur chaque page publique; les pages sans traduction mènent à l'accueil traduit (`/?lang=en`, `/?lang=es`).
+- La politique française nomme aussi Stripe, Google (si la personne choisit « Continuer avec Google »), Amazon (achats intégrés) et le serveur SMTP de besoinavocat.ca chez MochaHost (§6), et les droits exercés depuis le portail (§11).
+- Les fichiers `docs/legal/CONDITIONS-*.md` étaient en retard sur les pages publiées (PR #118, carte à l'inscription) : le texte publié y est recopié tel quel, pour que le générateur ne puisse plus faire revenir l'ancien texte (test qui compare les pages produites aux pages publiées).
+- Bulle d'aide : sur téléphone un seul bouton rond de 46 px (le guide reste dans le menu d'aide); partout, elle s'efface (opacité seulement) quand elle recouvrirait un bouton, un lien ou un champ, et revient ensuite. Ajoutée à `/avocat`.
+- Rabais nouveau client (FIRST10) rappelé dans le choix du forfait, avant Stripe, en plus de la fenêtre d'accueil.
+
+## D-058 — Invitation directe d'un avocat précis + mode invité sans compte (8 décembre 2026)
+- Deux modes coexistent (« enlève rien ») : offre ouverte aux avocats du domaine, et invitation directe par courriel envoyée par la personne cliente elle-même (le portail n'envoie rien).
+- Le lien invité (`/invitation?code=AV-XXXX-XXXX`) ouvre un aperçu en lecture seule sans session ni compte : titre, domaine, résumé, nombre de pièces — jamais les pièces avant acceptation, jamais l'identité du client.
+- L'aperçu invité et l'acceptation invité ne brûlent jamais le code ; seul le join authentifié (espace avocat) marque `usedAt`. L'acceptation invité est une intention journalisée (`invitation.guest_accepted`).
+- Code à usage unique, 14 jours, révocation par le client, 10 essais / 15 min par code et par appelant, 404 générique identique pour inconnu / expiré / révoqué / utilisé.
+- Badges d'appel : « actif » seulement si MIMT raccordé ET ligne publique configurée ; sinon « ligne publique à venir » ou « à raccorder ». La tuile d'intégration garde son propre état.
+- « Mon forfait » reste visible en Réglages même pour un compte non facturé (responsable, équipe) : les limites des forfaits clients (dont Découverte, 1 dossier) ne s'appliquent qu'aux comptes clients.
+- Non décidé : aperçu anonyme des dossiers prêts avant inscription (option, décision du propriétaire requise) ; résumé Harmony à rédiger par le propriétaire (rien inventé).
+
+## D-057 — PostgreSQL devient le moteur de production du portail, SQLite reste le repli et le moteur local (8 décembre 2026)
+- Choix du propriétaire (PR 250, issue 249; consigne du 7 décembre : « PostgreSQL sur Coolify seulement, MongoDB interdit »). L'adaptateur `platform/lib/db.mjs` sert les deux moteurs : PostgreSQL quand `DATABASE_URL` est posée, SQLite sinon. Aucune MongoDB nulle part.
+- La fusion de la PR 250 ne change rien en production tant que `DATABASE_URL` n'est pas posée dans Coolify. La bascule suit la fiche [MIGRATION-POSTGRES-RUNBOOK-2026-12-07](MIGRATION-POSTGRES-RUNBOOK-2026-12-07.md) : essai à blanc, copie vérifiée sha256 table par table (ordre rowid préservé pour le journal scellé), bascule, SQLite gardé 7 jours.
+- CI et image Docker installent les dépendances npm (`pg`) : `npm ci` dans `platform-checks` et `portal-qa-sweep`, `npm ci --omit=dev` dans `platform/Dockerfile`.
+
+## D-056 — Les boutons de la vitrine ouvrent le questionnaire et l'inscription du portail (30 novembre 2026)
+- Demande du propriétaire : besoinavocat.ca vit maintenant dans ce dépôt (`www/`); ses boutons et formulaires doivent mener au questionnaire puis à l'inscription.
+- Dans les deux styles (copie exacte D-032 et style D-026), tout lien `/demande` ou `/demande/` (popup « Préparer mon dossier », en-tête, pied de page, accueil, « Décrire mon besoin ») ouvre `https://portail.besoinavocat.ca/demande`, et tout lien `/tableau-de-bord/` ouvre `https://portail.besoinavocat.ca/?signup=1` (`toPortal` dans `www/build.mjs`). Le questionnaire mène à l'inscription et ses réponses deviennent le premier dossier (D-052).
+- Seule la destination change : textes, mise en page et couleurs restent ceux de WordPress. `check-site` relit ces deux destinations comme celles de WordPress, au même titre que `/contact/` (D-033).
+- Le domaine besoinavocat.ca pointe encore sur l'ancien WordPress chez MochaHost : la bascule DNS (sans toucher au MX) reste à faire par le technicien, selon docs/STOREFRONT.md.
+
 ## D-052 — La demande guidée devient la fiche du premier dossier (30 novembre 2026)
 - Quand la réception des demandes est fermée, `/demande` ne s'arrête plus : la personne remplit tout (domaine, questions du domaine, situation, urgence, échéance, autres parties, aide juridique, disponibilités, coordonnées) et le dernier bouton « Créer mon tableau de bord avec ces réponses » l'envoie à l'inscription du portail.
 - Les réponses voyagent dans le fragment de l'adresse (`#demande=`), jamais envoyé au serveur ni conservé dans le navigateur; le tableau de bord les lit une fois puis efface l'adresse. Nom et courriel préremplissent l'inscription; rien n'est redemandé.
@@ -19,6 +60,8 @@ Le propriétaire a rejeté la page du lot 12 (D-049) le 30 nov 2026 à 02:48 : �
 - **Tests** : trois tests « lot 13 » (contenu, prix comparés à `lib/pricing.mjs`, FR/EN + guide + menu d'aide + pop-up); le test du lot 12 est remplacé. Captures avant/après : `/mnt/project-files/dashboard/lot13/`.
 - **Limites** : la page décrit; elle ne branche rien. L'activation de MIMT, des connecteurs et des magasins reste suivie dans les fils concernés.
 - **Complément du 30 nov (lot 14)** : à la demande du propriétaire (« trop de texte, pas assez de visuel »), les cartes de fonctions montrent un vrai écran du portail (captures de l'aperçu dans `platform/public/screenshots/front/`) ou une tuile illustrée, avec une seule ligne de texte; intégrations et applications passent en tuiles à monogramme (aucun logo de marque tiers n'est reproduit).
+- **Complément du 30 nov (lot 21, D-055)** : chaque dossier affiche ses « nouveautés » : les pièces et les échanges déposés par d'autres personnes depuis la dernière fois que cette personne a ouvert le dossier. Le compte vient du journal d'audit existant (dernier événement `case.read`), rien de nouveau n'est stocké, et ouvrir le dossier remet le compte à zéro. Pastille dans la liste des dossiers et étiquette sur les cartes de la vue Dossiers; jamais dans les courriels ni les avis (les avis « nouveau message » du lot 16 restent la seule alerte).
+- **Complément du 30 nov (lot 19, D-054)** : chaque dossier a une chronologie unique (onglet « Chronologie »), lue depuis les tables existantes avec les droits de chaque rôle; aucune ligne n'est saisie à la main ni inventée. Le journal scellé (avocat) reste la preuve; la chronologie est la lecture courante pour tout le monde.
 - **Complément du 30 nov (lot 18, D-053)** : l'aperçu (`?demo=1`) n'affiche plus de panneaux vides pour les sections qui dépendent d'un service : chacune explique ce qu'elle fait, en trois étapes, avec des exemples marqués « Exemple fictif ». Remplace la carte unique de Réglages du lot 11. Toujours aucun service appelé, aucun prix ni texte juridique inventé (D-013).
 - **Complément du 30 nov (lot 17, D-052)** : la page Clients est un annuaire réel, réservé à l'avocat et au responsable : les personnes clientes de leurs dossiers, avec nom et courriel du compte quand ils existent, dossiers, domaine, état et dernière activité. Rien n'est inventé ni saisi à la main : la source est le compte de la personne et ses dossiers. Finitions du dock d'aide, du pied de page et des en-têtes de rendez-vous sur téléphone.
 - **Complément du 30 nov (lot 16, D-051)** : la salle vidéo du dossier a un clavardage. Il n'est pas une messagerie à part : c'est le fil « Échanges » du dossier, lu pendant l'appel et alimenté par les messages écrits dans la salle, qui restent donc au dossier après l'appel. Route de lecture `GET /api/cases/{id}/messages?after=` réservée aux membres du dossier.
@@ -441,3 +484,19 @@ SQLite et les blobs privés servent au pilote sur un même hôte; les sessions c
 - Playwright/Chromium sur les quatre tailles est exécuté à chaque push et PR; ses captures sont conservées comme artéfacts GitHub.
 - Les captures ont révélé un symbole masqué et des titres de carte disproportionnés, corrigés dans les commits `22e8970` et `2cd5be9`.
 - Cette QA automatisée ne remplace ni NVDA/VoiceOver ni les validations légales et métier BA-009/BA-010.
+
+## D-034 — Aucune trace de wp-login / wp-admin; bandeau de cookies comme en production (5 décembre 2026)
+- Il n'y a aucun WordPress : plus de lien, d'adresse, de redirection ni de règle qui nomme `wp-login` ou `wp-admin` dans `www/` (pages, nginx, robots.txt, CI, vérificateur).
+- Les liens « mot de passe oublié » et « inscription » de `/log-in/` mènent au portail; l'action du formulaire de connexion vise le portail.
+- L'adresse d'enregistrement du bandeau de cookies devient la racine du site, sans gestionnaire : l'enregistrement échoue comme en production. `consent-local.js` est supprimé.
+- Limite : noms de variables CSS `--wp-admin-*` et un test de chaîne dans un fichier tiers minifié d'Elementor sont laissés tels quels.
+
+## D-061 — Invitation avocat : accès direct au dossier sans inscription (10 décembre 2026)
+- Décision de Matt, 2026-12-10 23:49 EST, après test réel d'un lien : le premier clic sur le lien
+  d'invitation rentre directement dans le dossier invité, pièces comprises, en lecture seule, sans
+  création de compte. La création de compte se propose après la consultation (sortie et retour),
+  jamais comme barrière avant la première consultation.
+- Le code reste la seule clé, bornée à ce seul dossier, valable 14 jours, révocable; la consultation
+  ne le brûle pas, le même lien rouvre le dossier pendant sa validité. Seul le join authentifié
+  (compte créé) marque le code utilisé et rattache le dossier à l'espace avocat.
+- Détail et mots de Matt : docs/INVITATION-GUEST-2026-12-08.md, mise à jour du 2026-12-10.

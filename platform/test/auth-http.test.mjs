@@ -19,8 +19,8 @@ const providerJson = (value, status = 200) => new Response(JSON.stringify(value)
 test('cookie-authenticated communication writes require the same origin and AJAX guard', async t => {
   const f = await fixture(t);
   const signedIn = await f.login();
-  const item = f.app.store.createCase(alice, { title: 'Synthetic communications', reference: 'TEST' });
-  f.app.store.provisionMembership({ tenantId: alice.tenantId, caseId: item.id, subject: alice.subject, role: 'owner' });
+  const item = await f.app.store.createCase(alice, { title: 'Synthetic communications', reference: 'TEST' });
+  await f.app.store.provisionMembership({ tenantId: alice.tenantId, caseId: item.id, subject: alice.subject, role: 'owner' });
   const route = `/api/cases/${item.id}/communications`;
   const body = { kind: 'phone', title: 'Synthetic appointment', scheduledAt: '2026-11-01T14:00:00Z' };
   const key = { 'Idempotency-Key': 'synthetic-cookie-0001' };
@@ -69,12 +69,12 @@ async function fixture(t, { configured = true, emailCodeEnabled = false } = {}) 
   } });
   const app = createApp({ dbPath: path.join(directory, 'data.sqlite'), blobDir: path.join(directory, 'blobs'), browserSessions: sessions, env: {},
     authenticate: async token => token === 'synthetic-legacy' ? alice : null });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
+  const base = `http://127.0.0.1:${(await app.address()).port}`;
   t.after(async () => {
-    if (app.listening) await new Promise((resolve, reject) => app.close(error => error ? reject(error) : resolve()));
-    else app.dispose();
+    if (app.listening) await new Promise(async (resolve, reject) => await app.close(error => error ? reject(error) : resolve()));
+    else await app.dispose();
     assert.equal(path.dirname(directory), path.resolve(tmpdir()));
     assert.match(path.basename(directory), /^ba-auth-http-/);
     await rm(directory, { recursive: true, force: true });
@@ -114,14 +114,14 @@ test('createApp reads both authentication configurations from its injected envir
   const f = await fixture(t);
   const env = { TAKATAK_SUPABASE_URL: 'https://auth.example.test', TAKATAK_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_SYNTHETIC_NOT_A_REAL_KEY',
     BESOINAVOCAT_GRANTS_FILE: f.grantsFile, APP_ORIGIN: ORIGIN,
-    TAKATAK_IDENTITY_URL: 'https://identity.example.test/introspect', TAKATAK_SERVICE_TOKEN: 'SYNTHETIC_SERVICE_ONLY' };
+    TAKATAK_IDENTITY_URL: 'https://identity.example.test/introspect', TAKATAK_SERVICE_TOKEN: 'SYNTHETIC_SERVICE_ONLY', SOURCE_COMMIT: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' };
   const app = createApp({ dbPath: ':memory:', blobDir: path.join(f.directory, 'env-blobs'), env });
-  app.listen(0, '127.0.0.1');
+  await app.listen(0, '127.0.0.1');
   await once(app, 'listening');
   try {
-    const response = await fetch(`http://127.0.0.1:${app.address().port}/api/health`);
-    assert.deepEqual(await response.json(), { status: 'ok', mode: 'pilot', identityConfigured: true, loginConfigured: true, emailCodeConfigured: false, intakeConfigured: false, apiKeysConfigured: false, lawyerSpace: { url: '/avocat', trialDays: 14 }, clientSignup: false, googleSignIn: false, connectorsReady: false, connectors: { zoom: false, microsoft365: false, google: false, docusign: false, clio: false, quickbooks: false } });
-  } finally { await new Promise((resolve, reject) => app.close(error => error ? reject(error) : resolve())); }
+    const response = await fetch(`http://127.0.0.1:${(await app.address()).port}/api/health`);
+    assert.deepEqual(await response.json(), { status: 'ok', mode: 'production', databaseEngine: 'sqlite', runtimeSha: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', identityConfigured: true, loginConfigured: true, emailCodeConfigured: false, intakeConfigured: false, apiKeysConfigured: false, assistantConfigured: false, lawyerSpace: { url: '/avocat', trialDays: 14 }, clientSignup: false, googleSignIn: false, connectorsReady: false, connectors: { zoom: false, microsoft365: false, google: false, docusign: false, clio: false, quickbooks: false }, telephonyConfigured: false, publicLine: false, amazonBilling: false, amazonSandbox: false, emailTransport: null, welcomeOffer: null, codeEmailSender: 'identity', sessionEngine: 'memory' });
+  } finally { await new Promise(async (resolve, reject) => await app.close(error => error ? reject(error) : resolve())); }
 });
 
 test('login requires exact Origin and X-Requested-With before any provider call', async t => {
@@ -131,7 +131,7 @@ test('login requires exact Origin and X-Requested-With before any provider call'
     assert.equal(result.status, 403);
     assert.equal(result.headers.has('set-cookie'), false);
   }
-  assert.equal(f.callCount(), 0);
+  assert.equal(await f.callCount(), 0);
   assert.equal((await f.request('/api/auth/login')).status, 405);
   assert.equal((await f.request('/api/auth/login?email=anything', { method: 'POST', headers: csrf, body: {} })).status, 400);
 });
@@ -140,7 +140,7 @@ test('login input is bounded and strict; failures do not echo credentials or pro
   const f = await fixture(t);
   assert.equal((await f.request('/api/auth/login', { method: 'POST', headers: csrf, body: { email: 'alice@example.test', password: PASSWORD, role: 'owner' } })).status, 400);
   assert.equal((await f.request('/api/auth/login', { method: 'POST', headers: csrf, raw: JSON.stringify({ email: 'alice@example.test', password: 'x'.repeat(4096) }) })).status, 413);
-  assert.equal(f.callCount(), 0);
+  assert.equal(await f.callCount(), 0);
   const failed = await f.request('/api/auth/login', { method: 'POST', headers: csrf, body: { email: 'alice@example.test', password: 'WRONG_SYNTHETIC_PASSWORD' } });
   assert.equal(failed.status, 401);
   assert.doesNotMatch(failed.text, /alice@example|PASSWORD|provider diagnostic|SYNTHETIC_ACCESS/);
@@ -176,12 +176,12 @@ test('ambiguous cookie and Bearer credentials are rejected, including browser au
 test('cookie mutations enforce CSRF while legacy Bearer APIs remain independent', async t => {
   const f = await fixture(t);
   const login = await f.login();
-  const before = f.callCount();
+  const before = await f.callCount();
   for (const headers of [{}, { ...csrf, Origin: 'https://evil.example.test' }]) {
     assert.equal((await f.request('/api/cases', { method: 'POST', cookie: login.cookie, headers, body: { title: 'Synthetic blocked case' } })).status, 403);
   }
-  assert.equal(f.callCount(), before);
-  assert.equal(f.app.store.db.prepare('SELECT COUNT(*) AS n FROM cases').get().n, 0);
+  assert.equal(await f.callCount(), before);
+  assert.equal((await f.app.store.db.prepare('SELECT COUNT(*) AS n FROM cases').get()).n, 0);
   const created = await f.request('/api/cases', { method: 'POST', cookie: login.cookie, headers: csrf, body: { title: 'Synthetic cookie case' } });
   assert.equal(created.status, 201);
   assert.equal(created.json.case.role, 'client');
@@ -223,7 +223,7 @@ test('a replacement login rotates the browser session and expiry fails closed', 
   assert.notEqual(first.cookie, replacement.cookie);
   assert.equal((await f.request('/api/me', { cookie: first.cookie })).status, 401);
   assert.equal((await f.request('/api/me', { cookie: replacement.cookie })).status, 200);
-  f.advance(3600001);
+  await f.advance(3600001);
   assert.equal((await f.request('/api/me', { cookie: replacement.cookie })).status, 401);
 });
 
@@ -254,7 +254,7 @@ test('email code routes remain disabled until explicitly activated, with truthfu
     const result = await f.request(route, { method: 'POST', headers: csrf, body: { email: 'alice@example.test', code: '00123456' } });
     assert.equal(result.status, 503); assert.equal(result.headers.has('set-cookie'), false);
   }
-  assert.equal(f.callCount(), 0);
+  assert.equal(await f.callCount(), 0);
 });
 
 test('email request and verification require POST, exact origin and strict bounded bodies', async t => {
@@ -270,7 +270,7 @@ test('email request and verification require POST, exact origin and strict bound
     assert.equal((await f.request(route, { method: 'POST', headers: csrf, body: { email: 'alice@example.test', create_user: true } })).status, 400);
     assert.equal((await f.request(route, { method: 'POST', headers: csrf, raw: JSON.stringify({ email: 'x'.repeat(1100) }) })).status, 413);
   }
-  assert.equal(f.callCount(), 0);
+  assert.equal(await f.callCount(), 0);
 });
 
 test('request does not sign in; wrong code stays private; successful verification rotates a granted session', async t => {

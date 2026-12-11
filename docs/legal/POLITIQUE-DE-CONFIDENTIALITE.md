@@ -1,6 +1,8 @@
 # Politique de confidentialité — BesoinAvocat
 
-*En vigueur le 18 novembre 2026.*
+*En vigueur le 18 novembre 2026. Mise à jour le 7 décembre 2026 : nom de la personne responsable (section 2). Mise à jour le 8 décembre 2026 : fournisseurs de paiement, de connexion Google et de courriel (section 6), préférences gardées dans le navigateur (section 9), droits exercés depuis le portail (section 11).*
+
+*English version: [Privacy policy](/privacy). Versión en español: [Política de privacidad](/privacidad). La version française fait foi.*
 
 ## 1. Qui nous sommes et à quoi s'applique cette politique
 
@@ -18,7 +20,7 @@ Cette politique explique quels renseignements personnels nous recueillons, pourq
 
 ## 2. Responsable de la protection des renseignements personnels
 
-La personne responsable de la protection des renseignements personnels chez BesoinAvocat est la direction de Groupe Takatak. Vous pouvez la joindre à support@takatak.ca, en indiquant « Confidentialité — BesoinAvocat » dans l'objet. Son titre et ses coordonnées sont publiés sur cette page.
+La personne responsable de la protection des renseignements personnels chez BesoinAvocat (Loi 25) est **Pierre Lévesque**, pour Groupe Takatak. Vous pouvez joindre cette personne à support@takatak.ca, en indiquant « Confidentialité — BesoinAvocat » dans l'objet. Son nom et ses coordonnées sont publiés sur cette page.
 
 ## 3. Les renseignements que nous recueillons
 
@@ -68,7 +70,10 @@ Nous ne vendons jamais de renseignements personnels. Nous les communiquons seule
 - **à l'équipe de BesoinAvocat** chargée de traiter les demandes guidées, selon des habilitations nominatives; chaque accès est journalisé;
 - **à nos fournisseurs de services**, qui ne reçoivent que ce qui est nécessaire et sont tenus par contrat à la confidentialité et à la sécurité :
   - TAKATAK (identification des comptes et envoi des codes de connexion; service d'authentification Supabase);
-  - nos fournisseurs d'envoi de courriels transactionnels (Resend et Maileroo) (courriels de connexion et avis);
+  - notre service de courriel transactionnel : le serveur SMTP de besoinavocat.ca, chez notre hébergeur de courriel MochaHost (courriels de connexion et avis; auparavant Resend et Maileroo);
+  - Google, seulement si vous choisissez « Continuer avec Google » : Google confirme votre adresse courriel et votre nom au service TAKATAK;
+  - Stripe (paiement des forfaits et des abonnements) : Stripe reçoit votre nom, votre adresse courriel, votre adresse de facturation et votre carte; BesoinAvocat ne voit jamais votre carte;
+  - Amazon, seulement pour les achats faits dans l'application BesoinAvocat de l'Amazon Appstore (achats intégrés);
   - notre fournisseur d'hébergement de serveurs privés (hébergement et sauvegardes); ces serveurs peuvent être situés à l'extérieur du Québec;
   - MIMT (acheminement et facturation à la minute des appels téléphoniques; voir la section 7 et l'entente de traitement conclue avec MIMT);
   - les services que **vous** choisissez de connecter depuis votre tableau de bord (par exemple un agenda, un outil de signature, un logiciel de gestion de cabinet) : la connexion est facultative, elle est faite avec votre propre compte chez ce fournisseur et vous pouvez la retirer à tout moment;
@@ -92,7 +97,9 @@ Aucun système n'est parfaitement sûr. Protégez l'accès à votre boîte courr
 
 ## 9. Témoins (cookies)
 
-Le portail utilise des témoins **strictement nécessaires** : maintien de votre session et protection contre les requêtes frauduleuses. Ils ne servent pas à vous suivre d'un site à l'autre. Le site d'information affiche une bannière de témoins; le portail n'utilise aucun témoin de mesure d'audience ni de publicité.
+Le portail utilise des témoins **strictement nécessaires** : maintien de votre session et protection contre les requêtes frauduleuses. Ils ne servent pas à vous suivre d'un site à l'autre. Le site d'information affiche une bannière de témoins; le portail n'utilise aucun témoin de mesure d'audience ni de publicité, et aucun outil de suivi ne se charge sur ses pages.
+
+Le portail garde aussi, dans votre navigateur seulement (stockage local), deux **préférences** : la langue que vous choisissez (français, anglais ou espagnol) et le fait que vous vous êtes déjà connecté, pour ne plus vous montrer l'offre d'inscription. Elles ne contiennent ni votre nom ni votre adresse, ne sont pas transmises au serveur et s'effacent avec les données de navigation de votre navigateur.
 
 ## 10. Combien de temps nous gardons vos renseignements
 
@@ -114,6 +121,8 @@ Vous pouvez, en écrivant à la personne responsable (section 2) :
 - demander la **cessation de diffusion** ou la **désindexation** lorsque la loi le prévoit;
 - demander la **suppression** de votre compte et de vos renseignements, sous réserve des conservations exigées par la loi, la sécurité ou le règlement d'un différend;
 - obtenir vos renseignements dans un **format technologique structuré et couramment utilisé** (portabilité).
+
+Depuis votre tableau de bord (Réglages), vous pouvez aussi **télécharger une copie** de vos renseignements (fichier JSON) et **écrire une demande** d'accès, de rectification ou de suppression, déjà préparée, au service à la clientèle. Les étapes de suppression sont décrites sur la page [Supprimer votre compte ou vos données](/suppression-compte).
 
 Nous répondons dans les 30 jours. Nous pouvons vérifier votre identité avant de répondre. Si vous n'êtes pas satisfait de notre réponse, vous pouvez vous adresser à la **Commission d'accès à l'information du Québec**.
 

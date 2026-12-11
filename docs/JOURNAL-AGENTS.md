@@ -969,3 +969,5 @@ Suite : corriger ces deux incompatibilités de tests sur la branche PR #265, pui
 - 2026-12-11 · ChatGPT · DÉBUT · journal uniquement · Relecture des notes effectuée; examen des pièces candidates privées, sans communication ni import.
 
 - 2026-12-11 · ChatGPT · ÉTAPE / FIN PARTIELLE · journal uniquement · Examen visuel des 13 captures et d'une pièce candidate effectué; autre document source rouvert. Recherche de justificatifs bancaires dans Drive sans original identifié dans les résultats consultés. Matrice privée enrichie; exhaustivité et transmission non certifiées. Aucun courriel, paiement, signature, import ou changement production.
+
+- 2026-12-11 · ChatGPT · DÉBUT / ÉTAPE · journal uniquement · Notes relues; sources comptables privées rouvertes, contrôle des doublons et des totaux en cours. Aucun envoi ni import.

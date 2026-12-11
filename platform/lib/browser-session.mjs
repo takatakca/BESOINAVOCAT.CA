@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HttpError, externalIdentifier } from './validation.mjs';
 import { createSessionStore } from './browser-session-store.mjs';
+import { hookSecretKey } from './auth-email-secret.mjs';
 
 export const BROWSER_SESSION_COOKIE = '__Host-ba_session';
 // Connexion « Continuer avec Google » (PKCE côté serveur) : ce cookie ne porte qu'un identifiant de parcours à usage
@@ -61,6 +62,8 @@ function normalizeConfiguration(config) {
       typeof config.sessionKeyFile !== 'string' || !path.isAbsolute(config.sessionKeyFile))) return null;
   return Object.freeze({ supabaseUrl, appOrigin, publishableKey: config.publishableKey, grantsFile, emailCodeEnabled: config.emailCodeEnabled === true,
     googleEnabled: config.googleEnabled === true,
+    // D-060: active seulement quand le secret du hook produit est valide.
+    productHint: config.productHint === true,
     ...(persistent ? { sessionDbPath: path.resolve(config.sessionDbPath), sessionKeyFile: path.resolve(config.sessionKeyFile) } : {}),
     requirePersistent: Boolean(config.requirePersistent) });
 }
@@ -71,7 +74,8 @@ export function browserSessionConfiguration(env = process.env) {
     grantsFile: env.BESOINAVOCAT_GRANTS_FILE, appOrigin: env.APP_ORIGIN,
     sessionDbPath: env.BESOINAVOCAT_SESSION_DB_PATH, sessionKeyFile: env.BESOINAVOCAT_SESSION_KEY_FILE,
     requirePersistent: env.NODE_ENV === 'production', emailCodeEnabled: env.BESOINAVOCAT_EMAIL_OTP_ENABLED === 'true',
-    googleEnabled: env.BESOINAVOCAT_GOOGLE_SIGNIN_ENABLED === 'true' });
+    googleEnabled: env.BESOINAVOCAT_GOOGLE_SIGNIN_ENABLED === 'true',
+    productHint: Boolean(hookSecretKey(env.BESOINAVOCAT_AUTH_EMAIL_HOOK_SECRET)) });
 }
 
 function cookieToken(header) {
@@ -244,7 +248,8 @@ export function createBrowserSessions({ config = browserSessionConfiguration(), 
     try {
       reservation = await sessions.reserveLogin(normalizedEmail, clientKey, now());
       try {
-        await provider('/auth/v1/otp', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        const endpoint = settings.productHint ? `/auth/v1/otp?redirect_to=${encodeURIComponent(`${settings.appOrigin}/auth/callback`)}` : '/auth/v1/otp';
+        await provider(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: normalizedEmail, create_user: createUser === true }) });
       } catch (error) {
         // Provider account-specific rejection/rate limits must not enumerate accounts.

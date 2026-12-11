@@ -1,0 +1,136 @@
+name: BesoinAvocat portal finalization proof
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["BesoinAvocat Coolify deploy"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.status == 'completed' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      EXPECTED_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      PORTAL_HEALTH_URL: https://portail.besoinavocat.ca/api/health
+    steps:
+      - name: Verify exact Coolify runtime and anonymous access controls
+        shell: bash
+        run: |
+          node <<'NODE'
+          const expected = process.env.EXPECTED_SHA;
+          const healthUrl = process.env.PORTAL_HEALTH_URL;
+          if (!/^[0-9a-f]{40}$/u.test(expected || '')) throw new Error('EXPECTED_SHA is not a full commit SHA');
+          const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+          let last = 'no response';
+          for (let attempt = 1; attempt <= 36; attempt += 1) {
+            try {
+              const response = await fetch(healthUrl, {
+                redirect: 'error',
+                signal: AbortSignal.timeout(8000),
+                headers: { 'cache-control': 'no-cache', 'user-agent': 'besoinavocat-live-proof/1' }
+              });
+              const health = await response.json();
+              last = `HTTP ${response.status}; sha=${health.runtimeSha ?? 'missing'}; db=${health.databaseEngine ?? 'missing'}; smtp=${health.emailTransport ?? 'missing'}`;
+              console.log(`attempt ${attempt}: ${last}`);
+              if (
+                response.status === 200 &&
+                health.status === 'ok' &&
+                health.mode === 'production' &&
+                health.runtimeSha === expected &&
+                health.databaseEngine === 'postgres' &&
+                health.emailTransport === 'smtp'
+              ) {
+                for (const endpoint of ['/api/me', '/api/cases']) {
+                  const check = await fetch(new URL(endpoint, healthUrl), {
+                    redirect: 'manual',
+                    signal: AbortSignal.timeout(8000),
+                    headers: { 'cache-control': 'no-cache', 'user-agent': 'besoinavocat-live-proof/1' }
+                  });
+                  console.log(`${endpoint}: HTTP ${check.status}`);
+                  if (check.status !== 401) throw new Error(`${endpoint} must reject anonymous access with 401, got ${check.status}`);
+                }
+                console.log(`LIVE_PROOF_OK sha=${expected} databaseEngine=postgres emailTransport=smtp anonymous=401`);
+                process.exit(0);
+              }
+            } catch (error) {
+              last = error instanceof Error ? error.message : String(error);
+              console.log(`attempt ${attempt}: ${last}`);
+            }
+            await sleep(10000);
+          }
+          throw new Error(`LIVE proof did not converge to exact main: ${last}`);
+          NODE
+
+  postgres-backups:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.status == 'completed' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: production
+    env:
+      COOLIFY_API_BASE: https://coolify.takatak.ca/api/v1
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_BESOINAVOCAT_API_TOKEN }}
+    steps:
+      - name: Verify PostgreSQL backup schedule and a non-empty successful execution
+        shell: bash
+        run: |
+          node <<'NODE'
+          const base = process.env.COOLIFY_API_BASE;
+          const token = process.env.COOLIFY_TOKEN;
+          if (!token) throw new Error('COOLIFY_BESOINAVOCAT_API_TOKEN is unavailable');
+          async function get(path) {
+            const response = await fetch(base + path, {
+              redirect: 'error',
+              signal: AbortSignal.timeout(15000),
+              headers: { authorization: `Bearer ${token}`, accept: 'application/json', 'user-agent': 'besoinavocat-backup-audit/1' }
+            });
+            if (!response.ok) throw new Error(`Coolify GET ${path} returned HTTP ${response.status}`);
+            return await response.json();
+          }
+          function objects(value, out = []) {
+            if (!value || typeof value !== 'object') return out;
+            if (Array.isArray(value)) {
+              for (const item of value) objects(item, out);
+              return out;
+            }
+            out.push(value);
+            for (const item of Object.values(value)) objects(item, out);
+            return out;
+          }
+          const databasesPayload = await get('/databases');
+          const databases = objects(databasesPayload);
+          const database = databases.find(item =>
+            typeof item.uuid === 'string' &&
+            String(item.name || item.resource_name || '').toLowerCase() === 'besoinavocat-postgres'
+          );
+          if (!database) throw new Error('besoinavocat-postgres was not found through the Coolify API');
+
+          const backupsPayload = await get(`/databases/${encodeURIComponent(database.uuid)}/backups`);
+          const schedules = objects(backupsPayload).filter(item =>
+            typeof item.uuid === 'string' &&
+            ('frequency' in item || 'enabled' in item) &&
+            !('filename' in item)
+          );
+          const enabled = schedules.filter(item => item.enabled !== false);
+          if (!enabled.length) throw new Error('No enabled PostgreSQL backup schedule was found');
+
+          let newest = null;
+          for (const schedule of enabled) {
+            const payload = await get(`/databases/${encodeURIComponent(database.uuid)}/backups/${encodeURIComponent(schedule.uuid)}/executions`);
+            const executions = Array.isArray(payload?.executions) ? payload.executions : objects(payload).filter(item => 'status' in item && ('size' in item || 'filename' in item));
+            for (const execution of executions) {
+              const status = String(execution.status || '').toLowerCase();
+              const size = Number(execution.size || 0);
+              if (status === 'success' && Number.isFinite(size) && size > 0) {
+                const created = Date.parse(execution.created_at || execution.createdAt || '') || 0;
+                if (!newest || created > newest.created) newest = { created, size };
+              }
+            }
+          }
+          if (!newest) throw new Error('No successful non-empty PostgreSQL backup execution was found');
+          console.log(`POSTGRES_BACKUP_OK enabledSchedules=${enabled.length} latest=${new Date(newest.created).toISOString()} bytes=${newest.size}`);
+          NODE

@@ -2,6 +2,8 @@
 
 Complète [le runbook du 7 décembre](MIGRATION-POSTGRES-RUNBOOK-2026-12-07.md). Ordre de Matt du 8 décembre (16:15 HNE) : instantané, essai à blanc, copie vérifiée, bascule, dans le terminal Coolify du portail; aucun autre déploiement pendant la copie; fichiers SQLite gardés 7 jours. Signé Claude (Claude Code, fil « Bascule PostgreSQL », pour Taktak). Aucun secret ici, aucune donnée de client.
 
+> **CORRECTION du 11 décembre 2026 — à lire avant le reste.** La bascule du 10 décembre a bien mis les dossiers, les pièces et les demandes dans PostgreSQL. **Les sessions de connexion, elles, sont restées dans le fichier SQLite `/data/sessions-portail.sqlite`** jusqu'au correctif de la PR 303. Ce que la section du 10 décembre dit des sessions est donc faux sur trois points, annotés plus bas. Détail et preuves : [section du 11 décembre](#11-décembre-2026--restauration-prouvée-pièces-intègres-et-correction--les-sessions-nétaient-pas-dans-postgresql), en fin de document. **Ne pas supprimer `/data/sessions-portail.sqlite`** tant que `/api/health` n'annonce pas `sessionEngine: "postgres"`.
+
 ## État vérifié en direct (21:20–21:30 UTC, terminal Coolify, lecture seule)
 
 | Point | Constat |
@@ -216,10 +218,12 @@ Deux déploiements du portail (poussées de documentation d'autres fils sur `mai
 | `/api/health` | `status: ok`, production, **`databaseEngine: "postgres"`** |
 | Variable dans le conteneur | `DATABASE_URL` présente |
 | **Aucune écriture perdue** | les trois fichiers SQLite, figés depuis la bascule, comparés à l'instantané de 02:43 : 81 tables comparées, **0 différente** (nombre de lignes et somme du contenu) |
+| ↳ *Correction du 11 décembre* | *Vrai à l'instant de la comparaison, mais le fichier des sessions n'était pas « figé » : le portail a continué d'y écrire (modifié le 11 décembre à 04:48 UTC). Seuls `platform.sqlite` et `intake.sqlite` sont figés* |
 | Ordre du journal, lu par l'adaptateur du portail (`ORDER BY rowid`) | `audit_events` 2 266 / 2 266 au même rang que dans SQLite; `documents` 1 371 / 1 371; `cases` 5 / 5 |
 | Colonne d'ordre | invisible dans `SELECT *` |
 | Module des demandes | `ba_intake_meta.schema_version` = 3; table `ba_intakes` lisible |
 | Rapport de démarrage (journal du conteneur) | `OK login — Session store in PostgreSQL matches this origin and key`; aucune erreur SQL |
+| ↳ *Correction du 11 décembre* | *Cette ligne ne prouvait rien : l'outil de rapport lit `ba_session_meta` dans PostgreSQL, une copie faite à la bascule, alors que le portail utilisait le fichier SQLite. J'en avais conclu à tort que les sessions étaient dans PostgreSQL* |
 | Page d'accueil dans le navigateur | s'affiche; `/api/firms` 200; `/api/me`, `/api/cases`, `/api/capabilities` répondent 401 sans session (refus propre, pas d'erreur serveur) |
 
 ## Non vérifié — et pourquoi
@@ -241,6 +245,7 @@ Retirer `DATABASE_URL` dans Coolify et redéployer : le portail repart sur les f
 1. Une personne se connecte et ouvre un dossier réel (contrôle final du parcours).
 2. Fusion de la PR 275 (deux correctifs ci-dessus + ces notes), puis relire le rapport de démarrage.
 3. Après le 17 décembre et avec l'accord de Matt : supprimer les fichiers SQLite et le dossier `/data/migration-2026-12-08/` (instantanés, outils de répétition, `pg-url` qui contient le mot de passe — celui-ci peut partir dès maintenant).
+   *Correction du 11 décembre : **pas `/data/sessions-portail.sqlite`** tant que la PR 303 n'est pas déployée et vérifiée en direct (`sessionEngine: "postgres"`). C'était le magasin de sessions en service.*
 4. PR 262 (pg chargé à la demande) à rebaser : elle touche `lib/db.mjs`. PR 258 et 273 (notes anciennes) : à fermer, leur contenu est repris ici.
 5. Sauvegardes de la base PostgreSQL dans Coolify : à vérifier ou à mettre en place (les fichiers SQLite ne reçoivent plus rien).
 6. Résumé du dossier réel et certification passe 2 : ordre de Matt du 8 décembre, à reprendre.
@@ -279,3 +284,157 @@ Lu dans Coolify (ressource `besoinavocat-postgres`, onglet Backups), sans rien m
 **Vérifié en direct à 10:55 UTC, sans session** : `/api/health` 200, `status ok`, `production`, `databaseEngine postgres`, `emailTransport smtp`, `loginConfigured`, `emailCodeConfigured`, `googleSignIn`, `clientSignup` à vrai; `assistantConfigured`, `identityConfigured`, `apiKeysConfigured`, DocuSign à faux. Douze pages publiques en 200 (`/`, `/avocat`, `/avocats`, `/demande`, `/forfaits`, `/securite`, `/aide`, `/invitation`, `/confidentialite`, `/privacy`, `/privacidad`, icône). `/api/firms` 200. `/api/me`, `/api/cases`, `/api/capabilities`, `/api/lawyer/me`, `/api/lawyer/ready-cases` : 401 propres. `/favicon.ico` : 404 (corrigé par la PR 262, pas encore fusionnée).
 
 **Non touché** : `pg-url`, les fichiers SQLite, `DATABASE_URL`, la planification des sauvegardes.
+
+---
+
+# 11 décembre 2026 — Restauration prouvée, pièces intègres, et CORRECTION : les sessions n'étaient pas dans PostgreSQL
+
+Par Claude (Claude Code, session 01Hdrs2VvZzrZmkCsUdbdBW8, fil « Bascule PostgreSQL », signé Taktak). Ordre de Matt relayé à 01:15 HNE : finir le projet en direct, sans courriel. Tout ce qui suit a été exécuté et lu en production (terminal Coolify), sauf mention contraire. Aucun secret ici.
+
+**Verdict.**
+1. **La sauvegarde PostgreSQL se restaure.** Le fichier réellement stocké par Coolify, restauré dans une base jetable, redonne les 81 tables.
+2. **Les pièces des dossiers sont intègres** : chaque ligne de la base a son fichier, de la bonne taille et de la bonne empreinte.
+3. **Les sessions de connexion n'avaient pas basculé.** Elles étaient restées dans le fichier SQLite. Corrigé par la PR 303; l'état en direct après déploiement est noté à la fin de cette section.
+
+## 1. Restauration de la sauvegarde — PROUVÉE (14:10–14:20 UTC)
+
+Base `besoinavocat_production`, PostgreSQL 17.12, 42 Mo. Disque du serveur : 96 Go, 76 Go utilisés, 21 Go libres (79 %).
+
+L'« empreinte » ci-dessous tient en trois valeurs : nombre de tables, nombre de lignes, somme md5 du contenu de toutes les tables.
+
+**A. Sauvegarde fraîche, puis restauration.**
+
+| Étape | Résultat |
+|---|---|
+| Empreinte de la base en service, 14:11:05 | `81 \| 12964 \| 76f2ef9d82a852434fbbefa3677ce889` |
+| `pg_dump -Fc --no-acl --no-owner` | code 0, 9 322 016 octets |
+| Empreinte en service après la sauvegarde, 14:11:33 | identique |
+| `createdb ba_essai_restauration_1211`, puis `pg_restore --no-owner --no-acl` | code 0, 18 secondes |
+| Empreinte de la base restaurée | **identique** : 81 tables, 12 964 lignes, même somme |
+| Structure, en service et restaurée | identique : 144 index, 769 contraintes, 88 colonnes d'identité, même somme des séquences (13 014) |
+| `dropdb`, suppression du fichier d'essai | code 0. Empreinte en service inchangée |
+
+**B. Le fichier que Coolify a réellement stocké.**
+
+Fichiers présents dans `/data/coolify/backups/databases/root-team-0/besoinavocat-postgres-…/` (5 fichiers, 27 Mo) : 8 déc. 00:00 (911 octets, base vide), 9 déc. 00:02 (911 octets, base vide), 10 déc. 00:01 (9 292 096 octets), 10 déc. 10:54 (9 293 025 octets, lancée à la main la veille), **11 déc. 00:14 (9 293 027 octets)**.
+
+| Étape | Résultat |
+|---|---|
+| Copie du fichier du 11 déc. 00:14 dans le conteneur de la base | même SHA-256 des deux côtés (`38e6d7b3…daf7`); la table des matières liste 81 tables de données |
+| `createdb ba_essai_fichier_1211`, puis `pg_restore` | code 0, 16 secondes |
+| Empreinte de la base restaurée | `81 \| 12625 \| 1e7a443cc6a14accd5bf6f7f2f4fa62e` |
+| Comparaison, table par table, avec la base en service | 81 tables sur 81 présentes. **75 identiques.** 6 différentes, toutes expliquées par l'activité depuis cette sauvegarde : `audit_events` 2 266 → 2 535, `case_invitations` 0 → 9, `cases` 5 → 6, `documents` 1 371 → 1 429, `login_devices` 6 → 7, `members` 5 → 6 |
+| `dropdb`, suppression des fichiers d'essai | code 0. Les bases sont revenues aux quatre d'origine. Empreinte en service inchangée |
+
+Rien de durable n'a été modifié : deux bases jetables créées puis supprimées, des fichiers temporaires retirés. Les fichiers de sauvegarde d'origine n'ont pas été touchés.
+
+## 2. Pièces des dossiers — intégrité vérifiée (14:22 UTC)
+
+Lecture seule, dans le conteneur du portail : pour chaque ligne de `documents`, le fichier attendu sur le volume (`BLOB_DIR`), sa taille et son SHA-256.
+
+| Mesure | Résultat |
+|---|---|
+| Lignes de `documents` | 1 429 |
+| Contenus distincts | 1 234 |
+| Fichiers présents | **1 234** — 0 manquant |
+| Taille différente de celle de la base | 0 |
+| Empreinte différente de celle de la base | 0 |
+| Fichiers sur le disque | 1 234 (aucun fichier orphelin), 382 824 879 octets |
+
+**Trou constaté : ces fichiers ne sont dans aucune sauvegarde.** La sauvegarde Coolify couvre la base PostgreSQL, pas le volume `/data` du portail. Je n'ai trouvé aucune sauvegarde de ce volume. Si le volume est perdu, les 1 234 pièces le sont, même avec une base restaurée.
+
+## 3. CORRECTION — les sessions de connexion étaient restées dans SQLite
+
+**Ce que j'avais écrit le 10 décembre était faux** : « stockage des sessions reconnu dans PostgreSQL ». Je l'avais déduit d'une ligne du rapport de démarrage, sans vérifier où le portail écrivait.
+
+Constat en production, 14:31:58 UTC, lecture seule :
+
+| | Fichier SQLite `/data/sessions-portail.sqlite` | PostgreSQL |
+|---|---|---|
+| Dernière modification | **11 décembre, 04:48:42 UTC** (26 heures après la bascule) | — |
+| `ba_sessions` | 1 ligne (expirée à 07:01:42 UTC) | **0 ligne** |
+| `ba_session_limits` | 0 ligne | 3 lignes, expirées depuis le 9 décembre 23:21 UTC au plus tard (copie de la bascule, jamais relues) |
+| `ba_session_leases` | 0 | 0 |
+
+Recoupement : dans la comparaison du point 1.B, les tables de sessions de PostgreSQL font partie des 75 tables inchangées, alors qu'une connexion a eu lieu entre-temps (`login_devices` 6 → 7).
+
+**Deux défauts**, présents depuis le commit d'origine de la migration (`98c92e1`, PR 250) :
+
+1. `browserSessionConfiguration` ne transmettait pas `DATABASE_URL` au magasin de sessions. Sa branche PostgreSQL n'était donc jamais prise.
+2. Cette branche n'aurait pas fonctionné. Son compteur de tentatives, `ON CONFLICT(id) DO UPDATE SET count=count+1`, est refusé par PostgreSQL (`42702`, `column reference "count" is ambiguous`). Mesuré sur un PostgreSQL réel, avec l'adresse transmise et l'ancien compteur : la connexion est refusée, **503 `IDENTITY_UNAVAILABLE`**. Avec le compteur corrigé, elle réussit. Si l'adresse avait été transmise le jour de la bascule, plus personne n'aurait pu se connecter. Aucun test n'exerçait les sessions sur PostgreSQL.
+
+**Conséquences.**
+- Personne n'a été gêné : la connexion fonctionnait, elle écrivait dans le fichier.
+- La bascule n'était pas complète.
+- `/data/sessions-portail.sqlite` **n'était pas un fichier de repli figé** : c'était le magasin en service. Mes notes prévoyaient de le supprimer après le 17 décembre : c'aurait été supprimer le magasin de sessions du portail.
+- La ligne du rapport de démarrage « Session store in PostgreSQL matches this origin and key » lisait la copie morte.
+
+## 4. Correctif — PR 303
+
+| Fichier | Changement |
+|---|---|
+| `platform/lib/browser-session.mjs` | `DATABASE_URL` est transmise au magasin. La clé de session reste obligatoire; le fichier SQLite devient facultatif |
+| `platform/lib/browser-session-store.mjs` | Compteur qualifié (`ba_session_limits.count+1`, valable sur les deux moteurs). Sur PostgreSQL : schéma posé au premier usage sous verrou consultatif; un échec du premier usage n'est plus retenu jusqu'au redémarrage; reprise unique des sessions du fichier |
+| `platform/server.mjs` | `/api/health` annonce **`sessionEngine`** : `postgres`, `sqlite`, `memory` ou `null` |
+| `platform/tools/deploy-readiness.mjs` | Libellé exact pour une base neuve |
+| `platform/test/session-postgres.test.mjs` | Nouveau : 11 tests, dont 9 sur PostgreSQL réel |
+| `.github/workflows/session-store-proof.yml` | Nouveau : preuve en direct, à lancer à la main (voir point 6) |
+
+**Reprise des sessions du fichier.** Au premier usage sur PostgreSQL, les sessions encore présentes dans le fichier SQLite sont copiées **une seule fois** (marqueur `sqlite_adopted` dans `ba_session_meta`, posé dans la même transaction). Le fichier est ouvert en lecture seule et n'est pas modifié. Personne n'est déconnecté par la bascule. Une session fermée ensuite ne revient pas du fichier. Si la copie échoue, rien n'est repris, le marqueur vaut `failed`, et la connexion fonctionne.
+
+**SQLite : comportement inchangé.**
+
+**Vérifié avant la fusion.**
+
+| Contrôle | Résultat |
+|---|---|
+| CI de la PR au commit `2c7922c`, vrai paquet `pg`, PostgreSQL 17 | `platform` verte : 738 tests, 736 réussis, 2 sautés, 0 échec. Les 9 tests PostgreSQL de sessions ont tourné et réussi |
+| Suite complète sur un PostgreSQL 16 local | 736 tests, 734 réussis, 2 sautés, 0 échec |
+| Suite complète sans PostgreSQL | 717 tests, 716 réussis, 1 sauté, 0 échec |
+| Ancien compteur remis en place | 6 tests PostgreSQL échouent : le défaut nº 2 est détecté |
+| Verrou consultatif retiré | le test des instances simultanées échoue 4 fois sur 4; avec le verrou, il passe 6 fois sur 6 |
+
+Limite à connaître : le paquet `pg` n'est pas installable dans l'environnement de l'agent. Les essais locaux sont passés par un pilote minimal écrit pour l'occasion, non versionné. C'est la CI, avec le vrai `pg`, qui fait foi.
+
+**Schéma des tables de sessions en production.** Je n'ai pas pu le relire dans la base avant la fusion (voir point 7). Il est déterminé par le code : l'outil de migration (`tools/migrate-sqlite-to-postgres.mjs`, lignes 115 à 121) a recréé ces tables en rejouant leur `CREATE TABLE` d'origine à travers le même traducteur que le portail. Mêmes colonnes, même ordre, mêmes clés primaires, colonne d'ordre en dernier. Au premier usage, le portail rejoue `CREATE TABLE IF NOT EXISTS`, sans effet sur des tables déjà là.
+
+## 5. Fichiers SQLite et dossier de migration (constat 14:26 UTC, lecture seule)
+
+| Fichier | Taille | Dernière modification |
+|---|---|---|
+| `/data/corpus-2026-10-28-v2/platform.sqlite` | 55 238 656 octets | 8 décembre 18:53 — figé |
+| `…/platform.sqlite-wal` | 26 623 472 octets | 9 décembre 23:58 — figé |
+| `…/platform.sqlite-shm` | 32 768 octets | 10 décembre 02:55 — figé |
+| `/data/intake.sqlite` | 4 096 octets | 28 octobre 10:26 — figé |
+| `/data/sessions-portail.sqlite` | 36 864 octets | **11 décembre 04:48 — en service jusqu'au correctif** |
+
+`/data/migration-2026-12-08/` contient toujours : `essai-2126`, `final-09-0708`, `final-09-1347`, `final-09-2207`, `final-10-0206`, `final-10-0243`, `migrate-tri.mjs`, `outil-4e6802c`, `outil-d50b071` et `pg-url` (contient le mot de passe de la base; jamais affiché, non supprimé).
+
+Après le correctif, des fichiers `sessions-portail.sqlite-shm` et `-wal` peuvent apparaître : c'est la lecture seule, unique, d'un fichier en mode WAL. Le fichier principal n'est pas modifié (vérifié par un essai local : date de modification inchangée, écriture refusée).
+
+## 6. Comment prouver en direct que les sessions sont dans PostgreSQL
+
+1. `/api/health` : `sessionEngine` vaut `postgres`.
+2. Actions → « BesoinAvocat session store proof » → Run workflow. Sans secret, sans compte : il lit la santé, puis envoie à `/api/me` un témoin de session inconnu (valeur aléatoire, la session de personne). Réponse attendue : **401**, le magasin a été interrogé et répond « inconnu ». Un 503 voudrait dire que le magasin est indisponible. Ligne de succès : `SESSION_PROOF_OK`.
+3. Dans PostgreSQL : `SELECT name, value FROM ba_session_meta` montre `sqlite_adopted`.
+4. Après une vraie connexion : `SELECT COUNT(*) FROM ba_sessions` passe à 1 dans PostgreSQL, et la date du fichier SQLite ne bouge pas.
+
+## 7. Limites de cette session
+
+- **Le navigateur piloté a cessé de répondre vers 15:00 UTC.** Les contrôles 3 et 4 ci-dessus (dans les conteneurs) restent à faire par un agent dont le terminal Coolify s'ouvre. Les contrôles 1 et 2 ne dépendent pas du navigateur.
+- **Je ne me connecte pas** (ni mot de passe, ni code reçu par courriel : geste de Matt). La preuve d'une vraie session écrite dans PostgreSQL viendra de sa prochaine connexion.
+- Le journal de démarrage du conteneur actuel n'a pas été relu (même cause).
+
+## 8. Décisions pour Matt
+
+1. **Copie des sauvegardes hors du serveur.** Elles sont « Local only », sur le même serveur que la base. Un stockage S3 est un service à payer : son geste.
+2. **Sauvegarde du volume des pièces** (`/data` du portail) : il n'y en a pas. C'est le trou le plus sérieux.
+3. Rétention des sauvegardes (tout à 0 : rien n'est jamais supprimé) et alerte de sauvegarde manquante (désactivée).
+4. Suppression de `pg-url` et, plus tard, des fichiers SQLite et des instantanés : rien n'est supprimé sans son accord.
+5. Le dossier fictif de test et ses deux invitations (une ouverte jusqu'au 25 décembre, une révoquée) restent en production : suppression sur son accord. Voir `INVITATION-GUEST-2026-12-08.md`.
+
+## 9. Autres points à jour
+
+- **PR 262** (pg chargé à la demande, `/favicon.ico`) : fermée sans fusion par une autre session (« ne pas réintroduire un chemin d'hébergement MochaHost »). `main` garde `import pg from 'pg'`; `/favicon.ico` répond toujours 404.
+- **PR 278 et 298** (mes notes des 10 et 11 décembre) : leur contenu est fusionné dans la PR 303, pour ne redéployer le portail qu'une fois.
+- **Résumé du dossier réel et certification passe 2** : inchangé. Les deux demandent une session connectée et un texte que le propriétaire doit fournir.

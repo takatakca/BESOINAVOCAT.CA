@@ -201,3 +201,66 @@ test('the public invitation page and script are served; the client invite UI exi
   assert.match(avocatSource, /Copier le lien public/u, 'the lawyer-space dialog copies the public guest link');
   assert.match(avocatSource, /lawyer-join-pending/u, 'a code holder can enter the code before opening the lawyer space');
 });
+
+test('first click opens the invited file directly, read-only, with no account: pieces listed and downloadable, code stays open', async t => {
+  const f = await fixture(t);
+  const { caseId, documentId } = await f.makeCase();
+  const code = await f.makeInvitation(caseId);
+  const members = async () => (await f.app.store.db.prepare('SELECT COUNT(*) AS n FROM members WHERE caseId=?').get(caseId)).n;
+  const before = await members();
+
+  const file = await f.request(`/api/guest/invitations/file?code=${encodeURIComponent(code)}`);
+  assert.equal(file.status, 200, file.text);
+  assert.equal(file.headers.get('set-cookie'), null, 'no session, no account');
+  assert.match(file.headers.get('x-robots-tag') || '', /noindex/u);
+  assert.equal(file.json.readOnly, true);
+  assert.equal(file.json.case.title, 'Dossier du client');
+  assert.equal(file.json.documents.length, 1);
+  assert.equal(file.json.documents[0].id, documentId);
+  assert.equal(file.json.documents[0].name, 'bail.pdf');
+  assert.doesNotMatch(file.text, /client-1|example\.test|sha256|extractedText|createdBy|tenant/iu, 'no client identity, hash or internal field leaks');
+  assert.equal(await members(), before, 'no member, no workspace is created for the guest');
+
+  const download = await f.request(`/api/guest/invitations/documents/${encodeURIComponent(documentId)}/download?code=${encodeURIComponent(code)}`);
+  assert.equal(download.status, 200);
+  assert.equal(download.text, '%PDF-1.4 Synthetic');
+  assert.match(download.headers.get('content-disposition') || '', /^attachment;/u, 'always an attachment');
+  assert.equal(download.headers.get('set-cookie'), null);
+  assert.equal(await members(), before);
+
+  const log = await f.audit(caseId);
+  assert.ok(log.includes('invitation.guest_file_viewed') || (await f.app.store.db.prepare("SELECT 1 FROM audit_events WHERE caseId=? AND action='invitation.guest_file_viewed'").get(caseId)), 'the consultation is logged');
+  assert.ok(await f.app.store.db.prepare("SELECT 1 FROM audit_events WHERE caseId=? AND action='invitation.guest_downloaded'").get(caseId), 'the download is logged');
+  // Still open: account creation is offered afterwards, never required first.
+  assert.equal((await f.request(`/api/cases/${caseId}/invitations`, { token: 'client' })).json.invitations[0].status, 'open');
+  assert.equal((await f.request(`/api/guest/invitations/file?code=${encodeURIComponent(code)}`)).status, 200, 'the same link opens again');
+});
+
+test('the guest file refuses bad codes, other cases\' pieces, extra parameters and closed links', async t => {
+  const f = await fixture(t);
+  const a = await f.makeCase('Dossier A');
+  const b = await f.makeCase('Dossier B');
+  const codeA = await f.makeInvitation(a.caseId);
+  const asFile = code => f.request(`/api/guest/invitations/file?code=${encodeURIComponent(code)}`);
+  const asDownload = (code, id) => f.request(`/api/guest/invitations/documents/${encodeURIComponent(id)}/download?code=${encodeURIComponent(code)}`);
+
+  assert.equal((await asFile('AV-AAAA-AAAA')).status, 404);
+  assert.equal((await asDownload(codeA, b.documentId)).status, 404, 'a code never opens another case\'s piece');
+  assert.equal((await f.request(`/api/guest/invitations/file?code=${encodeURIComponent(codeA)}&x=1`)).status, 400);
+  assert.equal((await f.request('/api/guest/invitations/file')).status, 400);
+
+  const id = (await f.request(`/api/cases/${a.caseId}/invitations`, { token: 'client' })).json.invitations[0].id;
+  assert.equal((await f.request(`/api/cases/${a.caseId}/invitations/${id}/revoke`, { method: 'POST', token: 'client', body: {} })).status, 200);
+  const revoked = await asFile(codeA);
+  assert.equal(revoked.status, 404);
+  assert.equal(revoked.json.error.code, 'INVITATION_INVALID');
+  assert.equal((await asDownload(codeA, a.documentId)).status, 404, 'a revoked link opens no piece');
+});
+
+test('the invitation page opens the file first and offers the account only afterwards', async t => {
+  const f = await fixture(t);
+  const script = await f.request('/invitation.js');
+  assert.match(script.text, /api\/guest\/invitations\/file/u);
+  assert.match(script.text, /Créer votre compte pour continuer à consulter ces dossiers/u);
+  assert.doesNotMatch(script.text, /visibles après l’acceptation/u, 'no barrier before the first consultation');
+});

@@ -294,6 +294,24 @@ export function createStore({ dbPath, blobDir, blobKey = null, databaseUrl = nul
       await audit(user, caseId, 'document.downloaded', documentId, { sha256: row.sha256 });
       return { document: await publicDocument(row), content };
     },
+    // Invitation sans inscription (décision de Matt, 10 décembre 2026) : l'invité ouvre directement le dossier, en
+    // lecture seule. Appelé seulement par lib/lawyer-accounts.mjs APRÈS validation du code d'invitation; aucune
+    // habilitation de membre n'est créée. Dernière version de chaque pièce, métadonnées minimales (jamais le texte extrait).
+    async guestDocuments(tenantId, caseId) {
+      return (await sql(`SELECT d.id, d.name, d.mimeType, d.bytes, d.createdAt, d.versionNumber, d.reviewStatus FROM documents d
+        JOIN (SELECT rootDocumentId, MAX(versionNumber) AS n FROM documents WHERE tenantId=? AND caseId=? GROUP BY rootDocumentId) l
+          ON d.rootDocumentId=l.rootDocumentId AND d.versionNumber=l.n
+        WHERE d.tenantId=? AND d.caseId=? ORDER BY d.createdAt, d.id`).all(tenantId, caseId, tenantId, caseId))
+        .map(row => ({ id: row.id, name: row.name, mimeType: row.mimeType, bytes: row.bytes, createdAt: row.createdAt, versionNumber: row.versionNumber, reviewStatus: row.reviewStatus }));
+    },
+    async guestDownload(tenantId, caseId, documentId) {
+      identifier(documentId);
+      const row = await sql('SELECT * FROM documents WHERE id=? AND tenantId=? AND caseId=?').get(documentId, tenantId, caseId);
+      if (!row) throw missing();
+      const content = readBlob(tenantId, row.sha256, row.bytes);
+      await audit({ tenantId, subject: 'guest' }, caseId, 'invitation.guest_downloaded', documentId, { sha256: row.sha256 });
+      return { document: { id: row.id, name: row.name, sha256: row.sha256, bytes: row.bytes }, content };
+    },
     // Dernière version de chaque pièce, dans l'ordre de dépôt de la première version (paquet prêt à déposer, lib/court-package.mjs).
     async packageDocuments(user, caseId) {
       const item = await access(user, caseId);

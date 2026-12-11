@@ -767,6 +767,28 @@ export function createApp({
       return json(res, 200, await accounts.acceptGuest(body.code, { caller: clientAddress(req, trustProxy) }));
     }
 
+    // Invitation sans inscription : le dossier invité s'ouvre directement, en lecture seule, sans session ni compte.
+    if (path === '/api/guest/invitations/file' && method === 'GET') {
+      if ([...url.searchParams.keys()].some(key => key !== 'code') || url.searchParams.getAll('code').length !== 1) throw invalid('Paramètre URL non autorisé.');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      return json(res, 200, await accounts.guestFile(url.searchParams.get('code') ?? '', { caller: clientAddress(req, trustProxy) }));
+    }
+    const guestDownload = /^\/api\/guest\/invitations\/documents\/([^/]+)\/download$/u.exec(path);
+    if (guestDownload && method === 'GET') {
+      if ([...url.searchParams.keys()].some(key => key !== 'code') || url.searchParams.getAll('code').length !== 1) throw invalid('Paramètre URL non autorisé.');
+      const { document, content } = await accounts.guestDocument(url.searchParams.get('code') ?? '', identifier(guestDownload[1]), { caller: clientAddress(req, trustProxy) });
+      const fallback = document.name.replace(/[^a-zA-Z0-9._-]/gu, '_').slice(0, 100) || 'document';
+      const encoded = encodeURIComponent(document.name).replace(/[!'()*]/gu, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+      res.statusCode = 200;
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('Content-Disposition', `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`);
+      res.setHeader('Content-Length', content.length);
+      res.setHeader('X-Content-SHA256', document.sha256);
+      return res.end(content);
+    }
+
     // Browser cookies and API bearer credentials are separate authentication paths.
     // Never choose one silently when a request presents both.
     const cookieHeader = req.headers.cookie;

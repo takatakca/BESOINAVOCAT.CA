@@ -1,11 +1,12 @@
 // Invitation directe par courriel, mode invité (phase 2, docs/INVITATION-GUEST-2026-12-08.md).
 // Page publique : aucune session, aucun compte. Le code de l'adresse (?code=AV-XXXX-XXXX) est la seule clé,
-// pour ce seul dossier, en lecture seule. L'aperçu ne brûle pas le code; l'acceptation ici est une intention
-// journalisée — les pièces ne s'ouvrent qu'après la création de l'espace avocat et le join avec le même code.
+// pour ce seul dossier, en lecture seule. Au premier clic, le dossier s'ouvre DIRECTEMENT (pièces comprises),
+// sans espace ni compte (décision de Matt, 10 décembre 2026); la création d'un compte n'est offerte qu'ensuite.
+// L'ouverture ne brûle pas le code; l'acceptation ici est une intention journalisée.
 // Le code n'est jamais écrit dans un journal : il ne voyage que dans cette page et dans l'appel qui le valide.
 (function () {
   'use strict';
-  var state = { code: '', preview: null, accepted: null, busy: false, error: false };
+  var state = { code: '', preview: null, file: null, accepted: null, busy: false, error: false };
   var $ = function (id) { return document.getElementById(id); };
 
   function esc(value) {
@@ -49,22 +50,41 @@
     if (c.status === 'pret') return 'Dossier offert aux avocats' + (c.readyAt ? ' depuis le ' + when(c.readyAt) : '') + '.';
     return 'Dossier en préparation : la personne cliente vous l’a adressé directement.';
   }
+  function size(bytes) {
+    var n = Number(bytes) || 0;
+    return n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' Mo' : n >= 1024 ? Math.round(n / 1024) + ' Ko' : n + ' o';
+  }
+  function documentsHtml() {
+    var list = state.file && state.file.documents;
+    if (!state.file) return '<section class="panel"><div class="panel-body"><p class="lawyer-help">Les pièces n’ont pas pu être chargées. Rechargez cette page.</p></div></section>';
+    if (!list.length) return '<section class="panel"><div class="panel-heading"><div><h2>Pièces du dossier</h2><p>Aucune pièce n’a encore été déposée.</p></div></div></section>';
+    return '<section class="panel"><div class="panel-heading"><div><h2>Pièces du dossier</h2><p>Lecture seule : vous pouvez les télécharger, rien ne peut être modifié.</p></div><span class="badge neutral">' + list.length + '</span></div><div class="panel-body"><ul class="invite-list">'
+      + list.map(function (d) {
+        return '<li><span><strong>' + esc(d.name) + '</strong> · ' + esc(size(d.bytes)) + ' · déposée le ' + esc(when(d.createdAt)) + (d.versionNumber > 1 ? ' · version ' + esc(d.versionNumber) : '') + '</span>'
+          + '<a class="button secondary small" href="/api/guest/invitations/documents/' + encodeURIComponent(d.id) + '/download?code=' + encodeURIComponent(state.code) + '" rel="noopener noreferrer">Télécharger</a></li>';
+      }).join('') + '</ul></div></section>';
+  }
+  function accountOfferHtml() {
+    return '<section class="panel"><div class="panel-body"><p><strong>Pour continuer à consulter ces dossiers</strong>, vous pouvez créer votre compte gratuitement (14 jours d’essai, sans carte). Ce n’est pas nécessaire pour lire ce dossier.</p>'
+      + '<div class="form-actions is-start"><a class="button secondary" href="/avocat?code=' + encodeURIComponent(state.code) + '">Créer votre compte pour continuer à consulter ces dossiers</a></div></div></section>';
+  }
   function previewHtml() {
     var c = state.preview.case, inv = state.preview.invitation;
     var accepted = state.accepted;
-    var body = '<div class="lawyer-hero"><span class="lawyer-trial-pill">Invitation d’un client · sans compte</span><h1>' + esc(c.title || 'Dossier sans titre') + '</h1><p>' + esc(statusLine(c)) + ' Vous voyez le titre, le domaine, le résumé et le nombre de pièces. Les pièces s’ouvrent seulement pour l’avocat qui accepte le dossier, après la création de son espace avocat.</p></div>'
+    var body = '<div class="lawyer-hero"><span class="lawyer-trial-pill">Invitation d’un client · sans compte</span><h1>' + esc(c.title || 'Dossier sans titre') + '</h1><p>' + esc(statusLine(c)) + ' Le dossier est ouvert en lecture seule : aucun compte n’est nécessaire pour le consulter.</p></div>'
       + '<section class="panel"><div class="panel-heading"><div><h2>Ce que vous pouvez voir</h2><p>Lecture seule, pour ce dossier seulement. Aucune autre information du client n’est montrée.</p></div><span class="badge neutral">' + esc(c.domainLabel || 'Domaine à préciser') + '</span></div><div class="panel-body">'
       + '<dl class="metadata-grid"><div><dt>Domaine</dt><dd>' + esc(c.domainLabel || 'Domaine à préciser') + '</dd></div>'
-      + '<div><dt>Pièces</dt><dd>' + esc(c.documents) + ' pièce' + (Number(c.documents) > 1 ? 's' : '') + ' — visibles après l’acceptation</dd></div>'
+      + '<div><dt>Pièces</dt><dd>' + esc(c.documents) + ' pièce' + (Number(c.documents) > 1 ? 's' : '') + '</dd></div>'
       + (c.reference ? '<div><dt>Référence</dt><dd>' + esc(c.reference) + '</dd></div>' : '')
       + '<div class="full-width"><dt>Résumé</dt><dd>' + (c.summary ? esc(c.summary) : '<em>Aucun résumé fourni.</em>') + '</dd></div>'
       + '<div><dt>Invitation</dt><dd>Valide jusqu’au ' + esc(when(inv.expiresAt)) + ' · un seul usage</dd></div></dl>'
       + (accepted
-        ? '<div class="callout success"><p><strong>Intention enregistrée.</strong> La personne cliente en est avisée dans le journal du dossier. Pour voir les pièces, créez votre espace avocat, puis saisissez ce code dans « Rejoindre le dossier d’un client ».</p></div>'
+        ? '<div class="callout success"><p><strong>Intention enregistrée.</strong> La personne cliente en est avisée dans le journal du dossier. Pour poursuivre le dossier (échanges, échéances), créez votre espace avocat, puis saisissez ce code dans « Rejoindre le dossier d’un client ».</p></div>'
           + '<div class="invite-code" id="guest-code">' + esc(accepted.code) + '</div><div class="form-actions is-start"><button type="button" class="button secondary small" data-action="copy" data-code="' + esc(accepted.code) + '">Copier le code</button><a class="button" href="/avocat?code=' + encodeURIComponent(accepted.code) + '">Créer mon espace avocat</a></div><p>Ce code ne sert qu’une fois : il s’éteint quand vous rejoignez le dossier.</p>'
         : '<div class="form-actions"><button type="button" class="button" data-action="accept"' + (state.busy || c.status === 'accepte' ? ' disabled' : '') + '>Accepter ce dossier</button><a class="button secondary" href="/avocat">Ouvrir l’espace avocat</a></div>'
-          + '<p class="lawyer-help">En acceptant, vous dites à la personne cliente que vous prenez le dossier. Les pièces, les échanges et les échéances s’ouvrent dans votre espace avocat, une fois le dossier rejoint avec ce code. BesoinAvocat n’est pas un cabinet d’avocats; les conditions du mandat se conviennent entre vous et votre client.</p>')
-      + '</div></section>';
+          + '<p class="lawyer-help">En acceptant, vous dites à la personne cliente que vous prenez le dossier. Les échanges et les échéances s’ouvrent dans votre espace avocat, une fois le dossier rejoint avec ce code. BesoinAvocat n’est pas un cabinet d’avocats; les conditions du mandat se conviennent entre vous et votre client.</p>')
+      + '</div></section>'
+      + documentsHtml() + accountOfferHtml();
     return body;
   }
   function invalidHtml() {
@@ -82,6 +102,8 @@
     state.code = code;
     try {
       state.preview = await api('/api/guest/invitations?code=' + encodeURIComponent(code));
+      try { state.file = await api('/api/guest/invitations/file?code=' + encodeURIComponent(code)); }
+      catch (fileError) { state.file = null; }
       render();
     } catch (error) {
       if (error.status === 429) { showState('Trop d’essais. Réessayez dans quelques minutes.', true); $('guest-content').innerHTML = ''; return; }
@@ -101,7 +123,7 @@
         try {
           state.accepted = await api('/api/guest/invitations/accept', { method: 'POST', body: { code: state.code } });
           state.busy = false; render();
-          toast('Intention enregistrée. Créez votre espace avocat pour voir les pièces.');
+          toast('Intention enregistrée.');
         } catch (error) { state.busy = false; render(); throw error; }
       }
     } catch (error) { toast(error.message, true); }

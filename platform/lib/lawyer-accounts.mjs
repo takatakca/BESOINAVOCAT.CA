@@ -311,6 +311,29 @@ export function createLawyerAccounts({ db, store, audit, config = lawyerAccounts
       clearAttempts();
       return { accepted: true, invitation: { id: row.id, caseId: row.caseId, role: row.role, createdAt: row.createdAt, expiresAt: row.expiresAt, status: 'open' }, case: brief, code: `AV-${normalizeCode(code).slice(0, 4)}-${normalizeCode(code).slice(4, 8)}` };
     },
+    // Invitation sans inscription (décision de Matt, 10 décembre 2026) : au premier clic sur le lien, l'invité ouvre
+    // DIRECTEMENT le dossier, en lecture seule, sans espace ni compte. Le code reste la seule clé, pour ce seul
+    // dossier; il ne brûle pas (seul le join authentifié le fait). Chaque consultation et chaque téléchargement est
+    // journalisé sans le code ni l'adresse. La création d'un compte n'est proposée qu'ensuite, jamais avant.
+    async guestFile(code, { caller = 'unknown' } = {}) {
+      await ensureColumns();
+      const { row, clearAttempts } = await lookupGuest(code, caller);
+      const brief = await guestBrief(row.tenantId, row.caseId);
+      if (!brief) throw guestRefused();
+      const documents = await store.guestDocuments(row.tenantId, row.caseId);
+      await audit({ tenantId: row.tenantId, subject: 'guest' }, row.caseId, 'invitation.guest_file_viewed', row.id, { documents: documents.length });
+      clearAttempts();
+      return { readOnly: true, invitation: { id: row.id, caseId: row.caseId, role: row.role, createdAt: row.createdAt, expiresAt: row.expiresAt, status: 'open' }, case: brief, documents };
+    },
+    async guestDocument(code, documentId, { caller = 'unknown' } = {}) {
+      await ensureColumns();
+      const { row, clearAttempts } = await lookupGuest(code, caller);
+      let result;
+      try { result = await store.guestDownload(row.tenantId, row.caseId, documentId); }
+      catch (error) { if (error instanceof HttpError && error.status === 404) throw new HttpError(404, 'NOT_FOUND', 'Pièce introuvable.'); throw error; }
+      clearAttempts();
+      return result;
+    },
     // Lot 58 : file de vérification des avocats (équipe de soutien seulement; le contrôle d'accès est fait par l'appelant).
     async barQueue(agent) {
       await ensureColumns();

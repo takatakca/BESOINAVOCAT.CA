@@ -6,15 +6,6 @@ on:
     workflows: ["BesoinAvocat Coolify deploy"]
     types: [completed]
 
-# Issue #301 : quand les commits (souvent de simples notes) s'empilent, chaque déploiement déclenche une preuve
-# qui exige le SHA figé à son déclenchement; les runs périmés échouaient en rouge alors que la production était
-# saine. Ici : (a) seul le run le plus récent reste (les périmés sont annulés, neutre, pas rouge); (b) la preuve
-# accepte « le SHA attendu ou un descendant » (main a avancé pendant la file); (c) les contrôles d'accès anonyme
-# 401 tournent dès la première réponse saine, sans attendre la convergence du SHA.
-concurrency:
-  group: portal-finalization-proof
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
@@ -33,7 +24,6 @@ jobs:
     env:
       EXPECTED_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
       PORTAL_HEALTH_URL: https://portail.besoinavocat.ca/api/health
-      GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,40 +50,6 @@ jobs:
             } catch { return null; }
           }
           let last = 'no response';
-          // Issue #301 : la production converge vers main qui, lui, peut avoir avancé depuis le déclenchement.
-          // On accepte donc le SHA attendu OU un descendant (compare GitHub : identical/ahead). Jamais un ancêtre.
-          const repo = process.env.GITHUB_REPOSITORY;
-          const ghToken = process.env.GITHUB_TOKEN;
-          const lineage = new Map();
-          async function runsExpectedOrNewer(sha) {
-            if (sha === expected) return true;
-            if (!/^[0-9a-f]{40}$/u.test(sha || '') || !repo || !ghToken) return false;
-            if (lineage.has(sha)) return lineage.get(sha);
-            let ok = false;
-            try {
-              const r = await fetch(`https://api.github.com/repos/${repo}/compare/${expected}...${sha}`, {
-                signal: AbortSignal.timeout(8000),
-                headers: { authorization: `Bearer ${ghToken}`, accept: 'application/vnd.github+json', 'user-agent': 'besoinavocat-live-proof/1' }
-              });
-              if (r.ok) { const c = await r.json(); ok = c.status === 'identical' || c.status === 'ahead'; }
-            } catch { ok = false; }
-            lineage.set(sha, ok);
-            if (ok) console.log(`sha ${sha} accepté : descendant de ${expected}`);
-            return ok;
-          }
-          let anonymousChecked = false;
-          async function checkAnonymous() {
-            for (const endpoint of ['/api/me', '/api/cases']) {
-              const check = await fetch(new URL(endpoint, healthUrl), {
-                redirect: 'manual',
-                signal: AbortSignal.timeout(8000),
-                headers: { 'cache-control': 'no-cache', 'user-agent': 'besoinavocat-live-proof/1' }
-              });
-              console.log(`${endpoint}: HTTP ${check.status}`);
-              if (check.status !== 401) throw new Error(`${endpoint} must reject anonymous access with 401, got ${check.status}`);
-            }
-            anonymousChecked = true;
-          }
           for (let attempt = 1; attempt <= 36; attempt += 1) {
             try {
               const response = await fetch(healthUrl, {
@@ -104,24 +60,11 @@ jobs:
               const health = await response.json();
               last = `HTTP ${response.status}; sha=${health.runtimeSha ?? 'missing'}; db=${health.databaseEngine ?? 'missing'}; smtp=${health.emailTransport ?? 'missing'}`;
               console.log(`attempt ${attempt}: ${last}`);
-<<<<<<< HEAD
-              const healthy =
-=======
               const shaMode = (
->>>>>>> origin/main
                 response.status === 200 &&
                 health.status === 'ok' &&
                 health.mode === 'production' &&
                 health.databaseEngine === 'postgres' &&
-<<<<<<< HEAD
-                health.emailTransport === 'smtp';
-              // Les contrôles 401 valent pour n'importe quel SHA sain : on les passe dès la première réponse saine
-              // (un 401 manquant échoue le run immédiatement, même si la convergence n'est pas finie).
-              if (healthy && !anonymousChecked) await checkAnonymous();
-              if (healthy && await runsExpectedOrNewer(health.runtimeSha)) {
-                if (!anonymousChecked) await checkAnonymous();
-                console.log(`LIVE_PROOF_OK sha=${health.runtimeSha} expected=${expected} databaseEngine=postgres emailTransport=smtp anonymous=401`);
-=======
                 health.emailTransport === 'smtp'
               ) ? acceptableSha(health.runtimeSha) : null;
               if (shaMode) {
@@ -135,7 +78,6 @@ jobs:
                   if (check.status !== 401) throw new Error(`${endpoint} must reject anonymous access with 401, got ${check.status}`);
                 }
                 console.log(`LIVE_PROOF_OK sha=${health.runtimeSha} (${shaMode === 'exact' ? 'exact main' : `descendant de ${expected}`}) databaseEngine=postgres emailTransport=smtp anonymous=401`);
->>>>>>> origin/main
                 process.exit(0);
               }
             } catch (error) {

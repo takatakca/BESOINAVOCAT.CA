@@ -1,5 +1,15 @@
 # DECISIONS — BESOINAVOCAT.CA
 
+## D-060 — Courriel du code : un expéditeur par produit; pour BesoinAvocat, avis@besoinavocat.ca (10 décembre 2026)
+- **Décision de Matt** (9 décembre 2026, 18 h 27 HNE) : l'expéditeur des courriels de code est un expéditeur par produit. Pour BesoinAvocat, c'est `avis@besoinavocat.ca`, et non l'expéditeur TAKATAK partagé (`noreply@mimt.ca`). Chaque produit envoie par son propre serveur, avec son propre expéditeur.
+- **Autorité inchangée** : le fournisseur d'identité TAKATAK (Supabase) crée et vérifie le code. BesoinAvocat n'envoie que le courriel. Aucune autorité d'identité parallèle (AGENTS.md).
+- **Mécanisme** :
+  - Supabase appelle son *Send Email Hook*, qui passe par un routeur d'identité TAKATAK (propriétaire : TAKATAK-V1, hors de ce dépôt).
+  - Le routeur transmet les demandes BesoinAvocat, reconnues par l'hôte de `redirect_to`, à `POST /api/auth/email-hook`, signées selon Standard Webhooks avec un secret propre à BesoinAvocat.
+  - Le portail envoie le courriel par son SMTP, avec l'objet en français d'abord et le corps en français, en anglais et en espagnol, sans lien.
+- **Inactif par défaut** : rien ne change tant que `BESOINAVOCAT_AUTH_EMAIL_HOOK_SECRET` n'est pas posé. `/api/health` affiche `codeEmailSender`.
+- **Détail, contrat du routeur et ordre d'activation** : [COURRIEL-CODE-PAR-PRODUIT.md](COURRIEL-CODE-PAR-PRODUIT.md).
+
 ## D-059 — Parcours et conformité : langue du navigateur et choix gardé, politique FR/EN/ES, bulle d'aide qui ne couvre rien (8 décembre 2026)
 - Numéro D-059 : D-058 est pris par l'invitation directe en mode invité (PR 252, autre session).
 - Ordre de Matt du 8 décembre (mission « Parcours, conformité, finalisation 100 % ») et consignes du 6 décembre pour tous les sites (sélecteur FR/EN/ES toujours visible, langue du navigateur par défaut, choix mémorisé, essentiel traduit, offre d'inscription jamais remontrée à un client déjà inscrit, bulle d'aide discrète qui ne cache aucun bouton).

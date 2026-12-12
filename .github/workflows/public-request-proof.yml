@@ -1,12 +1,12 @@
 name: BesoinAvocat public request proof
 
 # Preuve en direct que le formulaire public de demande du portail (/demande -> POST /api/intake) répond.
-# Lecture seule dans ses effets, sans secret, sans compte, et SANS créer de demande :
+# Sans secret, sans compte et sans créer de demande (une tentative est comptée) :
 #   la sonde envoie une demande VIDE. Une demande vide ne peut pas être enregistrée.
-#   - 400 « Vérifiez les champs du formulaire » : le formulaire fonctionne (la demande vide a passé le
-#     compteur de tentatives et a été refusée pour son contenu);
+#   - 400 INTAKE_INVALID_INPUT : la demande vide a passé le compteur de tentatives
+#     et a été refusée par le portail pour son contenu;
 #   - 503 « Le formulaire est temporairement indisponible » : le formulaire est EN PANNE pour tout le monde;
-#   - 403 : cette origine n'est pas autorisée par le portail (essai suivant, sans conclusion).
+#   - 403 : le portail refuse la propre origine de la page du formulaire.
 # Constat du 11 décembre 2026 : depuis la bascule PostgreSQL, le compteur de tentatives était refusé par
 # PostgreSQL et toute demande publique répondait 503, alors que /api/health annonçait intakeConfigured: true.
 #
@@ -75,21 +75,17 @@ jobs:
           if (page.status !== 200) failures.push(`/demande must answer 200, got ${page.status}`);
           if (catalog.status !== 200) failures.push(`/api/catalog must answer 200, got ${catalog.status}`);
 
-          // 3. Une demande VIDE, avec les en-têtes que la page envoie. Elle ne peut pas être enregistrée.
-          let verdict = null;
-          for (const origin of [base, 'https://besoinavocat.ca', 'https://www.besoinavocat.ca']) {
-            const response = await request('/api/intake', { method: 'POST', body: '{}',
-              headers: { origin, 'x-requested-with': 'XMLHttpRequest', 'idempotency-key': randomUUID(), 'content-type': 'application/json' } });
-            let code = '';
-            try { code = (await response.json())?.error?.code ?? ''; } catch { /* réponse sans JSON */ }
-            console.log(`POST /api/intake (empty request) from ${origin}: HTTP ${response.status} ${code}`);
-            if (response.status === 403) continue;
-            verdict = { status: response.status, code };
-            break;
+          // 3. /demande appelle /api/intake depuis la même origine. Un autre domaine
+          // pourrait être autorisé alors que les visiteurs du portail reçoivent un 403.
+          const response = await request('/api/intake', { method: 'POST', body: '{}',
+            headers: { origin: base, 'x-requested-with': 'XMLHttpRequest', 'idempotency-key': randomUUID(), 'content-type': 'application/json' } });
+          let code = '';
+          try { code = (await response.json())?.error?.code ?? ''; } catch { /* réponse sans JSON */ }
+          console.log(`POST /api/intake (empty request) from ${base}: HTTP ${response.status} ${code}`);
+          if (response.status === 503) failures.push('the public request form is DOWN: an empty request is answered 503 before its content is even read');
+          else if (response.status !== 400 || code !== 'INTAKE_INVALID_INPUT') {
+            failures.push(`an empty request from the portal must return 400 INTAKE_INVALID_INPUT, got ${response.status} ${code || 'without an error code'}`);
           }
-          if (!verdict) failures.push('no allowed origin was found for the public request form (403 from every origin tried): no conclusion');
-          else if (verdict.status === 503) failures.push('the public request form is DOWN: an empty request is answered 503 before its content is even read');
-          else if (verdict.status !== 400) failures.push(`an empty request must be refused for its content with 400, got ${verdict.status} ${verdict.code}`);
 
           if (failures.length === 0) {
             console.log(`PUBLIC_REQUEST_PROOF_OK sha=${health.runtimeSha ?? 'unknown'} intakeConfigured=true demande=200 catalog=200 emptyRequest=400`);

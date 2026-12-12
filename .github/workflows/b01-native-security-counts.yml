@@ -1,0 +1,70 @@
+name: BesoinAvocat B01 native security counts
+
+on:
+  push:
+    branches:
+      - chatgpt/coolify-portal-diagnostic-20261212
+    paths:
+      - '.github/workflows/b01-native-security-counts.yml'
+
+permissions:
+  contents: read
+  security-events: read
+  vulnerability-alerts: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read native security state without alert contents
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const token=process.env.GH_TOKEN, repo=process.env.GITHUB_REPOSITORY;
+          const base='https://api.github.com';
+          async function raw(path){
+            const r=await fetch(base+path,{headers:{authorization:`Bearer ${token}`,accept:'application/vnd.github+json','x-github-api-version':'2022-11-28','user-agent':'besoinavocat-b01-native-counts/1'},signal:AbortSignal.timeout(15000)});
+            const text=await r.text();
+            return {status:r.status,body:text};
+          }
+          async function count(path){
+            let total=0;
+            for(let page=1;page<=100;page++){
+              const sep=path.includes('?')?'&':'?';
+              const r=await raw(`${path}${sep}per_page=100&page=${page}`);
+              if(r.status!==200)return {status:r.status,count:null};
+              const rows=JSON.parse(r.body);
+              if(!Array.isArray(rows))return {status:r.status,count:null};
+              total+=rows.length;
+              if(rows.length<100)return {status:r.status,count:total};
+            }
+            return {status:200,count:total,limited:true};
+          }
+          const meta=await raw(`/repos/${repo}`);
+          let sa=null;
+          if(meta.status===200){
+            const j=JSON.parse(meta.body);
+            sa=j.security_and_analysis?{
+              secret_scanning:j.security_and_analysis.secret_scanning?.status??null,
+              secret_scanning_push_protection:j.security_and_analysis.secret_scanning_push_protection?.status??null,
+              advanced_security:j.security_and_analysis.advanced_security?.status??null,
+              dependabot_security_updates:j.security_and_analysis.dependabot_security_updates?.status??null
+            }:null;
+          }
+          const codeOpen=await count(`/repos/${repo}/code-scanning/alerts?state=open`);
+          const depOpen=await count(`/repos/${repo}/dependabot/alerts?state=open`);
+          const secretOpen=await count(`/repos/${repo}/secret-scanning/alerts?state=open`);
+          console.log('B01_NATIVE_SAFE '+JSON.stringify({
+            repositoryMetadataStatus:meta.status,
+            securityAndAnalysis:sa,
+            codeScanningOpen:codeOpen,
+            dependabotOpen:depOpen,
+            secretScanningOpen:secretOpen
+          }));
+          if(codeOpen.status!==200)throw new Error(`Code scanning alerts unavailable: HTTP ${codeOpen.status}`);
+          if(depOpen.status!==200)throw new Error(`Dependabot alerts unavailable: HTTP ${depOpen.status}`);
+          NODE

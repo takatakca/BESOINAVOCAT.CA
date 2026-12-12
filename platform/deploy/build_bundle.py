@@ -51,6 +51,7 @@ ALLOWLIST = {
     'tools/backup-corpus.py': 'platform/tools/backup-corpus.py',
     'tools/deploy-readiness.mjs': 'platform/tools/deploy-readiness.mjs',
     'tools/seal-documents.mjs': 'platform/tools/seal-documents.mjs',
+    'tools/verify-documents.mjs': 'platform/tools/verify-documents.mjs',
     'tools/purge-intakes.mjs': 'platform/tools/purge-intakes.mjs',
     'tools/api-key.mjs': 'platform/tools/api-key.mjs',
     'public/index.html': 'platform/public/index.html',

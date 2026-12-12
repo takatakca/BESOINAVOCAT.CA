@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, linkSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -112,6 +112,122 @@ test('une COPIE du dossier des pièces (une sauvegarde) se vérifie contre la ba
   assert.equal((await verifyDocuments(target)).ok, true);   // le magasin d'origine n'a pas bougé
 });
 
+async function recovery(t, databaseUrl = null) {
+  const { dir, target } = await setup(t, { databaseUrl });
+  const extra = join(sha(A.tenantId), 'fichier-prive');
+  writeFileSync(join(target.blobDir, extra), 'reste A');
+  const inventory = await verifyDocuments({ ...target, inventory: true });
+  assert.equal(inventory.ok, true);
+  assert.match(inventory.inventorySha256, /^[a-f0-9]{64}$/);
+  assert.equal(inventory.unreferenced, 1);
+  assert.deepEqual(await verifyDocuments({ ...target, inventory: true }), inventory);
+  const restoreInventory = join(dir, 'inventaire.json');
+  writeFileSync(restoreInventory, JSON.stringify(inventory));
+  const copy = { ...target, blobDir: join(dir, 'copie'), restoreInventory };
+  cpSync(target.blobDir, copy.blobDir, { recursive: true });
+  const restored = await verifyDocuments(copy);
+  assert.equal(restored.ok, true);
+  assert.equal(restored.inventoryMatched, true);
+  assert.equal(restored.inventorySha256, undefined);
+  assert.match(summary(restored), /Restored inventory matches: yes/);
+  return { target, copy, inventory, extra };
+}
+
+test('reprise : chaque total et le contenu des fichiers orphelins doivent concorder avec la référence', async t => {
+  const { copy, inventory, extra } = await recovery(t);
+  for (const field of ['documents', 'files', 'bytes', 'unreferenced']) {
+    writeFileSync(copy.restoreInventory, JSON.stringify({ ...inventory, [field]: inventory[field] + 1 }));
+    assert.equal((await verifyDocuments(copy)).inventoryMatched, false, field);
+  }
+  writeFileSync(copy.restoreInventory, JSON.stringify(inventory));
+  writeFileSync(join(copy.blobDir, extra), 'reste B');
+  const changed = await verifyDocuments(copy);
+  assert.equal(changed.ok, false);
+  assert.equal(changed.unreferenced, 1);
+  unlinkSync(join(copy.blobDir, extra));
+  assert.equal((await verifyDocuments(copy)).inventoryMatched, false);
+});
+
+test('reprise : deux bases de mêmes volumes et mêmes fichiers restent distinguables', async t => {
+  const { copy } = await recovery(t);
+  const other = await setup(t);
+  const standard = await verifyDocuments({ ...other.target, blobDir: copy.blobDir });
+  assert.equal(standard.ok, true);
+  assert.equal((await verifyDocuments({ ...copy, dbPath: other.target.dbPath })).ok, false);
+});
+
+test('reprise : une copie chiffrée doit être vérifiable et conserve sa forme de stockage', async t => {
+  const { dir, target } = await setup(t);
+  const keyFile = join(dir, 'documents.key'), restoreInventory = join(dir, 'inventaire.json');
+  writeFileSync(keyFile, randomBytes(32), { mode: 0o600 });
+  const plainCopy = join(dir, 'plain');
+  cpSync(target.blobDir, plainCopy, { recursive: true });
+  await sealDocuments({ ...target, keyFile, execute: true });
+  const report = await verifyDocuments({ ...target, keyFile, inventory: true });
+  assert.equal(report.encrypted, 4);
+  writeFileSync(restoreInventory, JSON.stringify(report));
+  const copy = { ...target, restoreInventory, blobDir: join(dir, 'encrypted') };
+  cpSync(target.blobDir, copy.blobDir, { recursive: true });
+  assert.equal((await verifyDocuments(copy)).ok, false);
+  assert.equal((await verifyDocuments({ ...copy, keyFile })).ok, true);
+  assert.equal((await verifyDocuments({ ...copy, keyFile, blobDir: plainCopy })).ok, false);
+});
+
+test('reprise : ni la source, ni un alias, ni un lien physique ne valent une copie', { skip: process.platform === 'win32' }, async t => {
+  const { target, copy, extra } = await recovery(t);
+  await assert.rejects(verifyDocuments({ ...target, restoreInventory: copy.restoreInventory }), /separate directory/);
+  const alias = copy.blobDir + '-alias';
+  symlinkSync(copy.blobDir, alias);
+  await assert.rejects(verifyDocuments({ ...copy, blobDir: alias }), /symbolic links/);
+  unlinkSync(join(copy.blobDir, extra));
+  linkSync(join(target.blobDir, extra), join(copy.blobDir, extra));
+  const hardlink = await verifyDocuments(copy);
+  assert.deepEqual([hardlink.ok, hardlink.unsafe], [false, 1]);
+});
+
+test('reprise : les bases vides et les références absentes ou invalides sont refusées', async t => {
+  const { dir, target } = await setup(t);
+  const dbPath = join(dir, 'empty.sqlite');
+  await createStore({ dbPath, blobDir: join(dir, 'vide') }).close();
+  assert.equal((await verifyDocuments({ ...target, dbPath })).ok, true);
+  const empty = await verifyDocuments({ ...target, dbPath, inventory: true });
+  assert.equal(empty.ok, false);
+  const restoreInventory = join(dir, 'faux.json');
+  for (const data of ['', '{}', JSON.stringify(empty), JSON.stringify({ ...empty, ok: true })]) {
+    writeFileSync(restoreInventory, data);
+    await assert.rejects(verifyDocuments({ ...target, restoreInventory }), /inventory/);
+  }
+  const env = { DATABASE_PATH: target.dbPath, BLOB_DIR: target.blobDir };
+  assert.throws(() => parseArgs(['--restore-inventory', restoreInventory], env), /explicit/);
+  assert.throws(() => parseArgs(['--inventory', '--restore-inventory', restoreInventory, '--blobs', dir], env), /mutually exclusive/);
+  assert.throws(() => parseArgs(['--inventory', '--inventory'], env), /Duplicate/);
+});
+
+test('reprise CLI : JSON privé, source retirée, octets altérés, chemin indisponible', async t => {
+  const { dir, target } = await setup(t);
+  const run = (...args) => spawnSync(process.execPath, [TOOL, '--database', target.dbPath, ...args],
+    { encoding: 'utf8', env: { PATH: process.env.PATH, BLOB_DIR: target.blobDir } });
+  const report = run('--inventory');
+  assert.equal(report.status, 0, report.stderr);
+  const reference = join(dir, 'inventaire.json'), copy = join(dir, 'copie');
+  writeFileSync(reference, report.stdout);
+  cpSync(target.blobDir, copy, { recursive: true });
+  rmSync(target.blobDir, { recursive: true });
+  const compare = path => run('--restore-inventory', reference, '--blobs', path, '--json');
+  const good = compare(copy);
+  assert.equal(good.status, 0, good.stderr);
+  assert.equal(JSON.parse(good.stdout).inventoryMatched, true);
+  writeFileSync(join(copy, sha(A.tenantId), sha(TEXTS[0])), 'tronqué');
+  const bad = compare(copy);
+  assert.equal(bad.status, 1);
+  assert.equal(JSON.parse(bad.stdout).inventoryMatched, false);
+  const absent = compare(join(dir, 'chemin-prive'));
+  assert.equal(absent.status, 2);
+  for (const value of [dir, 'chemin-prive', A.tenantId, sha(A.tenantId), sha(TEXTS[0]).slice(0, 12), TEXTS[0]]) {
+    assert.equal([report, good, bad, absent].some(run => (run.stdout + run.stderr).includes(value)), false);
+  }
+});
+
 test('arguments : valeurs par défaut prises dans l\'environnement, options strictes', () => {
   const url = 'postgres://synthetic:SYNTHETIC@db.example.test:5432/portal';
   assert.deepEqual(parseArgs([], { DATABASE_URL: url, DATABASE_PATH: '/x/db.sqlite', BLOB_DIR: '/x/blobs' }), { json: false, databaseUrl: url, blobDir: '/x/blobs' });
@@ -156,8 +272,12 @@ if (PG_URL) {
     const name = `ba_pg_verify_${label}_${process.pid}_${Date.now()}`;
     const admin = new pg.Client({ connectionString: PG_URL });
     await admin.connect();
-    await admin.query(`CREATE DATABASE ${name}`);
-    t.after(async () => { await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); await admin.end(); });
+    try { await admin.query(`CREATE DATABASE ${name}`); }
+    catch (error) { await admin.end(); throw error; }
+    t.after(async () => {
+      try { await admin.query(`DROP DATABASE IF EXISTS ${name}`); }
+      finally { await admin.end(); }
+    });
     const url = new URL(PG_URL); url.pathname = `/${name}`;
     return url.href;
   }
@@ -170,6 +290,10 @@ if (PG_URL) {
     writeFileSync(file(B, TEXTS[2]), Buffer.from(TEXTS[2]).fill(0x58));
     const result = await verifyDocuments(target);
     assert.deepEqual([result.ok, result.verified, result.missing, result.hashMismatch], [false, 2, 1, 1]);
+  });
+
+  test('PostgreSQL : le même inventaire privé contrôle une copie du volume', async t => {
+    await recovery(t, await database(t, 'recovery'));
   });
 
   test('PostgreSQL : la ligne de commande prend DATABASE_URL dans l\'environnement, comme dans le conteneur du portail', async t => {

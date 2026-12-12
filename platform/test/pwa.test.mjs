@@ -34,6 +34,10 @@ test('the portal is installable on every device: manifest, service worker, icons
   for (const route of ['/sw.js', '/pwa.js', '/offline.html', '/icons/apple-touch-icon.png', '/icons/favicon-32.png']) {
     assert.equal((await fetch(base + route)).status, 200, route);
   }
+  const favicon = await fetch(base + '/favicon.ico', { redirect: 'manual' });
+  assert.equal(favicon.status, 200);
+  assert.equal(favicon.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await favicon.arrayBuffer()), await readFile(new URL('../public/icons/favicon-32.png', import.meta.url)));
   for (const route of ['/', '/avocat', '/demande']) {
     const html = await (await fetch(base + route)).text();
     assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest">/u, route);

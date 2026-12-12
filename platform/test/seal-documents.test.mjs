@@ -73,3 +73,51 @@ test('arguments are strict and the key is mandatory', () => {
   assert.throws(() => parseArgs(['--nope']), /Unknown/u);
   assert.equal(parseArgs(['--database', 'a', '--blobs', 'b', '--blob-key', 'c']).execute, false);
 });
+
+// PostgreSQL réel (BA_PG_TEST_URL), le moteur de production depuis la bascule du 10 décembre 2026.
+// Avant le 11 décembre, l'outil s'arrêtait en mode --database-url sur une TypeError : sans le schéma
+// chargé, PostgreSQL rend la colonne `tenantid` et non `tenantId`. Aucun fichier n'était touché.
+const PG_URL = process.env.BA_PG_TEST_URL || null;
+
+test('sans BA_PG_TEST_URL, le chiffrement des pièces sur PostgreSQL n\'est pas vérifié ici', { skip: Boolean(PG_URL) }, () => {
+  assert.equal(PG_URL, null);
+});
+
+if (PG_URL) {
+  test('PostgreSQL : essai à blanc, chiffrement, puis le portail relit les pièces; un second passage ne change rien', async t => {
+    const { default: pg } = await import('pg');
+    const name = `ba_pg_seal_${process.pid}_${Date.now()}`;
+    const admin = new pg.Client({ connectionString: PG_URL });
+    await admin.connect();
+    await admin.query(`CREATE DATABASE ${name}`);
+    t.after(async () => { await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); await admin.end(); });
+    const url = new URL(PG_URL); url.pathname = `/${name}`;
+    const databaseUrl = url.href;
+    const dir = mkdtempSync(join(tmpdir(), 'ba-seal-pg-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const keyFile = join(dir, 'documents.key'), blobDir = join(dir, 'blobs');
+    writeFileSync(keyFile, randomBytes(32), { mode: 0o600 });
+    const blobFile = hash => join(blobDir, sha('tenant-a'), hash);
+    const texts = ['Première pièce fictive.', 'Deuxième pièce fictive.'];
+    const docs = [];
+    let caseId;
+    const plain = createStore({ dbPath: ':memory:', blobDir, databaseUrl });
+    try {
+      caseId = (await plain.createCase(owner, { title: 'Dossier fictif', reference: 'SYN-PG' })).id;
+      for (const text of texts) docs.push(await plain.addDocument(owner, caseId, documentInput({
+        name: 'note.txt', mimeType: 'text/plain', contentBase64: Buffer.from(text).toString('base64'), sourceType: 'original', reviewStatus: 'a_verifier' })));
+    } finally { await plain.close?.(); }
+    const before = docs.map(doc => readFileSync(blobFile(doc.sha256)));
+    const dry = await sealDocuments({ databaseUrl, blobDir, keyFile });
+    assert.deepEqual([dry.mode, dry.files, dry.toSeal, dry.sealed, dry.missing, dry.problems], ['dry-run', 2, 2, 0, 0, []]);
+    docs.forEach((doc, i) => assert.deepEqual(readFileSync(blobFile(doc.sha256)), before[i]));
+    const done = await sealDocuments({ databaseUrl, blobDir, keyFile, execute: true });
+    assert.deepEqual([done.sealed, done.problems], [2, []]);
+    for (const doc of docs) assert.ok(isSealed(readFileSync(blobFile(doc.sha256))));
+    const store = createStore({ dbPath: ':memory:', blobDir, databaseUrl, blobKey: loadBlobKey(keyFile) });
+    try { assert.equal((await store.download(owner, caseId, docs[0].id)).content.toString(), texts[0]); }
+    finally { await store.close?.(); }
+    const again = await sealDocuments({ databaseUrl, blobDir, keyFile, execute: true });
+    assert.deepEqual([again.alreadySealed, again.sealed], [2, 0]);
+  });
+}

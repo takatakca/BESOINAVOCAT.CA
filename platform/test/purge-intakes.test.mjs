@@ -103,3 +103,61 @@ test('a database of another application, a foreign table or a missing file is re
   writeFileSync(join(f.dir, 'text.sqlite'), 'pas une base');
   await assert.rejects(purgeIntakes({ dbPath: join(f.dir, 'text.sqlite'), days: 30 }));
 });
+
+// PostgreSQL réel (BA_PG_TEST_URL), le moteur de production depuis la bascule du 10 décembre 2026.
+// Deux constats du 11 décembre, mesurés sur PostgreSQL :
+// 1. l'outil lisait `updatedat` au lieu de `updatedAt` : la date la plus ancienne sortait vide (corrigé);
+// 2. avec --execute, l'outil se bloquait sans fin et laissait les déclencheurs « ajout seul » retirés.
+//    La purge est donc FERMÉE sur PostgreSQL en attendant sa réécriture; l'essai à blanc fonctionne.
+const PG_URL = process.env.BA_PG_TEST_URL || null;
+
+test('sans BA_PG_TEST_URL, la purge des demandes sur PostgreSQL n\'est pas vérifiée ici', { skip: Boolean(PG_URL) }, () => {
+  assert.equal(PG_URL, null);
+});
+
+test('la purge sur PostgreSQL est refusée avant toute connexion; l\'essai à blanc n\'est pas concerné', async () => {
+  await assert.rejects(purgeIntakes({ databaseUrl: 'postgres://synthetic:SYNTHETIC@127.0.0.1:1/portal', days: 90, execute: true }), /not available on PostgreSQL yet/u);
+});
+
+if (PG_URL) {
+  test('PostgreSQL : l\'essai à blanc rend la même sélection que sur SQLite, avec la date du plus ancien statut; --execute est refusé sans rien changer', async t => {
+    const { default: pg } = await import('pg');
+    const name = `ba_pg_purge_${process.pid}_${Date.now()}`;
+    const admin = new pg.Client({ connectionString: PG_URL });
+    await admin.connect();
+    await admin.query(`CREATE DATABASE ${name}`);
+    const url = new URL(PG_URL); url.pathname = `/${name}`;
+    const databaseUrl = url.href;
+    const client = new pg.Client({ connectionString: databaseUrl });
+    await client.connect();
+    t.after(async () => { await client.end(); await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); await admin.end(); });
+    const count = async sql => Number((await client.query(sql)).rows[0].n);
+    let clock = T0;
+    const intake = createIntake({ config: { origins: [WP], dbPath: null, databaseUrl, requestEnabled: false, reviewers: [REVIEWER.subject] }, now: () => clock });
+    let old, spam, recent, open, reopened;
+    // Le magasin du portail est fermé avant l'outil, et avant la suppression de la base jetable.
+    try {
+      assert.equal(intake.configured, true);
+      const submit = async () => (await intake.receive(contact(), randomUUID(), WP)).reference;
+      const status = async (reference, value, at) => { clock = at; await intake.reviewStatus(REVIEWER, reference, { status: value }); };
+      [old, spam, recent, open, reopened] = [await submit(), await submit(), await submit(), await submit(), await submit()];
+      await status(old, 'closed', T0 + DAY); await intake.reviewNote(REVIEWER, old, { body: 'Note fictive.' });
+      await status(spam, 'spam', T0 + 2 * DAY);
+      await status(recent, 'closed', T0 + 80 * DAY);
+      await status(open, 'contacted', T0 + DAY);
+      await status(reopened, 'closed', T0 + DAY); await status(reopened, 'in_review', T0 + 3 * DAY);
+    } finally { await intake.clear(); }
+    const now = T0 + 100 * DAY;
+    const dry = await purgeIntakes({ databaseUrl, days: 90, now });
+    assert.deepEqual(dry, { mode: 'dry-run', olderThanDays: 90, requests: 5, candidates: 2, byStatus: { closed: 1, spam: 1 },
+      oldestStatusAt: new Date(T0 + DAY).toISOString(), purged: 0, notes: 0, assignments: 0 });
+    assert.match(summary(dry), /Oldest status date among them: /u);
+    const notesBefore = await count('SELECT COUNT(*) AS n FROM ba_intake_notes');
+    await assert.rejects(purgeIntakes({ databaseUrl, days: 90, execute: true, now }), /not available on PostgreSQL yet/u);
+    assert.equal(await count('SELECT COUNT(*) AS n FROM ba_intakes'), 5);
+    assert.equal(await count('SELECT COUNT(*) AS n FROM ba_intake_notes'), notesBefore);
+    // Les notes restent en ajout seul : le déclencheur est toujours là.
+    await assert.rejects(client.query(`DELETE FROM ba_intake_notes WHERE reference='${old}'`));
+    assert.equal(await count('SELECT COUNT(*) AS n FROM ba_intake_notes'), notesBefore);
+  });
+}

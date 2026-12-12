@@ -431,6 +431,11 @@ export class Database {
 export function createDatabase({ databaseUrl, dbPath, sqliteDb = null } = {}) {
   if (typeof databaseUrl === 'string' && databaseUrl) {
     const pool = new Pool({ connectionString: databaseUrl, max: 10 });
+    // Une connexion au repos peut être fermée par le serveur (redémarrage de PostgreSQL, coupure réseau,
+    // base jetable supprimée à la fin d'un test). Le pool la retire lui-même et en rouvre une à la
+    // demande suivante. Sans écouteur, cet événement « error » ferait tomber tout le processus du
+    // portail (comportement documenté de `pg`). On garde une trace courte, sans adresse ni requête.
+    pool.on('error', error => { console.error(`PostgreSQL : connexion au repos fermée par le serveur (${error?.code ?? 'sans code'}); le pool en rouvrira une.`); });
     return new Database({ engine: 'postgres', pool });
   }
   const db = sqliteDb ?? new DatabaseSync(dbPath, { enableForeignKeyConstraints: true, enableDoubleQuotedStringLiterals: false, allowExtension: false, timeout: 5000 });

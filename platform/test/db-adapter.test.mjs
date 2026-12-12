@@ -297,3 +297,20 @@ for (const { name, make } of engines()) {
     await db.close();
   });
 }
+
+// Constat du 11 décembre 2026 (CI, vrai paquet `pg`) : une base jetable supprimée juste après la fermeture
+// d'un pool coupait une connexion encore au repos; sans écouteur sur le pool, l'événement « error »
+// devenait une exception non rattrapée. En production, la même chose arrive quand PostgreSQL redémarre :
+// le processus du portail tombait. Ici, sans aucune connexion : le pool est créé, jamais utilisé.
+test('PostgreSQL : une connexion au repos fermée par le serveur ne fait pas tomber le processus', async () => {
+  const db = createDatabase({ databaseUrl: 'postgres://synthetic:MOT_DE_PASSE_SYNTHETIQUE@127.0.0.1:1/portal' });
+  const lines = [], original = console.error;
+  console.error = (...args) => { lines.push(args.join(' ')); };
+  try {
+    assert.equal(db.engine, 'postgres');
+    assert.doesNotThrow(() => db.pool.emit('error', Object.assign(new Error('terminating connection due to administrator command'), { code: '57P01' })));
+  } finally { console.error = original; await db.close(); }
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /57P01/u);
+  assert.equal(lines[0].includes('MOT_DE_PASSE_SYNTHETIQUE') || lines[0].includes('127.0.0.1'), false);
+});

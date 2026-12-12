@@ -57,7 +57,9 @@ export async function sealDocuments({ dbPath, databaseUrl, blobDir, keyFile, exe
   const root = realpathSync(resolve(blobDir));
   const db = createDatabase({ databaseUrl: databaseUrl ?? null, dbPath });
   let rows;
-  try { rows = await db.prepare('SELECT DISTINCT tenantId, sha256, bytes FROM documents ORDER BY tenantId, sha256').all(); }
+  // The alias keeps the column name `tenantId` on PostgreSQL, which otherwise answers `tenantid` to a tool
+  // that has not loaded the schema: before 2026-12-11 this tool stopped there with a TypeError on PostgreSQL.
+  try { rows = await db.prepare('SELECT DISTINCT tenantId AS tenantId, sha256, bytes FROM documents ORDER BY tenantId, sha256').all(); }
   finally { await db.close(); }
   const result = { mode: execute ? 'execute' : 'dry-run', files: rows.length, alreadySealed: 0, toSeal: 0, sealed: 0, missing: 0, problems: [] };
   const problem = (hash, reason) => result.problems.push({ file: hash.slice(0, 12), reason });
@@ -96,7 +98,7 @@ export function summary(result) {
     `Missing on disk: ${result.missing}`,
   ];
   for (const item of result.problems) lines.push(`PROBLEM ${item.file}…: ${item.reason}`);
-  if (result.mode === 'dry-run' && result.toSeal) lines.push('Before --execute: take a backup (tools/backup-corpus.py) and keep a separate copy of the document key.');
+  if (result.mode === 'dry-run' && result.toSeal) lines.push('Before --execute: back up the database and copy the document folder (check the copy with tools/verify-documents.mjs), and keep a separate copy of the document key. tools/backup-corpus.py covers a SQLite database only.');
   return lines.join('\n');
 }
 

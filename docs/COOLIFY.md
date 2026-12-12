@@ -1,3 +1,16 @@
+## Sauvegarder et restaurer le portail PostgreSQL — 12 décembre 2026
+
+Le portail utilise PostgreSQL pour les dossiers, les demandes et les sessions. Les fichiers des pièces sont dans le répertoire configuré par `BLOB_DIR` sur le volume privé `/data`. Les deux éléments sont nécessaires à la reprise. Les anciennes commandes SQLite ci-dessous s'appliquent aux archives historiques.
+
+Le 11 décembre, deux restaurations en base isolée ont réussi. La copie fraîche a reproduit 81 tables et 12 964 lignes avec la même empreinte. Le contrôle du volume en service a retrouvé les 1 234 fichiers distincts attendus avec leur taille et leur SHA-256. Les nombres de cette réception évoluent avec le portail. [Compte rendu et mesures du 11 décembre](BASCULE-POSTGRES-2026-12-08.md)
+
+### Procédure de reprise à valider avec Matt
+
+1. Faire approuver l'emplacement privé de la copie hors serveur, la rétention et les alertes. Prévoir une copie cohérente de PostgreSQL et du volume correspondant au même point de reprise. Relever les horodatages, la version du portail et les empreintes des archives. Protéger séparément les clés et les habilitations selon les procédures de l'opérateur.
+2. Sur un hôte isolé des utilisateurs et des envois externes, vérifier les empreintes, restaurer la sauvegarde PostgreSQL dans une base vide dédiée et monter une copie du volume en lecture seule. Conserver les originaux. Comparer structure, séquences, décomptes et empreintes aux relevés du point de reprise.
+3. Avec le code de la [PR nº 308](https://github.com/takatakca/BESOINAVOCAT.CA/pull/308), depuis `platform/`, utiliser l'environnement privé de la copie. `DATABASE_URL` doit cibler la base restaurée, `BLOB_DIR` le dossier restauré des pièces et, si les pièces sont chiffrées, `BESOINAVOCAT_BLOB_KEY_FILE` la clé correspondante. Exécuter `node tools/verify-documents.mjs`. Le résultat attendu est `RESULT: OK`. Comparer aussi le nombre de contenus distincts avec le manifeste de cette sauvegarde et examiner tout fichier orphelin.
+4. Consigner les deux horodatages, le résultat de la restauration, les nombres de pièces et les écarts éventuels dans le suivi privé. Garder les noms, adresses de connexion, clés et contenus hors des journaux publics. La remise en service reste soumise à la décision de Matt.
+
 ## Déploiement automatique du portail — 6 décembre 2026
 
 Sur ordre de finalisation de Matt, le portail se déploie automatiquement après la réussite de « Platform pilot checks » sur un push main. La variable `COOLIFY_BESOINAVOCAT_PORTAL_AUTODEPLOY_ENABLED` absente vaut désormais `true`; `false` suspend toujours le déploiement. La vérification du SHA courant et les secrets existants restent requis. Un workflow vert dont le job `deploy` est `skipped` ne constitue pas un déploiement. Le résultat de Coolify puis la santé HTTPS doivent confirmer la publication.
@@ -97,13 +110,17 @@ Variables d'environnement (les chemins privés sont déjà fixés dans l'image) 
 | Variable | Valeur |
 |---|---|
 | `APP_ORIGIN` | `https://<domaine du portail>` |
+| `DATABASE_URL` | Connexion PostgreSQL privée de l’environnement. La santé doit annoncer `databaseEngine=postgres` et `sessionEngine=postgres`. |
+| `BLOB_DIR` | Répertoire privé des pièces sur le volume persistant. Relever le chemin configuré pour le point de reprise. |
 | `BESOINAVOCAT_INTAKE_ALLOWED_ORIGINS` | `["https://<domaine du portail>"]`. Ajouter l'origine WordPress seulement si un formulaire WordPress doit poster ici. |
 | `BESOINAVOCAT_TRUST_PROXY` | `1` : le visiteur est lu dans le dernier `X-Forwarded-For`, ajouté par le proxy de Coolify. Sans cette valeur, tous les visiteurs partageraient la même limite anti-abus. À ne pas activer si le port est exposé directement. |
 | `BESOINAVOCAT_INTAKE_REQUEST_ENABLED` | `false` tant que l'ouverture de la demande détaillée n'est pas décidée (D-006); `true` l'ouvre |
 | `TAKATAK_SUPABASE_URL`, `TAKATAK_SUPABASE_PUBLISHABLE_KEY` | plus tard, pour la connexion du propriétaire : clé **publique** seulement, jamais `service_role` (voir [BROWSER_AUTH](BROWSER_AUTH.md)) |
 | `BESOINAVOCAT_ZOOM_*`, `BESOINAVOCAT_MICROSOFT_*`, `BESOINAVOCAT_GOOGLE_*`, `BESOINAVOCAT_DOCUSIGN_*`, `BESOINAVOCAT_CLIO_*`, `BESOINAVOCAT_STRIPE_WEBHOOK_SECRET`, `BESOINAVOCAT_TWILIO_*`, `BESOINAVOCAT_CANLII_API_KEY` | connecteurs, chacun seulement après la création de son compte développeur : liste exacte et étapes dans [INTEGRATIONS](INTEGRATIONS.md). Adresse de retour à déclarer chez chaque fournisseur : `https://<domaine du portail>/integrations/callback`. |
 
-## Une seule fois, dans le terminal du conteneur
+## Installation initiale et historique SQLite
+
+Les commandes sur `platform.sqlite` et `intake.sqlite` concernent l'ancien moteur. Pour la production actuelle, suivre la procédure PostgreSQL en tête de page. La PR nº 308 maintient la purge PostgreSQL en mode simulation.
 
 1. Clé de session (32 octets aléatoires, jamais affichée) :
    `node -e "require('fs').writeFileSync('/data/session.key', require('crypto').randomBytes(32), { mode: 0o600, flag: 'wx' })"`.
@@ -129,7 +146,7 @@ Variables d'environnement (les chemins privés sont déjà fixés dans l'image) 
    `node tools/purge-intakes.mjs --database /data/intake.sqlite --older-than-days <N>` (essai à blanc, ne change rien). Si le décompte est juste, relancer avec `--execute`.
    Seules les demandes fermées ou indésirables depuis plus de N jours sont supprimées, avec leurs notes et attributions; une trace sans donnée personnelle reste dans le journal d'accès.
 
-## Restaurer un corpus dans le volume Coolify
+## Restaurer une archive historique SQLite dans un volume isolé
 
 L'image Node ne contient ni Python ni `backup-corpus.py`. Le développeur exécute l'outil du dépôt sur un poste ou un hôte administré disposant de Python, avec accès privé à la sauvegarde et au volume. L'outil refuse une destination existante : **ne pas passer `/data` comme destination**, puisque ce volume existe déjà.
 
@@ -157,9 +174,11 @@ Le code de sortie de l'outil vaut 1 s'il reste un point bloquant. Au démarrage,
 - `/demande`, `/demande.js` et `/demande.css` → 200, avec l'en-tête `Content-Security-Policy`.
 - `/api/cases` sans session → 401; `/.env` et `/server.mjs` → 404.
 - Seulement après ouverture autorisée de la réception : une demande synthétique depuis la page reçoit une référence. Tant que les demandes sont désactivées, vérifier leur refus explicite.
-- Redéploiement : les demandes déjà reçues restent présentes, ce qui prouve que le volume `/data` est conservé.
+- Vérifier séparément les demandes dans PostgreSQL et la présence, la taille et les empreintes des pièces du volume `/data`.
 
 ## Sauvegarde
+
+Pour le portail en service, suivre la procédure PostgreSQL et volume en tête de page. Les commandes suivantes concernent uniquement le corpus historique SQLite.
 
 Après installation complète, le volume `/data` contiendra les bases SQLite (mode WAL), les pièces, la clé de session et les grants. Sauvegarder avec une méthode cohérente pour SQLite, comme indiqué dans [CPANEL_NODE](CPANEL_NODE.md). Conserver ensemble la clé et la base des sessions.
 

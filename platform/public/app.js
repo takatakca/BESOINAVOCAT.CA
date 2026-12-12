@@ -1765,7 +1765,9 @@
     const dock = document.getElementById?.('help-dock'), fab = document.getElementById?.('help-fab');
     if (!dock || dock.hidden || typeof fab?.getBoundingClientRect !== 'function' || typeof dock.contains !== 'function') return;
     let covered = false;
-    if (!helpMemory.menuOpen && !guideMemory.open) {
+    // 12 décembre 2026 : au clavier, la bulle effacée restait atteignable mais invisible (focus sur un bouton d'opacité 0).
+    // Quand elle a le focus, elle reste visible, comme menu ou guide ouvert.
+    if (!helpMemory.menuOpen && !guideMemory.open && document.activeElement !== fab) {
       // Marge de 6 px; seule l'opacité change, la bulle ne bouge pas (sinon la mesure oscillerait).
       const b = fab.getBoundingClientRect(), r = { left: b.left - 6, right: b.right + 6, top: b.top - 6, bottom: b.bottom + 6 };
       for (const el of document.querySelectorAll(DOCK_TARGETS)) {
@@ -1779,6 +1781,8 @@
   function scheduleDockAvoid() { if (!dockFrame && typeof window.requestAnimationFrame === 'function') dockFrame = window.requestAnimationFrame(helpDockAvoid); }
   window.addEventListener?.('scroll', scheduleDockAvoid, { passive: true });
   window.addEventListener?.('resize', scheduleDockAvoid);
+  window.addEventListener?.('focusin', scheduleDockAvoid, true);
+  window.addEventListener?.('focusout', scheduleDockAvoid, true);
 
   // Guided tour: pop-up steps over the cockpit zones; skippable with the button or Escape.
   const tourDialog = document.getElementById('cockpit-tour');

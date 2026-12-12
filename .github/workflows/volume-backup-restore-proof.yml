@@ -1,0 +1,110 @@
+name: BesoinAvocat volume backup and isolated restore proof
+
+on:
+  push:
+    branches:
+      - chatgpt/coolify-portal-diagnostic-20261212
+    paths:
+      - '.github/workflows/volume-backup-restore-proof.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  prove:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    env:
+      COOLIFY_API_BASE: https://coolify.takatak.ca/api/v1
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_BESOINAVOCAT_API_TOKEN }}
+      PORTAL_UUID: fluzlqgkhifrgkmygknj4mjj
+      STORAGE_UUID: 7rtczio0mflk9pavvh9xyuvm
+      EXPECTED_SHA: aed97c14346ee7b6ac94f54ae2227cbd7e15baa6
+    steps:
+      - name: Configure backup, run it, and prove isolated restore
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const api=process.env.COOLIFY_API_BASE, token=process.env.COOLIFY_TOKEN;
+          const app=process.env.PORTAL_UUID, storage=process.env.STORAGE_UUID, expected=process.env.EXPECTED_SHA;
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          async function call(path, options={}) {
+            const response=await fetch(api+path,{...options,headers:{authorization:`Bearer ${token}`,accept:'application/json','content-type':'application/json','user-agent':'besoinavocat-volume-proof/1',...(options.headers||{})},redirect:'error',signal:AbortSignal.timeout(30000)});
+            const raw=await response.text();
+            let body=null; try{body=raw?JSON.parse(raw):null}catch{}
+            return {status:response.status,ok:response.ok,body,raw};
+          }
+          const health=await fetch('https://portail.besoinavocat.ca/api/health',{headers:{'cache-control':'no-cache','user-agent':'besoinavocat-volume-proof/1'},signal:AbortSignal.timeout(10000)}).then(async r=>({status:r.status,body:await r.json()}));
+          if(health.status!==200||health.body?.runtimeSha!==expected)throw new Error('Refusing backup proof: production is not exact expected main');
+
+          const remote=await call('/s3-storages');
+          const remoteSafe=remote.ok&&Array.isArray(remote.body)?remote.body.filter(s=>s?.is_usable!==false).map(s=>({uuid:s.uuid,name:s.name,type:s.type,is_usable:s.is_usable})): [];
+          console.log('VOLUME_REMOTE_SAFE '+JSON.stringify({status:remote.status,usable:remoteSafe}));
+
+          const scheduleBody={
+            frequency:'0 3 * * *',
+            enabled:true,
+            save_s3:remoteSafe.length>0,
+            disable_local_backup:false,
+            stop_during_backup:true,
+            retention_amount_locally:7,
+            retention_days_locally:0,
+            retention_max_storage_locally:0,
+            retention_amount_s3:7,
+            retention_days_s3:0,
+            retention_max_storage_s3:0,
+            timeout:3600,
+            missing_backup_notification_days:2,
+            ...(remoteSafe.length>0?{s3_storage_uuid:remoteSafe[0].uuid,s3_storage_uuids:remoteSafe.map(s=>s.uuid)}:{})
+          };
+          const schedule=await call(`/applications/${encodeURIComponent(app)}/storages/${encodeURIComponent(storage)}/backups`,{method:'PUT',body:JSON.stringify(scheduleBody)});
+          if(!schedule.ok)throw new Error(`Backup schedule HTTP ${schedule.status}: ${schedule.raw.slice(0,200)}`);
+          console.log('VOLUME_BACKUP_SCHEDULE_SAFE '+JSON.stringify({
+            uuid:schedule.body?.uuid??null,storage_uuid:schedule.body?.storage_uuid??storage,enabled:schedule.body?.enabled??true,
+            frequency:schedule.body?.frequency??scheduleBody.frequency,save_s3:schedule.body?.save_s3??scheduleBody.save_s3,
+            stop_during_backup:schedule.body?.stop_during_backup??scheduleBody.stop_during_backup,
+            retention_amount_locally:schedule.body?.retention_amount_locally??7
+          }));
+
+          const run=await call(`/applications/${encodeURIComponent(app)}/storages/${encodeURIComponent(storage)}/backups/run`,{method:'POST',body:'{}'});
+          if(!run.ok)throw new Error(`Run storage backup HTTP ${run.status}: ${run.raw.slice(0,200)}`);
+          console.log('VOLUME_BACKUP_RUN_ACCEPTED '+JSON.stringify({status:run.status}));
+
+          const taskName='security-volume-restore-proof-20261212';
+          const command=`set -eu; tmp=$(mktemp -d /tmp/ba-volume-proof.XXXXXX); trap 'rm -rf "$tmp"' EXIT; node /app/tools/verify-documents.mjs --inventory > "$tmp/inventory.json"; mkdir "$tmp/restored"; cp -a /data/blobs/. "$tmp/restored/"; node /app/tools/verify-documents.mjs --restore-inventory "$tmp/inventory.json" --blobs "$tmp/restored" --json | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{const r=JSON.parse(s);const safe={engine:r.engine,documents:r.documents,files:r.files,verified:r.verified,missing:r.missing,sizeMismatch:r.sizeMismatch,hashMismatch:r.hashMismatch,unsafe:r.unsafe,invalidRows:r.invalidRows,bytes:r.bytes,filesOnDisk:r.filesOnDisk,unreferenced:r.unreferenced,inventoryMatched:r.inventoryMatched,ok:r.ok};console.log("VOLUME_RESTORE_PROOF "+JSON.stringify(safe));if(!r.ok||r.inventoryMatched!==true)process.exit(1);});'`;
+          const tasks=await call(`/applications/${encodeURIComponent(app)}/scheduled-tasks`);
+          if(!tasks.ok)throw new Error(`List scheduled tasks HTTP ${tasks.status}`);
+          let task=Array.isArray(tasks.body)?tasks.body.find(t=>t?.name===taskName):null;
+          if(!task){
+            const created=await call(`/applications/${encodeURIComponent(app)}/scheduled-tasks`,{method:'POST',body:JSON.stringify({name:taskName,command,frequency:'yearly',timeout:900,enabled:false})});
+            if(!created.ok)throw new Error(`Create restore proof task HTTP ${created.status}: ${created.raw.slice(0,200)}`);
+            task=created.body;
+          }
+          const taskUuid=task?.uuid;
+          if(!taskUuid)throw new Error('Restore proof task has no UUID');
+          console.log('VOLUME_RESTORE_TASK_SAFE '+JSON.stringify({uuid:taskUuid,name:taskName,enabled:task?.enabled??false}));
+
+          const exec=await call(`/applications/${encodeURIComponent(app)}/scheduled-tasks/${encodeURIComponent(taskUuid)}/execute`,{method:'POST',body:'{}'});
+          if(!exec.ok)throw new Error(`Execute restore proof task HTTP ${exec.status}: ${exec.raw.slice(0,200)}`);
+          let proof=null;
+          for(let attempt=1;attempt<=60;attempt++){
+            const list=await call(`/applications/${encodeURIComponent(app)}/scheduled-tasks/${encodeURIComponent(taskUuid)}/executions`);
+            if(!list.ok)throw new Error(`Task executions HTTP ${list.status}`);
+            const rows=Array.isArray(list.body)?list.body:[];
+            const row=rows[0];
+            if(row){
+              const status=String(row.status||'').toLowerCase();
+              console.log('VOLUME_RESTORE_EXEC_SAFE '+JSON.stringify({attempt,uuid:row.uuid??null,status,duration:row.duration??null,started_at:row.started_at??null,finished_at:row.finished_at??null}));
+              if(['success','finished','completed'].includes(status)){proof=row;break;}
+              if(['failed','failure','error','cancelled','canceled'].includes(status))throw new Error(`Restore proof task ended ${status}`);
+            }
+            await sleep(5000);
+          }
+          if(!proof)throw new Error('Restore proof task did not finish in bounded window');
+
+          const finalHealth=await fetch('https://portail.besoinavocat.ca/api/health',{headers:{'cache-control':'no-cache','user-agent':'besoinavocat-volume-proof/1'},signal:AbortSignal.timeout(10000)}).then(async r=>({status:r.status,body:await r.json()}));
+          if(finalHealth.status!==200||finalHealth.body?.runtimeSha!==expected||finalHealth.body?.databaseEngine!=='postgres')throw new Error('Production health did not recover after volume backup');
+          console.log('VOLUME_BACKUP_RESTORE_OK '+JSON.stringify({runtimeSha:finalHealth.body.runtimeSha,databaseEngine:finalHealth.body.databaseEngine,backupRunAccepted:true,isolatedRestoreTask:'success',remoteConfigured:remoteSafe.length>0}));
+          NODE

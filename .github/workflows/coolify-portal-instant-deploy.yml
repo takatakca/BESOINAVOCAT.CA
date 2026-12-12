@@ -1,0 +1,76 @@
+name: BesoinAvocat Coolify portal instant deploy
+
+on:
+  push:
+    branches:
+      - chatgpt/coolify-portal-diagnostic-20261212
+    paths:
+      - '.github/workflows/coolify-portal-instant-deploy.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    env:
+      COOLIFY_API_BASE: https://coolify.takatak.ca/api/v1
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_BESOINAVOCAT_API_TOKEN }}
+      PORTAL_UUID: fluzlqgkhifrgkmygknj4mjj
+      PORTAL: https://portail.besoinavocat.ca
+      EXPECTED_MAIN_SHA: aed97c14346ee7b6ac94f54ae2227cbd7e15baa6
+    steps:
+      - name: Instant force deploy and verify exact live runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          import { randomUUID } from 'node:crypto';
+          const api=process.env.COOLIFY_API_BASE, token=process.env.COOLIFY_TOKEN, uuid=process.env.PORTAL_UUID;
+          const portal=process.env.PORTAL, expected=process.env.EXPECTED_MAIN_SHA;
+          if (!token) throw new Error('Coolify token unavailable');
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          async function apiReq(path, options={}) {
+            const response=await fetch(api+path,{...options,headers:{authorization:`Bearer ${token}`,accept:'application/json','user-agent':'besoinavocat-instant-deploy/1',...(options.headers||{})},redirect:'error',signal:AbortSignal.timeout(30000)});
+            const raw=await response.text();
+            if(!response.ok) throw new Error(`${options.method||'GET'} ${path} -> HTTP ${response.status}: ${raw.slice(0,300)}`);
+            return raw?JSON.parse(raw):null;
+          }
+          const started=await apiReq(`/applications/${encodeURIComponent(uuid)}/start?force=true&instant_deploy=true`,{method:'POST'});
+          const dep=started?.deployment_uuid;
+          if(!dep) throw new Error('Instant deploy returned no deployment_uuid');
+          console.log('INSTANT_DEPLOY_STARTED '+JSON.stringify({deployment_uuid:dep,resource_uuid:uuid,force:true,instant_deploy:true}));
+          let final=null;
+          for(let i=1;i<=60;i++){
+            const d=await apiReq(`/deployments/${encodeURIComponent(dep)}`);
+            console.log('INSTANT_DEPLOY_STATUS '+JSON.stringify({attempt:i,deployment_uuid:dep,commit:d?.commit??null,status:d?.status??null,current_process_id:d?.current_process_id??null,force_rebuild:d?.force_rebuild??null,updated_at:d?.updated_at??null}));
+            const s=String(d?.status||'').toLowerCase();
+            if(['finished','success','completed'].includes(s)){final=d;break;}
+            if(['failed','failure','cancelled','canceled','error'].includes(s))throw new Error(`Instant deploy ended ${d?.status}`);
+            await sleep(10000);
+          }
+          if(!final)throw new Error('Instant deployment did not finish in bounded window');
+          let health=null;
+          for(let i=1;i<=36;i++){
+            const response=await fetch(new URL('/api/health',portal),{headers:{'cache-control':'no-cache','user-agent':'besoinavocat-instant-proof/1'},redirect:'manual',signal:AbortSignal.timeout(10000)});
+            const body=await response.json();
+            console.log('INSTANT_LIVE_HEALTH '+JSON.stringify({attempt:i,status:response.status,runtimeSha:body?.runtimeSha??null,databaseEngine:body?.databaseEngine??null,emailTransport:body?.emailTransport??null,intakeConfigured:body?.intakeConfigured??null}));
+            if(response.status===200&&body?.runtimeSha===expected&&body?.databaseEngine==='postgres'&&body?.emailTransport==='smtp'){health=body;break;}
+            await sleep(10000);
+          }
+          if(!health)throw new Error(`Runtime did not converge to ${expected}`);
+          for(const endpoint of ['/api/me','/api/cases']){
+            const response=await fetch(new URL(endpoint,portal),{headers:{'cache-control':'no-cache','user-agent':'besoinavocat-instant-proof/1'},redirect:'manual',signal:AbortSignal.timeout(10000)});
+            console.log('INSTANT_ANON '+JSON.stringify({endpoint,status:response.status}));
+            if(response.status!==401)throw new Error(`${endpoint} expected 401, got ${response.status}`);
+          }
+          const page=await fetch(new URL('/demande',portal),{headers:{'cache-control':'no-cache','user-agent':'besoinavocat-instant-proof/1'},signal:AbortSignal.timeout(10000)});
+          const catalog=await fetch(new URL('/api/catalog',portal),{headers:{'cache-control':'no-cache','user-agent':'besoinavocat-instant-proof/1'},signal:AbortSignal.timeout(10000)});
+          const empty=await fetch(new URL('/api/intake',portal),{method:'POST',body:'{}',headers:{origin:portal,'x-requested-with':'XMLHttpRequest','idempotency-key':randomUUID(),'content-type':'application/json','cache-control':'no-cache','user-agent':'besoinavocat-instant-proof/1'},redirect:'manual',signal:AbortSignal.timeout(10000)});
+          let code=''; try{code=(await empty.json())?.error?.code??'';}catch{}
+          console.log('INSTANT_PUBLIC_REQUEST '+JSON.stringify({demande:page.status,catalog:catalog.status,emptyStatus:empty.status,code}));
+          if(page.status!==200||catalog.status!==200||empty.status!==400||code!=='INTAKE_INVALID_INPUT')throw new Error(`Public intake proof failed: demande=${page.status} catalog=${catalog.status} empty=${empty.status} ${code}`);
+          console.log(`INSTANT_DEPLOY_LIVE_OK sha=${health.runtimeSha} postgres smtp anonymous=401 emptyRequest=400 INTAKE_INVALID_INPUT`);
+          NODE

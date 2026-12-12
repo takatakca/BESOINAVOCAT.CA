@@ -86,12 +86,15 @@
   // (au défilement, sur téléphone surtout), elle s'efface le temps de passer; panneau ouvert, elle reste.
   const TARGETS = 'a[href], button, input:not([type="hidden"]), select, textarea, [role="button"], summary';
   set(wrap, { transition: 'opacity .18s ease' });
+  // 12 décembre 2026 : au clavier, la bulle effacée restait atteignable mais invisible (focus sur un bouton d'opacité 0).
+  // Quand elle a le focus, elle reste visible; on revérifie donc à chaque entrée et sortie du focus.
+  if (typeof addEventListener === 'function') { addEventListener('focusin', () => schedule(), true); addEventListener('focusout', () => schedule(), true); }
   let frame = 0;
   const avoid = () => {
     frame = 0;
     if (typeof button.getBoundingClientRect !== 'function' || typeof document.querySelectorAll !== 'function') return;
     let covered = false;
-    if (panel.hidden) {
+    if (panel.hidden && document.activeElement !== button) {
       // Marge de 6 px autour du bouton; seule l'opacité change, la bulle ne bouge pas (sinon la mesure oscillerait).
       const b = button.getBoundingClientRect(), r = { left: b.left - 6, right: b.right + 6, top: b.top - 6, bottom: b.bottom + 6 };
       for (const el of document.querySelectorAll(TARGETS)) {

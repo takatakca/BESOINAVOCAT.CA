@@ -277,6 +277,16 @@ export class Database {
   }
   get isPostgres() { return this.engine === 'postgres'; }
 
+  pgScope() {
+    const tx = this.als.getStore();
+    if (tx?.closed) throw new Error('transaction already closed');
+    return tx ?? this;
+  }
+
+  tableColumns(table) {
+    return this.pgScope().columnsByTable.get(table) ?? this.columnsByTable.get(table);
+  }
+
   enqueue(fn) {
     if (this.engine !== 'sqlite') return Promise.resolve().then(fn);
     if (this.inTransaction) return Promise.resolve().then(fn);
@@ -297,7 +307,7 @@ export class Database {
         // `PRAGMA table_info` doit rendre les noms de colonnes dans leur casse d'origine
         // (le code compare `c.name === 'barVerifiedAt'`) ; information_schema les replie
         // en minuscules, donc on sert le registre des CREATE TABLE déjà exécutés.
-        const columns = this.columnsByTable.get(tableInfo[1].toLowerCase());
+        const columns = this.tableColumns(tableInfo[1].toLowerCase());
         if (columns) {
           const rows = columns.map(name => ({ name }));
           const statement = { get: async () => rows[0], all: async () => rows, run: async () => ({ changes: 0 }), iterate: async function* () { yield* rows; } };
@@ -314,10 +324,15 @@ export class Database {
 
   async exec(script) {
     if (this.engine === 'postgres') {
-      for (const [table, columns] of parseCreateTables(script)) this.columnsByTable.set(table, columns);
       const statements = translateScript(script);
-      const run = this.ready.then(async () => { for (const statement of statements) await this.pool.query(statement); });
-      this.ready = run.catch(() => {});
+      // Une transaction possède sa propre file. Passer par le pool ici validerait
+      // le script hors transaction ou bloquerait sur ses propres verrous.
+      const scope = this.pgScope();
+      for (const [table, columns] of parseCreateTables(script)) scope.columnsByTable.set(table, columns);
+      const run = scope.ready.then(async () => {
+        for (const statement of statements) await (scope.client ?? this.pool).query(statement);
+      });
+      scope.ready = run.catch(() => {});
       return run;
     }
     // SQLite : exécution synchrone, comme DatabaseSync.exec — le DDL existe dès le
@@ -329,23 +344,32 @@ export class Database {
   }
 
   async queryRows(sql, params, aliases = new Map(), exposeRowid = false) {
-    await this.ready;
-    const client = this.als.getStore();
-    const result = client ? await client.query(sql, params) : await this.pool.query(sql, params);
+    const scope = this.pgScope();
+    await scope.ready;
+    const result = await (scope.client ?? this.pool).query(sql, params);
     return Promise.all(result.rows.map(row => this.remapRow(row, result.fields, aliases, exposeRowid)));
   }
   async queryRun(sql, params) {
-    await this.ready;
-    const client = this.als.getStore();
-    const result = client ? await client.query(sql, params) : await this.pool.query(sql, params);
+    const scope = this.pgScope();
+    await scope.ready;
+    const result = await (scope.client ?? this.pool).query(sql, params);
     return { changes: result.rowCount ?? 0, lastInsertRowid: undefined };
   }
   async tableNameByOid(oid) {
-    if (!this.tableNamesByOid.has(oid)) {
-      const result = await this.pool.query('SELECT relname FROM pg_class WHERE oid = $1', [oid]);
-      this.tableNamesByOid.set(oid, result.rows[0]?.relname ?? null);
+    const scope = this.pgScope();
+    if (this.tableNamesByOid.has(oid)) return this.tableNamesByOid.get(oid);
+    // Plusieurs lignes peuvent demander le même OID au même instant.
+    if (!scope.tableNamesByOid.has(oid)) {
+      const lookup = (scope.client ?? this.pool).query('SELECT relname FROM pg_class WHERE oid = $1', [oid])
+        .then(result => {
+          const name = result.rows[0]?.relname ?? null;
+          scope.tableNamesByOid.set(oid, name);
+          return name;
+        })
+        .catch(error => { scope.tableNamesByOid.delete(oid); throw error; });
+      scope.tableNamesByOid.set(oid, lookup);
     }
-    return this.tableNamesByOid.get(oid);
+    return scope.tableNamesByOid.get(oid);
   }
   async remapRow(row, fields, aliases, exposeRowid = false) {
     if (!fields) return row;
@@ -361,7 +385,7 @@ export class Database {
         const field = fields.find(f => f.name === key && f.tableID);
         if (field) {
           const table = await this.tableNameByOid(field.tableID);
-          const columns = table ? this.columnsByTable.get(table.toLowerCase()) : null;
+          const columns = table ? this.tableColumns(table.toLowerCase()) : null;
           const column = columns?.find(c => c.toLowerCase() === key.toLowerCase());
           if (column) mapped = column;
         }
@@ -375,19 +399,25 @@ export class Database {
     if (this.engine === 'postgres') {
       // Comme sur SQLite : une transaction imbriquée échoue (l'imbrication silencieuse sur un
       // autre client casserait l'atomicité sans le dire).
-      if (this.als.getStore()?._baInTransaction) throw new Error('cannot start a transaction within a transaction');
+      if (this.als.getStore()) throw new Error('cannot start a transaction within a transaction');
       await this.ready;
       const client = await this.pool.connect();
+      const tx = { client, ready: Promise.resolve(), columnsByTable: new Map(), tableNamesByOid: new Map(), closed: false };
       try {
         await client.query('BEGIN');
-        client._baInTransaction = true;
-        const value = await this.als.run(client, fn);
-        await client.query('COMMIT');
+        const value = await this.als.run(tx, fn);
+        await tx.ready;
+        // Si le rappel a intercepté une erreur SQL, PostgreSQL peut répondre
+        // ROLLBACK à COMMIT. Ne jamais publier le schéma dans ce cas.
+        const result = await client.query('COMMIT');
+        if (result.command === 'ROLLBACK') throw new Error('PostgreSQL rolled back the transaction');
+        for (const [table, columns] of tx.columnsByTable) this.columnsByTable.set(table, columns);
+        for (const [oid, name] of tx.tableNamesByOid) this.tableNamesByOid.set(oid, name);
         return value;
       } catch (error) {
         try { await client.query('ROLLBACK'); } catch {}
         throw error;
-      } finally { client._baInTransaction = false; client.release(); }
+      } finally { tx.closed = true; client.release(); }
     }
     // Une transaction imbriquée (appelée depuis le callback d'une transaction ouverte) échoue comme avant.
     // Mais une transaction appelée de l'extérieur pendant qu'une autre tourne (ex. la transaction

@@ -13,11 +13,11 @@ function fakeLink(href) {
   return { getAttribute: name => attrs.get(name) ?? null, setAttribute: (name, value) => attrs.set(name, value), removeAttribute: name => attrs.delete(name), href: () => attrs.get('href') ?? null };
 }
 
-async function run(search, hrefs) {
+async function run(search, hrefs, lang = 'fr-CA') {
   const links = hrefs.map(fakeLink);
   const prepended = [];
   const document = {
-    documentElement: { dataset: {} },
+    documentElement: { dataset: {}, lang },
     querySelectorAll: selector => (selector === 'a[href]' ? links.filter(link => link.getAttribute('href') !== null) : []),
     querySelector: selector => (selector === 'main' ? { prepend: node => prepended.push(node) } : null),
     createElement: () => { const node = { attrs: {}, setAttribute(name, value) { node.attrs[name] = value; } }; return node; },
@@ -43,6 +43,26 @@ test('app-mode: with ?app=amazon, no link leads to the portal, the plans or sign
   assert.equal(result.prepended.length, 1);
   assert.match(result.prepended[0].textContent, /achat intégré d’Amazon/);
   assert.equal(result.prepended[0].attrs.role, 'note');
+});
+
+test('app-mode: the purchase notice follows the language of the privacy page and keeps the Amazon navigation', async () => {
+  for (const [page, language, purchase, management] of [
+    ['confidentialite', 'fr', /achat intégré d’Amazon/, /renouvellement et l’annulation/],
+    ['privacy', 'en', /Amazon in-app purchasing/, /renewals and cancellations/],
+    ['privacidad', 'es', /compras integradas de Amazon/, /renovaciones y cancelaciones/],
+  ]) {
+    const html = await read(`../public/${page}.html`);
+    const lang = html.match(/<html lang="([^"]+)"/u)[1];
+    const { prepended, links } = await run('?app=amazon', ['/forfaits', '/privacy', '/privacidad'], lang);
+    assert.equal(prepended.length, 1);
+    assert.equal(prepended[0].lang, language);
+    assert.match(prepended[0].textContent, purchase);
+    assert.match(prepended[0].textContent, management);
+    assert.deepEqual(links, [null, '/privacy?app=amazon', '/privacidad?app=amazon']);
+  }
+  const fallback = await run('?app=amazon', [], 'de');
+  assert.equal(fallback.prepended[0].lang, 'fr');
+  assert.match(fallback.prepended[0].textContent, /achat intégré d’Amazon/);
 });
 
 test('app-mode: the script is served and every help or legal page the app opens loads it', async () => {

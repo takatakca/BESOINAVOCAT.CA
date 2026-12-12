@@ -291,8 +291,34 @@ test('invitations are tenant-bound, revocable, rate-limited, and the page is ser
 });
 
 
+// Le test de migration utilise des tables cases et audit_events simplifiées dans la
+// base de test partagée. L'application complète doit créer son propre schéma.
+async function postgresInvitationFixture(t) {
+  const { default: pg } = await import('pg');
+  const url = new URL(process.env.BA_PG_TEST_URL);
+  const admin = new pg.Client({ connectionString: url.href });
+  const name = `ba_invitation_${process.pid}_${Date.now()}`;
+  await admin.connect();
+  try {
+    await admin.query(`CREATE DATABASE ${name}`);
+  } catch (error) {
+    await admin.end();
+    throw error;
+  }
+  url.pathname = `/${name}`;
+  try {
+    return await fixture(t, { env: { DATABASE_URL: url.href } });
+  } finally {
+    // Inscrire le nettoyage après celui de fixture, qui ferme le serveur et son pool.
+    t.after(async () => {
+      try { await admin.query(`DROP DATABASE ${name}`); }
+      finally { await admin.end(); }
+    });
+  }
+}
+
 for (const engine of ['sqlite', 'postgres']) test(`one invitation grants access to at most one of two concurrent lawyers (${engine})`, { skip: engine === 'postgres' && !process.env.BA_PG_TEST_URL }, async t => {
-  const f = await fixture(t, { env: engine === 'postgres' ? { DATABASE_URL: process.env.BA_PG_TEST_URL } : {} });
+  const f = engine === 'postgres' ? await postgresInvitationFixture(t) : await fixture(t);
   assert.equal(f.app.store.db.engine, engine);
   const first = await f.signup();
   const second = await f.signup('inconnu@example.test', { name: 'Me Second', barNumber: '654321-7', firm: 'Cabinet Second' });

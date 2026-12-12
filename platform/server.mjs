@@ -139,6 +139,7 @@ const assets = new Map([
   ['/icons/icon-maskable-512.png', ['icons/icon-maskable-512.png', 'image/png']],
   ['/icons/apple-touch-icon.png', ['icons/apple-touch-icon.png', 'image/png']],
   ['/icons/favicon-32.png', ['icons/favicon-32.png', 'image/png']],
+  ['/favicon.ico', ['icons/favicon-32.png', 'image/png']],
   ['/screenshots/narrow-accueil.png', ['screenshots/narrow-accueil.png', 'image/png']],
   ['/screenshots/narrow-demande.png', ['screenshots/narrow-demande.png', 'image/png']],
   ['/screenshots/wide-accueil.png', ['screenshots/wide-accueil.png', 'image/png']],

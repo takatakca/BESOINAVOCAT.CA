@@ -41,7 +41,15 @@ async function fixture(t) {
   const oversized = id => new Promise((resolve, reject) => {
     const req = http.request(`${base}/api/cases/${id}/documents/stream`, { method: 'PUT', headers: { Authorization: 'Bearer alice',
       'Content-Type': 'application/octet-stream', 'X-BesoinAvocat-Document': header(meta), 'Content-Length': String(200 * 1024 * 1024) } },
-    response => { response.resume(); response.on('end', () => resolve(response.statusCode)); });
+    response => {
+      response.resume();
+      response.on('end', () => {
+        // We deliberately never send the declared 200 MiB. Release the unfinished
+        // request once its response has been read so app.close can finish.
+        req.destroy();
+        resolve(response.statusCode);
+      });
+    });
     req.on('error', reject);
     req.flushHeaders();
   });

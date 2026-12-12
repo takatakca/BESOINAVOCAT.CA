@@ -2,11 +2,12 @@
 // les sites). L'accueil du portail a déjà la sienne (« Besoin d'aide ? », app.js) : celle-ci ne s'ajoute qu'aux pages
 // d'aide, légales, de l'annuaire et de la demande guidée (/securite et /forfaits restent sans script). Aucun appel réseau, aucun stockage navigateur.
 // Styles posés par le DOM (la politique de sécurité interdit les styles en ligne dans le HTML).
-// 8 décembre 2026 : au format téléphone, la bulle s'efface tant qu'elle couvre un bouton, un lien ou un champ,
-// puis revient dès que la place est libre. Vaut aussi pour la bulle du portail (#help-dock, app.js).
+// 8 décembre 2026 : la bulle s'efface tant qu'elle couvre un bouton, un lien ou un champ, puis revient dès que la
+// place est libre. Vaut aussi pour la bulle du portail (#help-dock, app.js).
+// 11 décembre 2026 : à toutes les largeurs, plus seulement au téléphone — à 1107 px sur /invitation, la bulle couvrait
+// « Quitter le dossier » (constat de la preuve LIVE du 11 décembre); styles.css promettait déjà « partout ».
 (() => {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function' || typeof window.MutationObserver !== 'function' || !document.body) return;
-  const narrow = window.matchMedia('(max-width: 760px)');
+  if (typeof window === 'undefined' || typeof window.MutationObserver !== 'function' || !document.body) return;
   const BUBBLES = '#help-dock .help-fab, #help-dock .guide-avatar, #ba-help-bubble > button';
   const ACTIONS = 'a[href], button, input, select, textarea, summary, label';
   const covers = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0;
@@ -16,7 +17,7 @@
     // Menu ou guide ouvert, ou bulle au clavier : on ne la retire jamais sous la main de la personne.
     const inUse = bubbles.some(b => b.getAttribute('aria-expanded') === 'true' || b === document.activeElement);
     let blocked = false;
-    if (narrow.matches && !inUse) {
+    if (!inUse) {
       const boxes = bubbles.map(b => b.getBoundingClientRect()).filter(r => r.width);
       for (const el of document.querySelectorAll(ACTIONS)) {
         if (el.closest('#help-dock, #ba-help-bubble')) continue;
@@ -105,5 +106,9 @@
   const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null;
   const schedule = () => { if (!frame && raf) frame = raf(avoid); };
   if (typeof addEventListener === 'function') { addEventListener('scroll', schedule, { passive: true }); addEventListener('resize', schedule); }
+  // 11 décembre 2026 : les pages qui dessinent leurs boutons en différé (/invitation charge le dossier puis affiche
+  // « Quitter le dossier ») échappaient à scroll/resize : la bulle restait sur le bouton tant qu'on ne défilait pas.
+  // On revérifie donc à chaque changement de la page, comme le fait déjà le mécanisme du haut.
+  if (typeof MutationObserver === 'function') new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
   schedule();
 })();

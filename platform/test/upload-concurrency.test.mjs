@@ -16,7 +16,7 @@ async function fixture(t) {
   let heldAuthenticated;
   const authenticated = new Promise(resolve => { heldAuthenticated = resolve; });
   const app = createApp({ dbPath: path.join(directory, 'store.sqlite'), blobDir: path.join(directory, 'blobs'), env: {},
-    authenticate: async (_token, req) => { if (req.headers['x-held-upload']) heldAuthenticated(); return user; } });
+    authenticate: async (_token, req) => { if (req.headers['x-held-upload']) heldAuthenticated(req); return user; } });
   await app.listen(0, '127.0.0.1'); await once(app, 'listening');
   const base = `http://127.0.0.1:${(await app.address()).port}`;
   const caseId = (await app.store.createCase(user, { title: 'Synthetic concurrency test', reference: 'TEST' })).id;
@@ -72,7 +72,7 @@ test('an unfinished upload reserves the single reader slot; a simultaneous uploa
   assert.equal((await f.app.store.db.prepare('SELECT COUNT(*) AS n FROM documents').get()).n, 2);
 });
 
-test('invalid JSON and an aborted body release the upload slot', async t => {
+test('invalid JSON and an aborted body release the upload slot', { timeout: 10000 }, async t => {
   const f = await fixture(t);
   const bad = await f.raw(); bad.req.end('{broken');
   assert.equal((await bad.response).status, 400);
@@ -80,17 +80,14 @@ test('invalid JSON and an aborted body release the upload slot', async t => {
   // Observe rejection explicitly so abort cannot become an unhandled promise.
   const aborted = held.response.catch(error => error);
   held.req.write('{');
-  await f.authenticated;
+  const serverRequest = await f.authenticated;
+  // The client may observe the abort before the server receives the socket close.
+  const closed = new Promise(resolve => serverRequest.once('close', resolve));
   await new Promise(resolve => setImmediate(resolve));
-  held.req.destroy(); await aborted;
-  // The server must observe the socket close before a retry is expected to win.
-  let result;
-  for (let i = 0; i < 20; i++) {
-    result = await f.upload();
-    if (result.status !== 429) break;
-    await new Promise(resolve => setImmediate(resolve));
-  }
-  assert.equal(result.status, 201);
+  held.req.destroy();
+  await Promise.all([aborted, closed]);
+  assert.equal(serverRequest.complete, false);
+  assert.equal((await f.upload()).status, 201);
 });
 
 test('base64 canonical padding is checked without re-encoding a full upload', () => {

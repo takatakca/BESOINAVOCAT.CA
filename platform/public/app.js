@@ -1704,6 +1704,7 @@
     const dialog = document.getElementById('welcome-dialog');
     if (!dialog || welcomeMemory.shown || typeof dialog.showModal !== 'function' || !welcomeEligible()) return;
     welcomeMemory.shown = true; welcomeMemory.open = true;
+    dialog.lang = frontLang();
     closeHelpMenu(false); hideGuide(false); paintWelcome(); dialog.showModal();
     dialog.querySelector?.('[data-action="welcome-signup"]')?.focus?.();
   }
@@ -1736,6 +1737,8 @@
     const menu = document.getElementById('help-menu'), fab = document.getElementById('help-fab');
     if (!menu) return;
     hideGuide(false);
+    menu.lang = state.mode === 'signedout' ? frontLang() : 'fr';
+    menu.setAttribute('aria-label', state.mode === 'signedout' ? L('Actions d’aide', 'Help options', 'Opciones de ayuda') : 'Actions d’aide');
     menu.innerHTML = helpMenuHtml(); menu.hidden = false; helpMemory.menuOpen = true;
     helpMemory.used = true; fab?.classList.add('is-quiet'); fab?.setAttribute('aria-expanded', 'true');
     menu.querySelector?.('.help-item:not([disabled])')?.focus();
@@ -1748,7 +1751,10 @@
   }
   function paintHelpDock() {
     const active = dockActive();
-    const label = document.getElementById('help-fab')?.querySelector?.('.fab-label'); if (label) label.textContent = state.mode === 'signedout' ? L('Besoin d’aide ?', 'Need help?', '¿Ayuda?') : 'Besoin d’aide ?';
+    const fab = document.getElementById('help-fab');
+    if (fab) fab.lang = state.mode === 'signedout' ? frontLang() : 'fr';
+    const label = fab?.querySelector?.('.fab-label');
+    if (label) label.textContent = state.mode === 'signedout' ? L('Besoin d’aide ?', 'Need help?', '¿Ayuda?') : 'Besoin d’aide ?';
     const dock = document.getElementById('help-dock'); if (dock) dock.hidden = !active;
     const avatar = document.getElementById('guide-avatar');
     if (avatar && !avatar.dataset.ready) { avatar.innerHTML = guideRobot('small'); avatar.dataset.ready = '1'; }
@@ -1869,6 +1875,11 @@
   tourDialog?.addEventListener('cancel', event => { event.preventDefault(); endTour('skipped'); });
 
   function render(focus = false) {
+    const skip = document.querySelector?.('.skip-link');
+    if (skip) {
+      skip.lang = state.mode === 'signedout' ? frontLang() : 'fr';
+      skip.textContent = state.mode === 'signedout' ? L('Aller au contenu', 'Skip to content', 'Saltar al contenido') : 'Aller au contenu';
+    }
     header();
     const shell = document.body?.classList;
     if (typeof shell?.toggle === 'function') shell.toggle('ws-desktop', state.view === 'home' && ['demo', 'authenticated'].includes(state.mode) && desktop() && !firstSteps());

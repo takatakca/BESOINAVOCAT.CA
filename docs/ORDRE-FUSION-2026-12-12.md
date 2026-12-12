@@ -32,3 +32,15 @@ Ce rejeu a été exécuté sur une base synthétique et a donné le même arbre 
 Sur l’arbre combiné, Node 24.19.0 et PostgreSQL 17.12 isolé ont validé 122 tests ciblés, quatre ignorés, aucun échec. Six cas simulés de sonde stricte ont donné les résultats attendus. Le test de régression de #316 a d’abord échoué sur l’absence du vérificateur des pièces dans l’archive Passenger. Le Dockerfile omettait aussi cet outil. Après correction, les quatre tests d’archive passent et `verify-documents.mjs --help` fonctionne depuis l’archive extraite. Aucun build d’image du portail exécuté localement.
 
 Aucune fusion, aucun déploiement, aucun courriel, aucun reset. Aucune modification de Stripe, SMTP, secrets, paiements ou DNS.
+
+## État de la CI sur les têtes contrôlées
+
+| PR | Tête | Base | CI | Conflit détecté |
+| --- | --- | --- | --- | --- |
+| [#308](https://github.com/takatakca/BESOINAVOCAT.CA/pull/308) | `c3097eb` | `main` | 6/6, dont une [sonde informative](https://github.com/takatakca/BESOINAVOCAT.CA/actions/runs/48902875814/job/150398138412) | Aucun |
+| [#313](https://github.com/takatakca/BESOINAVOCAT.CA/pull/313) | `ea5e837` | `main` | 5/5 | Aucun |
+| [#314](https://github.com/takatakca/BESOINAVOCAT.CA/pull/314), brouillon | `c7727b6` | `main` | 5/5 | Aucun |
+| [#315](https://github.com/takatakca/BESOINAVOCAT.CA/pull/315), brouillon | `92ca1da` | `main` | 5/5 | Aucun |
+| [#316](https://github.com/takatakca/BESOINAVOCAT.CA/pull/316), brouillon | `d5580ee` | Branche de #308 à `c3097eb` | 5/5 et 15 écrans sans constat | Aucun sur sa base actuelle |
+
+`main` est restée à `0328389`. La suite complète locale sur l’arbre combiné a réussi 772 tests, six ignorés et aucun échec. Le contrôle Chromium local de l’affichage mobile et de l’accessibilité n’a relevé aucun constat. Les 12 tests du site sont également passés. Les tests locaux utilisaient des données fictives. [CI plateforme de #316](https://github.com/takatakca/BESOINAVOCAT.CA/actions/runs/48999161078/job/150711458828) · [QA des 15 écrans de #316](https://github.com/takatakca/BESOINAVOCAT.CA/actions/runs/48999161098/job/150711458819)

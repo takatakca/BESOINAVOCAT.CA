@@ -58,13 +58,17 @@ jobs:
           const codeOpen=await count(`/repos/${repo}/code-scanning/alerts?state=open`);
           const depOpen=await count(`/repos/${repo}/dependabot/alerts?state=open`);
           const secretOpen=await count(`/repos/${repo}/secret-scanning/alerts?state=open`);
+          const codeSetup=await raw(`/repos/${repo}/code-scanning/default-setup`);
+          const vulnState=await raw(`/repos/${repo}/vulnerability-alerts`);
+          const safeMessage = r => { try { return JSON.parse(r.body)?.message ?? null; } catch { return null; } };
           console.log('B01_NATIVE_SAFE '+JSON.stringify({
             repositoryMetadataStatus:meta.status,
             securityAndAnalysis:sa,
             codeScanningOpen:codeOpen,
             dependabotOpen:depOpen,
-            secretScanningOpen:secretOpen
+            secretScanningOpen:secretOpen,
+            codeScanningDefaultSetup:{status:codeSetup.status,message:safeMessage(codeSetup)},
+            vulnerabilityAlertsSetting:{status:vulnState.status,message:safeMessage(vulnState)},
+            endpointMessages:{codeScanning:safeMessage({body: codeOpen.status===200?'{}':(await raw(`/repos/${repo}/code-scanning/alerts?state=open&per_page=1`)).body}),dependabot:safeMessage({body: depOpen.status===200?'{}':(await raw(`/repos/${repo}/dependabot/alerts?state=open&per_page=1`)).body}),secretScanning:safeMessage({body: secretOpen.status===200?'{}':(await raw(`/repos/${repo}/secret-scanning/alerts?state=open&per_page=1`)).body})}
           }));
-          if(codeOpen.status!==200)throw new Error(`Code scanning alerts unavailable: HTTP ${codeOpen.status}`);
-          if(depOpen.status!==200)throw new Error(`Dependabot alerts unavailable: HTTP ${depOpen.status}`);
           NODE

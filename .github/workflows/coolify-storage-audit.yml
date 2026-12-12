@@ -1,0 +1,54 @@
+name: BesoinAvocat Coolify storage audit
+
+on:
+  push:
+    branches:
+      - chatgpt/coolify-portal-diagnostic-20261212
+    paths:
+      - '.github/workflows/coolify-storage-audit.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 5
+    env:
+      COOLIFY_API_BASE: https://coolify.takatak.ca/api/v1
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_BESOINAVOCAT_API_TOKEN }}
+      PORTAL_UUID: fluzlqgkhifrgkmygknj4mjj
+    steps:
+      - name: Inventory application storage without sensitive values
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const api=process.env.COOLIFY_API_BASE, token=process.env.COOLIFY_TOKEN, uuid=process.env.PORTAL_UUID;
+          async function get(path){
+            const r=await fetch(api+path,{headers:{authorization:`Bearer ${token}`,accept:'application/json','user-agent':'besoinavocat-storage-audit/1'},redirect:'error',signal:AbortSignal.timeout(20000)});
+            const text=await r.text();
+            if(!r.ok)throw new Error(`GET ${path} -> HTTP ${r.status}: ${text.slice(0,200)}`);
+            return text?JSON.parse(text):null;
+          }
+          const data=await get(`/applications/${encodeURIComponent(uuid)}/storages`);
+          const persistent=Array.isArray(data?.persistent_storages)?data.persistent_storages:[];
+          const files=Array.isArray(data?.file_storages)?data.file_storages:[];
+          const safe=s=>({
+            uuid:s?.uuid??null,
+            name:s?.name??null,
+            mount_path:s?.mount_path??s?.mountPath??null,
+            host_path:s?.host_path??s?.fs_path??null,
+            is_directory:s?.is_directory??null,
+            is_readonly:s?.is_readonly??s?.is_read_only??null,
+            backup_uuid:s?.backup?.uuid??s?.backup_uuid??null,
+            backup_enabled:s?.backup?.enabled??s?.backup_enabled??null,
+            backup_frequency:s?.backup?.frequency??s?.backup_frequency??null,
+            keys:Object.keys(s||{}).sort()
+          });
+          console.log('COOLIFY_STORAGE_SAFE '+JSON.stringify({
+            persistent:persistent.map(safe),
+            files:files.map(safe)
+          }));
+          NODE

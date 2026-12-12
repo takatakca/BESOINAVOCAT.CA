@@ -8,6 +8,10 @@ Le portail sert `0328389`. La base et les sessions sont sur PostgreSQL. Les deux
 
 L’enregistrement MX désigne `mail.besoinavocat.ca`. SPF inclut son adresse IPv4. La clé DKIM pour le sélecteur `default` est publiée et DMARC est en observation. La recherche Gmail à partir du 9 décembre n’a fourni aucune preuve de réception depuis l’adresse dédiée. Aucun message n’a été envoyé. La décision D-060 requiert encore le raccordement au routeur d’identité et le secret de Matt. Stripe demande une reconnexion pour confirmer FIRST10 dans le compte concerné.
 
+Le contrôle de 05 h 25 UTC a confirmé sept pages et quatre scripts du portail identiques à cette version. La configuration publique signale QuickBooks disponible et DocuSign inactif. Le menu des services ne prouve aucune opération réelle. Les réponses HTTPS anonymes de l’accueil, du formulaire et de la santé contiennent HSTS et CSP. [Relevé de la vérification](https://github.com/takatakca/BESOINAVOCAT.CA/pull/270#issuecomment-7645380775)
+
+Les [353 pages comparées](https://github.com/takatakca/BESOINAVOCAT.CA/actions/runs/48935616258/job/150508107083) et la construction Docker de la vitrine ont passé les contrôles. Le rapport garde un avertissement sur huit ressources que le site source ne servait pas. Le domaine principal sert WordPress, www redirige et le script de consentement de la copie renvoie encore 404 sur le domaine principal.
+
 ## Vitrine et portail · 2026-12-10 22:29 UTC · [PR nº 286](https://github.com/takatakca/BESOINAVOCAT.CA/pull/286)
 
 Le build de prévisualisation corrige les domaines, les anciens formulaires, les contenus invérifiables et le choix de témoins. Le site public montre encore l’ancien parcours. Le portail et la vitrine ont des cibles de déploiement distinctes. **LIVE non certifié.**

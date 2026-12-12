@@ -4,9 +4,10 @@
 2. Matt choisit le stockage hors serveur et la stratégie de sauvegarde du volume. Prouver la restauration conjointe avec PostgreSQL dans un environnement privé isolé. [Procédure](COOLIFY.md)
 3. Examiner #304, #306 et la description de l’accès aux pièces dans #314 avec le responsable de la confidentialité et le juriste. Confirmer les champs visibles avant acceptation. Examiner #309 pour les reprises, #310 pour le focus et #313 pour l’affichage. #313 reprend le code d’aide de #300.
 4. Restent les parcours authentifiés autorisés, le contrôle FIRST10 dans le compte Stripe du portail, l’expéditeur des codes D-060, l’identité, les clés API, l’assistant, DocuSign, la ligne MIMT et la signature et soumission Amazon. La vitrine reste sur WordPress. Toute bascule et toute modification de secrets reviennent à Matt.
-
 5. Examiner séparément [#315](https://github.com/takatakca/BESOINAVOCAT.CA/pull/315) et [#316](https://github.com/takatakca/BESOINAVOCAT.CA/pull/316). Conserver le refus de purge PostgreSQL. Avant toute réouverture de cette fonction, valider la durée, les accès concurrents, le maintien des traces et la procédure d’intervention.
 6. Confirmer les alertes natives GitHub et les parcours autorisés de [#272](https://github.com/takatakca/BESOINAVOCAT.CA/issues/272#issuecomment-7645037850). Les tests synthétiques et le contrôle de l’historique ne valent pas certification des parcours authentifiés.
+7. Vérifier avec Matt les décisions encore ouvertes sur les règles de facturation de #281 et l’acheminement des codes de #283 et #284. Éviter la double intégration des variantes. Pour #295, suivre l’alerte de confidentialité du [tableau du portail](VERITE-PORTAIL-2026-12-08.md) et ne publier aucun dossier réel dans le dépôt.
+8. Prévoir la revue manuelle au clavier et avec lecteur d’écran, la validation des droits et des textes auprès du responsable de la confidentialité et les vérifications métier de QuickBooks et DocuSign avec des comptes autorisés. La présence d’une configuration dans la page de santé ne démontre aucune opération chez ces fournisseurs.
 
 ## Vitrine et portail · 2026-12-10 22:29 UTC · [PR nº 286](https://github.com/takatakca/BESOINAVOCAT.CA/pull/286)
 

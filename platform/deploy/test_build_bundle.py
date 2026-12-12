@@ -1,6 +1,7 @@
 import hashlib
 import json
 from pathlib import Path
+import shlex
 import tempfile
 import unittest
 import zipfile
@@ -47,6 +48,18 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(first.read_bytes(), second.read_bytes())
         with self.assertRaises(FileExistsError):
             build_bundle(first, self.project)
+
+    def test_operator_document_verifier_is_packaged(self):
+        tool = 'tools/verify-documents.mjs'
+        self.assertEqual(ALLOWLIST.get(tool), 'platform/' + tool)
+        output = self.root / 'bundle.zip'
+        build_bundle(output, self.project)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(archive.read(tool), (self.project / ALLOWLIST[tool]).read_bytes())
+        dockerfile = (Path(__file__).resolve().parents[1] / 'Dockerfile').read_text(encoding='utf-8')
+        copies = [shlex.split(line)[1:] for line in dockerfile.splitlines()
+                  if line.startswith('COPY ') and line.endswith(' ./tools/')]
+        self.assertTrue(any(tool in copy[:-1] for copy in copies), 'Coolify must ship the operator CLI')
 
     def test_missing_or_empty_required_source_prevents_creation(self):
         required = self.project / 'platform/server.mjs'

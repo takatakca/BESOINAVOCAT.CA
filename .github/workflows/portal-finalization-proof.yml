@@ -118,12 +118,13 @@ jobs:
                   signal: AbortSignal.timeout(Math.min(15000, remaining)),
                   headers: { authorization: `Bearer ${token}`, accept: 'application/json', 'user-agent': 'besoinavocat-backup-audit/1' }
                 });
+                // The request timeout also covers reading the response body.
+                if (response.ok) return await response.json();
               } catch (error) {
                 if (attempt === 3 || !['TimeoutError', 'AbortError'].includes(error?.name)) throw error;
                 await sleep(Math.min(attempt * 1000, Math.max(0, deadline - Date.now())));
                 continue;
               }
-              if (response.ok) return await response.json();
               if (attempt === 3 || !(response.status === 429 || response.status >= 500)) {
                 throw new Error(`Coolify GET ${path} returned HTTP ${response.status}`);
               }

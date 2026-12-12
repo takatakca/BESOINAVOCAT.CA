@@ -129,3 +129,18 @@ test('the welcome pop-up shows the real trial offer and a discount only from the
   assert.match(block, /setTimeout\(openWelcome, 15000\)/u);
   assert.doesNotMatch(block, /localStorage|sessionStorage|indexedDB/u, 'D-029: no browser storage');
 });
+
+test('home scripts stay in the head and the welcome dialog announces the selected language', async () => {
+  const html = await read('../public/index.html');
+  assert.match(html, /<script src="\.\/app\.js" defer><\/script>\s*<script src="\/help-bubble\.js" defer><\/script>\s*<\/head>/u);
+  const app = await read('../public/app.js');
+  const open = app.slice(app.indexOf('function openWelcome()'), app.indexOf('function closeWelcome('));
+  for (const lang of ['fr', 'en', 'es']) {
+    const dialog = { showModal() { assert.equal(this.lang, lang); this.shown = true; } };
+    vm.runInNewContext(open + '\nopenWelcome();', {
+      document: { getElementById: () => dialog }, frontLang: () => lang,
+      welcomeMemory: {}, welcomeEligible: () => true, closeHelpMenu() {}, hideGuide() {}, paintWelcome() {},
+    });
+    assert.equal(dialog.shown, true);
+  }
+});

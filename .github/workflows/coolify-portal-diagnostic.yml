@@ -70,4 +70,37 @@ jobs:
               server_name: d?.server_name ?? null,
             }));
           }
+          const active = await get('/deployments');
+          const activeRows = Array.isArray(active) ? active : [];
+          for (const d of activeRows.slice(0, 30)) {
+            console.log('COOLIFY_ACTIVE_SAFE ' + JSON.stringify({
+              deployment_uuid: d?.deployment_uuid ?? null,
+              application_name: d?.application_name ?? null,
+              resource_uuid: d?.resource_uuid ?? null,
+              commit: d?.commit ?? null,
+              status: d?.status ?? null,
+              created_at: d?.created_at ?? null,
+              updated_at: d?.updated_at ?? null,
+              server_name: d?.server_name ?? null,
+            }));
+          }
+          const target = rows.find(d => d?.status === 'queued' || d?.status === 'in_progress' || d?.status === 'building');
+          if (target?.deployment_uuid) {
+            const detail = await get(`/deployments/${encodeURIComponent(target.deployment_uuid)}`);
+            console.log('COOLIFY_TARGET_SAFE ' + JSON.stringify({
+              deployment_uuid: detail?.deployment_uuid ?? null,
+              commit: detail?.commit ?? null,
+              status: detail?.status ?? null,
+              force_rebuild: detail?.force_rebuild ?? null,
+              restart_only: detail?.restart_only ?? null,
+              is_api: detail?.is_api ?? null,
+              is_webhook: detail?.is_webhook ?? null,
+              current_process_id: detail?.current_process_id ?? null,
+              parent_deployment_uuid: detail?.parent_deployment_uuid ?? null,
+              created_at: detail?.created_at ?? null,
+              updated_at: detail?.updated_at ?? null,
+              application_name: detail?.application_name ?? null,
+              server_name: detail?.server_name ?? null,
+            }));
+          }
           NODE

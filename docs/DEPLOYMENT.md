@@ -1,3 +1,9 @@
+## Production PostgreSQL · 12 décembre 2026
+
+Les instructions de novembre basées sur SQLite concernent les anciennes archives. Avec `DATABASE_URL`, sauvegarder PostgreSQL et les fichiers du volume privé au même point de reprise. Effectuer la restauration dans un environnement isolé et contrôler les empreintes des pièces. [Procédure actualisée](COOLIFY.md) · [Historique des restaurations](BASCULE-POSTGRES-2026-12-08.md)
+
+Après la mise en service autorisée de #308, vérifier le SHA complet dans `/api/health`, puis la preuve des sessions et le formulaire. Pour ce dernier, exiger `400 INTAKE_INVALID_INPUT` sur une demande vide depuis l’origine du portail. La page `/demande` et le catalogue doivent répondre 200. Un HTTP 503 impose de garder la panne ouverte. [Sonde corrigée](https://github.com/takatakca/BESOINAVOCAT.CA/commit/43ecb166f60ac549592e4279727b61c3cfd2609d)
+
 ## Vitrine et portail · 2026-12-10 22:29 UTC · [PR nº 286](https://github.com/takatakca/BESOINAVOCAT.CA/pull/286)
 
 Le [job 149562905642](https://github.com/takatakca/BESOINAVOCAT.CA/actions/runs/48659308980/job/149562905642) indique que la demande pour le portail est en file. Vérifier la fin dans Coolify puis les destinations de /demande, /faq, /professionnels et /tableau-de-bord. La cible storefront ne remplace pas le raccordement prévu au portail. Protéger les anciennes URL des articles avant la bascule. **LIVE non certifié.**
@@ -64,7 +70,7 @@ Cette section remplace, pour le portail, les points du 30 octobre conservés plu
 
 - **Portail :** VPS Coolify `31.220.96.134`, image construite par `platform/Dockerfile` (voir [COOLIFY](COOLIFY.md)). Le déploiement automatique par GitHub Actions (`coolify-deploy`, PR 16) attend les secrets `COOLIFY_BESOINAVOCAT_API_TOKEN`, `COOLIFY_BESOINAVOCAT_PORTAL_DEPLOY_WEBHOOK`, `COOLIFY_BESOINAVOCAT_WWW_DEPLOY_WEBHOOK` (environnement `production`) et les variables `*_AUTODEPLOY_ENABLED=true`; le workflow a un bouton « Run workflow » et nomme lui-même ce qui manque. Sans cela, relancer Coolify à la main après chaque fusion : le site en ligne sert encore le code du 29-30 octobre.
 - **Avant d'annoncer un déploiement :** lire le rapport de préparation, imprimé dans les journaux du conteneur à chaque démarrage, ou `node tools/deploy-readiness.mjs` dans le conteneur (lecture seule, n'affiche ni valeur ni numéro) liste les réglages absents : connexion par code courriel, demandes (`BESOINAVOCAT_INTAKE_*`), appels MIMT, vidéo TURN, chiffrement des pièces, abonnement Stripe. Tableau complet des variables : [COCKPIT-PREMIUM-2026-11-04](COCKPIT-PREMIUM-2026-11-04.md) et [COOLIFY](COOLIFY.md).
-- **Sauvegarde :** `python platform/tools/backup-corpus.py create --database /data/platform.sqlite --blobs /data/blobs --intake /data/intake.sqlite --output <archive-privée>.zip`, puis `verify`. Les clés et les grants ne sont jamais archivés; une archive avec pièces chiffrées exige la même clé à la restauration.
+- **Archive SQLite historique uniquement** — `python platform/tools/backup-corpus.py create --database /data/platform.sqlite --blobs /data/blobs --intake /data/intake.sqlite --output <archive-privée>.zip`, puis `verify`. Les clés et les grants ne sont jamais archivés; une archive avec pièces chiffrées exige la même clé à la restauration.
 - **Vitrine et DNS :** `besoinavocat.ca` est toujours le WordPress chez MochaHost (`209.42.24.127`); copie de sauvegarde vers Drive demandée par le propriétaire avant toute bascule, qui reste à faire par le fil de contrôle à distance avec le courrier préservé (jamais toucher aux MX).
 
 ## État de remise du lot local — 30 octobre 2026, 11:34 UTC

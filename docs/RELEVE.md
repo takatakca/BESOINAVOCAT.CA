@@ -1,3 +1,15 @@
+## Reprise du 12 décembre 2026 · BesoinAvocat
+
+L’essai local de reprise a restauré une base PostgreSQL 17.12 et quatre fichiers chiffrés associés à six documents fictifs de deux organisations. Le contrôle de la PR nº 308 a détecté la pièce volontairement écartée, puis validé de nouveau les quatre fichiers. La sauvegarde du volume privé en production reste à établir avec Matt. Les décomptes de la base au 11 décembre et les empreintes des fichiers en service sont dans [le relevé de migration](BASCULE-POSTGRES-2026-12-08.md).
+
+Sur la branche #313, Chromium a vérifié la sortie du dossier invité sans défilement et la note d’achat Amazon dans les trois langues à 390 et 1 107 px. Les contrôles de #309 et #310 ont réussi. [Priorités et décisions à prendre](TASK_QUEUE.md)
+
+### Distribution mobile
+
+La [compilation intégrée de la nº 265](https://github.com/takatakca/BESOINAVOCAT.CA/actions/runs/48652948963) correspond aux sources mobiles actuelles. Quatre tâches GitHub réussies et huit tests locaux réussis. Les trois archives ont été téléchargées le 12 décembre et leurs empreintes vérifiées. Les deux APK portent la version 2.1.0, code 101. Le manifeste Amazon contient le récepteur de facturation attendu. Le paquet iOS 2.1.0 build 1 est destiné au simulateur.
+
+Le [kit non signé](https://github.com/takatakca/BESOINAVOCAT.CA/actions/runs/48652948963/artifacts/16461600016) de 112 037 738 octets est annoncé disponible jusqu’au 9 janvier 2027 à 21 h 49 UTC. SHA-256 du ZIP `b9ed55c6b2253017f6b141393991eeebed49f1280434220c0996ee72cdf03904`. L’APK Amazon et l’AAB Play correspondent aux fichiers de la compilation Android et les scripts concordent avec le dépôt. Aucun PEM Amazon inclus. L’identité du compte, la signature et la soumission relèvent de Matt. La date du 4 janvier citée dans les notes précédentes concerne une autre archive.
+
 ## Vitrine et portail · 2026-12-10 22:29 UTC · [PR nº 286](https://github.com/takatakca/BESOINAVOCAT.CA/pull/286)
 
 Le journal de branche décrit les corrections et le contrôle local des 16 domaines. Vérifier la dernière CI de la PR et le parcours public. Les résultats de Chromium pour le site Render sont distincts de ceux de www/. Reprise à la dernière entrée du suivi #243. **LIVE non certifié.**

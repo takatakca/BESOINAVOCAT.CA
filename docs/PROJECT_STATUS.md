@@ -1,3 +1,13 @@
+## Portail en production et travaux en attente · 12 décembre 2026
+
+Le portail sert `0328389`. La base et les sessions sont sur PostgreSQL. Les deux lectures de `/api/me` sans session valide ont donné HTTP 401. Les avis utilisent SMTP. Le fournisseur d’identité reste l’expéditeur des codes. [Preuve du portail](https://github.com/takatakca/BESOINAVOCAT.CA/actions/runs/48928511175/job/150484756364)
+
+**Le formulaire public reste en panne.** L’API renvoie 503 malgré le chargement de la page et `intakeConfigured=true`. Le correctif de la PR nº 308 fonctionne en environnement isolé. Les versions destinées à la revue restent sur leurs branches. [Constat en production](https://github.com/takatakca/BESOINAVOCAT.CA/actions/runs/48902875814/job/150398138412)
+
+[Contrôle strict des sessions](https://github.com/takatakca/BESOINAVOCAT.CA/issues/307#issuecomment-7645224023) sur le SHA complet à 05 h 16 UTC. Les dossiers d’essai ont été restaurés avec succès localement. Les six lectures autorisées et six refus interorganisations concordent avec les droits attendus. L’essai sur données fictives ne valide pas le volume en service.
+
+L’enregistrement MX désigne `mail.besoinavocat.ca`. SPF inclut son adresse IPv4. La clé DKIM pour le sélecteur `default` est publiée et DMARC est en observation. La recherche Gmail à partir du 9 décembre n’a fourni aucune preuve de réception depuis l’adresse dédiée. Aucun message n’a été envoyé. La décision D-060 requiert encore le raccordement au routeur d’identité et le secret de Matt. Stripe demande une reconnexion pour confirmer FIRST10 dans le compte concerné.
+
 ## Vitrine et portail · 2026-12-10 22:29 UTC · [PR nº 286](https://github.com/takatakca/BESOINAVOCAT.CA/pull/286)
 
 Le build de prévisualisation corrige les domaines, les anciens formulaires, les contenus invérifiables et le choix de témoins. Le site public montre encore l’ancien parcours. Le portail et la vitrine ont des cibles de déploiement distinctes. **LIVE non certifié.**

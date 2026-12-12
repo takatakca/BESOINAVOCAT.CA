@@ -11,6 +11,17 @@ Le 11 décembre, deux restaurations en base isolée ont réussi. La copie fraîc
 3. Avec le code de la [PR nº 308](https://github.com/takatakca/BESOINAVOCAT.CA/pull/308), depuis `platform/`, utiliser l'environnement privé de la copie. `DATABASE_URL` doit cibler la base restaurée, `BLOB_DIR` le dossier restauré des pièces et, si les pièces sont chiffrées, `BESOINAVOCAT_BLOB_KEY_FILE` la clé correspondante. Exécuter `node tools/verify-documents.mjs`. Le résultat attendu est `RESULT: OK`. Comparer aussi le nombre de contenus distincts avec le manifeste de cette sauvegarde et examiner tout fichier orphelin.
 4. Consigner les deux horodatages, le résultat de la restauration, les nombres de pièces et les écarts éventuels dans le suivi privé. Garder les noms, adresses de connexion, clés et contenus hors des journaux publics. La remise en service reste soumise à la décision de Matt.
 
+### Comparer la restauration à un inventaire privé
+
+La [PR nº 316](https://github.com/takatakca/BESOINAVOCAT.CA/pull/316) complète la nº 308. Les commandes ci-dessous utilisent le même code des deux côtés et partent du répertoire `platform/`. Elles ne sont pas disponibles dans la version en production `0328389`.
+
+1. Sur le point de reprise figé, utiliser la base et les fichiers du même instant. Exécuter `node tools/verify-documents.mjs --inventory` en redirigeant la sortie dans un nouveau fichier privé hors du volume, avec droits limités. Ne pas écraser un inventaire précédent. Vérifier le code de sortie 0 et protéger la référence indépendamment de l’archive. Le JSON contient des décomptes et des empreintes globales. Ne pas le joindre aux tickets.
+2. Après restauration, vérifier que la configuration privée désigne la base isolée. Utiliser la clé correspondante et le chemin canonique du répertoire restauré. Exécuter `node tools/verify-documents.mjs --restore-inventory "$INVENTAIRE" --blobs "$COPIE" --json`. Le code 0 et `inventoryMatched=true` attestent la concordance des pièces. Un écart rend le code 1. Une référence invalide, le répertoire d’origine ou une impossibilité de lecture rendent le code 2.
+3. Pour la réception, exiger zéro pièce absente, zéro erreur et zéro orphelin. Deux inventaires peuvent concorder avec les mêmes orphelins. Examiner toute différence sans suppression automatique. Vérifier séparément les autres tables et les autres fichiers du volume, puis contrôler la lecture avec des identités autorisées et distinctes dans l’environnement isolé.
+4. L’outil refuse une base vide et la même identité locale de répertoire. Le contrôle physique du stockage hors serveur et la validation d’une alerte de sauvegarde restent à la charge de l’opérateur.
+
+Essai sur données fictives du 12 décembre et limites de la vérification dans [le ticket de migration](https://github.com/takatakca/BESOINAVOCAT.CA/issues/249#issuecomment-7645327395).
+
 ## Déploiement automatique du portail — 6 décembre 2026
 
 Sur ordre de finalisation de Matt, le portail se déploie automatiquement après la réussite de « Platform pilot checks » sur un push main. La variable `COOLIFY_BESOINAVOCAT_PORTAL_AUTODEPLOY_ENABLED` absente vaut désormais `true`; `false` suspend toujours le déploiement. La vérification du SHA courant et les secrets existants restent requis. Un workflow vert dont le job `deploy` est `skipped` ne constitue pas un déploiement. Le résultat de Coolify puis la santé HTTPS doivent confirmer la publication.

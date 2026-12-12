@@ -1,3 +1,11 @@
+## Relève du 12 décembre 2026 · écran 6
+
+Repartir de la version réellement servie. Au contrôle de 05 h 02 UTC, elle correspond à `0328389`. La PR nº 308 est prioritaire pour permettre aux clients et aux avocats de soumettre une demande. Le statut vert de sa sonde sur PR est informatif. Consulter les résultats de [la vérification sur PostgreSQL](https://github.com/takatakca/BESOINAVOCAT.CA/pull/308#issuecomment-7644754450).
+
+La PR nº 313 reprend la correction de la bulle de la nº 300 sans son conflit de journal. Le correctif clavier nº 310 s’applique aussi à cette version. La PR nº 314 est un projet pour relecture. Vérifier #306 avant publication. Matt garde la décision sur les fusions, déploiements et secrets. Chaque commit sur main peut redéployer le portail. Le suivi complet est disponible dans le [journal](JOURNAL-AGENTS.md).
+
+Les PR nº 315 et nº 316 sont des brouillons. La première corrige l’annulation des scripts SQL sur PostgreSQL. La seconde cible la branche de la nº 308, ajoute l’inventaire de reprise et maintient la purge en lecture seule. Si la branche de base change, revérifier la différence et les tests avant décision. [État de la reprise](https://github.com/takatakca/BESOINAVOCAT.CA/issues/249#issuecomment-7645327395) · [Kit mobile](RELEVE.md)
+
 ## Vitrine et portail · 2026-12-10 22:29 UTC · [PR nº 286](https://github.com/takatakca/BESOINAVOCAT.CA/pull/286)
 
 Relire [le suivi #243](https://github.com/takatakca/BESOINAVOCAT.CA/issues/243) et la tête de la PR. Distinguer www/ de la production WordPress et du portail. L’écran 3 coordonne la chaîne #265, #263, #262 et #277. Ne pas rejouer les fusions. Reprendre au premier contrôle non prouvé. **LIVE non certifié.**

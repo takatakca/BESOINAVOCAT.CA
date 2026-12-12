@@ -1,3 +1,13 @@
+## Priorités · 12 décembre 2026
+
+1. Matt décide de la fusion et du déploiement de [#308](https://github.com/takatakca/BESOINAVOCAT.CA/pull/308). Pour la preuve, prendre en compte le [contrôle plus strict](https://github.com/takatakca/BESOINAVOCAT.CA/commit/43ecb166f60ac549592e4279727b61c3cfd2609d). Vérifier le SHA servi, la réponse du portail à la demande vide et les deux parcours autorisés.
+2. Matt choisit le stockage hors serveur et la stratégie de sauvegarde du volume. Prouver la restauration conjointe avec PostgreSQL dans un environnement privé isolé. [Procédure](COOLIFY.md)
+3. Examiner #304, #306 et la description de l’accès aux pièces dans #314 avec le responsable de la confidentialité et le juriste. Confirmer les champs visibles avant acceptation. Examiner #309 pour les reprises, #310 pour le focus et #313 pour l’affichage. #313 reprend le code d’aide de #300.
+4. Restent les parcours authentifiés autorisés, le contrôle FIRST10 dans le compte Stripe du portail, l’expéditeur des codes D-060, l’identité, les clés API, l’assistant, DocuSign, la ligne MIMT et la signature et soumission Amazon. La vitrine reste sur WordPress. Toute bascule et toute modification de secrets reviennent à Matt.
+
+5. Examiner séparément [#315](https://github.com/takatakca/BESOINAVOCAT.CA/pull/315) et [#316](https://github.com/takatakca/BESOINAVOCAT.CA/pull/316). Conserver le refus de purge PostgreSQL. Avant toute réouverture de cette fonction, valider la durée, les accès concurrents, le maintien des traces et la procédure d’intervention.
+6. Confirmer les alertes natives GitHub et les parcours autorisés de [#272](https://github.com/takatakca/BESOINAVOCAT.CA/issues/272#issuecomment-7645037850). Les tests synthétiques et le contrôle de l’historique ne valent pas certification des parcours authentifiés.
+
 ## Vitrine et portail · 2026-12-10 22:29 UTC · [PR nº 286](https://github.com/takatakca/BESOINAVOCAT.CA/pull/286)
 
 Valider le build Docker des 353 pages, les quatre formats Chromium et le contrôle des liens de la PR. Confirmer le routage réel de l’apex, de www et des articles. La validation authentifiée du passage de la demande au dossier accepté demeure ouverte. **LIVE non certifié.**

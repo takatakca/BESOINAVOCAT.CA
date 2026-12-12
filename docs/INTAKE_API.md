@@ -120,7 +120,17 @@ Le pair est `socket.remoteAddress`, jamais un `X-Forwarded-For` non validé. **D
 
 Seuls les compteurs expirés sont purgés automatiquement; les demandes ne sont jamais effacées par le portail lui-même. Le consentement enregistré porte sur le traitement d'une demande de contact, pas sur une inscription marketing générale ou une notification automatique. La sauvegarde (`backup-corpus.py create --intake`) inclut cette base depuis la PR 24.
 
+### Production PostgreSQL au 12 décembre 2026
+
+Les demandes et les sessions partagent désormais le PostgreSQL du portail. Les indications de fichiers SQLite et la commande d’exécution ci-dessous concernent les archives historiques. Pour les sauvegardes, consulter [la procédure PostgreSQL et volume](COOLIFY.md).
+
+Le chargement de la page ne garantit pas la réception d’une demande. Sur `0328389`, le compteur de tentatives bloque la réception sur PostgreSQL. [Correctif en attente de décision](https://github.com/takatakca/BESOINAVOCAT.CA/pull/308).
+
+Ne pas lancer de purge PostgreSQL. Le correctif nº 308 en bloque l’exécution. La [proposition nº 316](https://github.com/takatakca/BESOINAVOCAT.CA/pull/316) permet uniquement un décompte cohérent en lecture seule, depuis `platform/`, avec `node tools/purge-intakes.mjs --postgres --older-than-days N`. La connexion provient de `DATABASE_URL`. Matt doit encore fixer la durée. La réouverture concurrente d’une demande et le maintien permanent du journal d’accès sont à traiter avant toute future activation.
+
 ### Conservation limitée
+
+**Archives SQLite uniquement.**
 
 La durée de conservation est une décision du propriétaire (Loi 25 : conserver le temps du traitement, puis détruire de façon sécuritaire); le code n'en impose aucune. Une fois la durée fixée, l'exploitant lance dans le conteneur :
 

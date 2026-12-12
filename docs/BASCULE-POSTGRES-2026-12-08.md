@@ -438,3 +438,46 @@ Après le correctif, des fichiers `sessions-portail.sqlite-shm` et `-wal` peuven
 - **PR 262** (pg chargé à la demande, `/favicon.ico`) : fermée sans fusion par une autre session (« ne pas réintroduire un chemin d'hébergement MochaHost »). `main` garde `import pg from 'pg'`; `/favicon.ico` répond toujours 404.
 - **PR 278 et 298** (mes notes des 10 et 11 décembre) : leur contenu est fusionné dans la PR 303, pour ne redéployer le portail qu'une fois.
 - **Résumé du dossier réel et certification passe 2** : inchangé. Les deux demandent une session connectée et un texte que le propriétaire doit fournir.
+
+## 10. État en direct après la fusion de la PR 303, et ce que la relecture a encore trouvé (11–12 décembre)
+
+**Sessions — PROUVÉ EN DIRECT.**
+
+| Heure (UTC) | Constat |
+|---|---|
+| 15:17:09 | PR 303 fusionnée (`a2913e3`); CI de `main` verte |
+| 15:25:32 | Workflow « BesoinAvocat session store proof », run 48813344378, mode strict : `sessionEngine=postgres`, témoin de session inconnu = **401** (le magasin a été interrogé et répond « inconnu ») |
+| 15:29 | Contrôle en lecture seule dans le conteneur : les 4 tables de sessions de PostgreSQL ont les colonnes et les clés attendues. `sqlite_adopted = 0`, car il n'y avait aucune session vivante à reprendre : personne n'a été déconnecté. Le journal d'écriture du fichier SQLite n'a plus bougé depuis 15:07:17, avant le déploiement |
+| 22:36 | `/api/health` : `runtimeSha=749c865`, `sessionEngine=postgres`. D'autres fils l'ont reconfirmé sur quatre versions successives |
+
+`/data/sessions-portail.sqlite` **ne sert plus**. Il suit désormais la même règle que les autres fichiers SQLite de repli : suppression seulement avec l'accord de Matt.
+
+**Non relu : le journal de démarrage du conteneur.** La session Coolify du Chrome piloté a expiré à 22:38 UTC (page de connexion). Je ne tape aucun mot de passe. Matt doit se reconnecter à coolify.takatak.ca dans ce Chrome pour qu'un agent puisse rouvrir le terminal et les journaux.
+
+**Nouveau défaut, ACTIF en production : le formulaire public de demande répond 503.** C'est la même cause que les sessions : `count=count+1` dans un `ON CONFLICT … DO UPDATE`, refusé par PostgreSQL (42702). Le magasin des demandes, lui, est bien branché sur PostgreSQL depuis le 10 décembre.
+
+| Mesure | Résultat |
+|---|---|
+| Serveur local réel, code de `main`, PostgreSQL | `POST /api/intake` (demande vide) = **503** `INTAKE_UNAVAILABLE`; `POST /api/csp-report` = **500** |
+| Production, 11 décembre 23:57:57 UTC (contrôle `live` de la PR 308, sonde = demande vide, rien créé) | `runtimeSha=0328389f…` (= `main`), `intakeConfigured=true`, `/demande` 200, **demande vide = 503 `INTAKE_UNAVAILABLE`** |
+
+La santé ne voit pas la panne. Toute personne qui envoie le formulaire `/demande` reçoit « Le formulaire est temporairement indisponible ».
+
+**PR 308 (non fusionnée : décision de Matt)** — <https://github.com/takatakca/BESOINAVOCAT.CA/pull/308>
+
+| Changement | Détail |
+|---|---|
+| `lib/intake.mjs`, `lib/csp-reports.mjs` | `ba_intake_limits.count+1`, `csp_reports.count+1`. D'après la relecture du fil « Parcours et conformité », ce sont les deux seules mises à jour ambiguës parmi les 24 `ON CONFLICT … DO UPDATE` du code |
+| `lib/db.mjs` | Écouteur d'erreur sur le pool PostgreSQL. Sans lui, une connexion au repos coupée par le serveur (redémarrage de PostgreSQL) **faisait tomber tout le processus du portail**. Trouvé par la CI de la PR |
+| `tools/seal-documents.mjs` | Le chiffrement des pièces échouait en mode PostgreSQL (`TypeError`, colonne `tenantid`); corrigé |
+| `tools/purge-intakes.mjs` | Casse de `updatedAt` corrigée. `--execute` est **fermé sur PostgreSQL** : mesuré, il se bloquait sans fin et laissait retirés les déclencheurs « ajout seul ». L'essai à blanc fonctionne |
+| `tools/verify-documents.mjs` (nouveau) | Contrôle en lecture seule : chaque pièce de la base a son fichier, de la bonne taille et de la bonne empreinte. Vérifie aussi une **copie** du dossier des pièces, donc une sauvegarde du volume `/data` |
+| `.github/workflows/public-request-proof.yml` (nouveau) | Preuve en direct, sans secret et sans rien créer. Attendu après fusion : `PUBLIC_REQUEST_PROOF_OK` (demande vide = 400) |
+
+CI de la PR, tête `c3097eb`, vrai `pg` et PostgreSQL 17 : **6 contrôles sur 6 verts**; `platform` : 759 tests, 753 réussis, 6 sautés, 0 échec. Avec l'ancien code, les trois tests PostgreSQL de la demande publique échouent.
+
+**Procédure de sauvegarde à réécrire (signalé, pas modifié).** `docs/DEPLOYMENT.md` (ligne 67) et `docs/COOLIFY.md` (lignes 121 à 167) décrivent `backup-corpus.py create --database /data/platform.sqlite …`. Depuis la bascule, cette commande archiverait le fichier SQLite figé le 10 décembre. Elle ne couvre plus la production. Ces documents ne sont pas dans mes zones.
+
+**Après la fusion de la PR 308, par Matt :**
+1. Actions → « BesoinAvocat public request proof » → Run workflow, avec `expected_sha` = le commit de fusion. Résultat attendu : `PUBLIC_REQUEST_PROOF_OK`.
+2. Puis, une fois : `node tools/verify-documents.mjs` dans le conteneur du portail. Résultat attendu : `RESULT: OK`.

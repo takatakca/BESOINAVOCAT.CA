@@ -161,3 +161,41 @@ Quatre demandes. Rien n'a été payé, signé ou accepté.
 - La restriction « première transaction » reste à lire quand le compte Stripe de BesoinAvocat sera relié au connecteur.
 
 **Carte avocat** : inchangé, aucune session avocat active (consigné le 9 décembre).
+
+## 12 décembre 2026 : revérification en direct et focus clavier de la bulle
+
+Relance de Matt (11 décembre, 22:18 HNE) : aucun courriel, reset interdit, ni fusion ni déploiement sans lui. Vérifié de 03:20 à 03:40 UTC sur la production `0328389` (`main` exact, seulement des notes depuis `749c865`).
+
+**Ce qui tient, prouvé en direct**
+- Politiques : `/privacy` (15 891 octets), `/privacidad` (17 364), `/confidentialite` (17 932) et `/conditions` (17 465) sont identiques octet pour octet à `main`.
+- Sélecteur de langue : FR, EN et ES sont présents sur les 15 pages publiques, au bureau (1440 px) et au téléphone (390 px). Aucun code n'a changé depuis le contrôle par clic du 11 décembre (90/90).
+- Consentement : sur les 15 pages et dans les deux formats, aucun témoin, aucun stockage du navigateur et aucune requête vers un tiers avant une action.
+- Fenêtre FIRST10 : elle s'ouvre en français, en anglais et en espagnol, jamais avant 10 s. Une fois fermée, elle ne revient pas pendant la visite, sans rien stocker. « Créer mon dossier » ouvre le formulaire d'inscription.
+- Bulle d'aide au toucher : 0 recouvrement d'un bouton, d'un lien ou d'un champ sur les 15 pages au téléphone, à toutes les positions de défilement. Sur l'accueil en anglais, la bulle s'efface au-dessus de « Sign in with Google », et les 9 points testés dans la zone commune touchent bien le bouton Google.
+  - Le contrôle large (`live_audit`) signale cette page depuis le 8 décembre. C'est un faux positif : ce contrôle ne regarde pas l'opacité.
+- `/aide` : la seule erreur vue en console vient de `/favicon.ico` (404) à la première visite. Elle est esthétique et ne se reproduit pas toujours.
+
+**Constat, puis correctif (PR 310, non fusionnée)**
+- Quand la bulle s'efface, elle reste atteignable au clavier, mais avec une opacité de 0 : le focus devient invisible.
+- Pages touchées : l'accueil (`#help-dock`) ainsi que `/demande`, `/conditions` et `/privacy` (`#ba-help-bubble`).
+- Correctif : une bulle qui a le focus clavier reste visible, puis s'efface de nouveau quand le focus repart. Au toucher, rien ne change.
+- Preuve dans un vrai navigateur sur les pages de production, avec les scripts de la branche servis localement :
+  - accueil EN : opacité 0 → 1 au 28ᵉ Tab, puis de nouveau 0 ;
+  - `/demande` et `/conditions` : 0 → 1, puis 0.
+- Tests : nouveau test, qui échoue sur l'ancien code. La CI de la PR 310 est entièrement verte : `platform`, `chromium`, `qa-sweep`, `storefront` et `validate` (Cursor neutre).
+- La PR fusionne sans conflit avec la PR 300, sauf le journal, qui est en ajout seul.
+
+**Le client est bloqué au premier pas (constat d'une autre session, même `runtimeSha`)**
+- Le formulaire public `/demande` répond 503 sur PostgreSQL : voir la preuve de la PR 308, le 11 décembre à 23:57 UTC, avec une demande vide.
+- Je n'ai rien envoyé moi-même.
+- J'ai relu la PR 308 : elle qualifie les deux seules mises à jour `ON CONFLICT … DO UPDATE` encore ambiguës (`ba_intake_limits`, `csp_reports`). Les 22 autres du code sont déjà qualifiées.
+- Sa CI est verte (6 contrôles), et son contrôle `live` est le constat de la panne.
+
+**Reste (Matt ou une personne)**
+- Fusionner la PR 308 en premier : sans elle, aucune demande publique n'aboutit. Ensuite, les PR 310 et 300.
+- Taper le code de connexion du compte client de test. Créer ensuite le dossier, choisir le forfait, puis voir Stripe Checkout retirer 10 % avec FIRST10, sans payer.
+- Ouvrir une session avocat déjà active pour la carte du dossier offert le 8 décembre.
+- Relier le Stripe de BesoinAvocat au connecteur pour lire la restriction « première transaction ».
+- Activer D-060 : routeur d'identité, crochet Supabase, liste d'autorisation et secret.
+- Fournir la preuve en direct de l'invitation #297 avec un vrai compte client.
+- Faire relire juridiquement les politiques EN et ES.

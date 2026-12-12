@@ -1,5 +1,7 @@
 ## Production PostgreSQL · 12 décembre 2026
 
+**Reprise à 12 h 49 HNE** · La répétition de #308 seule a donné 503 → 400, puis 503 au retour à 0328389 et 400 à la remise du correctif. Le questionnaire est fermé en production et traite d’une validation distincte. [Preuves et répétition](VERIFICATION-LIVE-2026-12-12-1249.md)
+
 **Reprise à 11 h 39 HNE** · #308 seule en première mise en service. Valider le SHA servi, puis exiger HTTP 400 `INTAKE_INVALID_INPUT` pour une demande vide depuis le portail. Toute fusion sur main peut déclencher Coolify. [Ordre et preuves](ORDRE-FUSION-2026-12-12.md)
 
 Les instructions de novembre basées sur SQLite concernent les anciennes archives. Avec `DATABASE_URL`, sauvegarder PostgreSQL et les fichiers du volume privé au même point de reprise. Effectuer la restauration dans un environnement isolé et contrôler les empreintes des pièces. [Procédure actualisée](COOLIFY.md) · [Historique des restaurations](BASCULE-POSTGRES-2026-12-08.md)

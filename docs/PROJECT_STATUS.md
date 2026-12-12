@@ -1,5 +1,7 @@
 ## Portail en production et travaux en attente · 12 décembre 2026
 
+**Reprise à 12 h 49 HNE** · À 12 h 43 HNE, le formulaire court reste à 503 sur 0328389. `/api/catalog` annonce `intake.enabled=true` et `intake.request.enabled=false`. Le mode guidé n’a pas été activé. [Preuves et répétition](VERIFICATION-LIVE-2026-12-12-1249.md)
+
 **Reprise à 11 h 39 HNE** · `main` et le portail servent `0328389`. Page, catalogue et santé 200. Le formulaire reste à 503. #316 ajoute désormais le vérificateur des pièces à l’archive Passenger et à l’image du portail. [Ordre et preuves](ORDRE-FUSION-2026-12-12.md)
 
 Le portail sert `0328389`. La base et les sessions sont sur PostgreSQL. Les deux lectures de `/api/me` sans session valide ont donné HTTP 401. Les avis utilisent SMTP. Le fournisseur d’identité reste l’expéditeur des codes. [Preuve du portail](https://github.com/takatakca/BESOINAVOCAT.CA/actions/runs/48928511175/job/150484756364)

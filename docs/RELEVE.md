@@ -1,5 +1,7 @@
 ## Reprise du 12 décembre 2026 · BesoinAvocat
 
+**Reprise à 12 h 49 HNE** · Sur PostgreSQL 17.12 jetable, le test du retour a conservé les demandes fictives. Le banc élargi a réussi 776 tests, six ignorés et zéro échec. Le clavier a été vérifié à 390 et 1 107 px. [Preuves et répétition](VERIFICATION-LIVE-2026-12-12-1249.md)
+
 **Reprise à 11 h 39 HNE** · L’ordre #308, #315, #316, #313, #306, #314 a été simulé sans publication. Après un squash de #308, le delta seul de #316 s’applique proprement. [Ordre et preuves](ORDRE-FUSION-2026-12-12.md)
 
 L’essai local de reprise a restauré une base PostgreSQL 17.12 et quatre fichiers chiffrés associés à six documents fictifs de deux organisations. Le contrôle de la PR nº 308 a détecté la pièce volontairement écartée, puis validé de nouveau les quatre fichiers. La sauvegarde du volume privé en production reste à établir avec Matt. Les décomptes de la base au 11 décembre et les empreintes des fichiers en service sont dans [le relevé de migration](BASCULE-POSTGRES-2026-12-08.md).

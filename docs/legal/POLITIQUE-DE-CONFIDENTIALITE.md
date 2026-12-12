@@ -4,6 +4,8 @@
 
 *English version: [Privacy policy](/privacy). Versión en español: [Política de privacidad](/privacidad). La version française fait foi.*
 
+*Précision du 12 décembre 2026 sur les invitations directes (section 5).*
+
 ## 1. Qui nous sommes et à quoi s'applique cette politique
 
 BesoinAvocat (`besoinavocat.ca` et `portail.besoinavocat.ca`) est exploité par Groupe Takatak, à Montréal (Québec) (ci-après « BesoinAvocat », « nous »). BesoinAvocat fait partie de l'écosystème TAKATAK; l'identification des comptes est assurée par le service TAKATAK.
@@ -56,7 +58,11 @@ Nous **n'utilisons pas** vos renseignements pour de la publicité, nous ne les v
 
 ## 5. Ce qu'un avocat voit, et quand
 
-Tant que vous n'avez pas déclaré votre dossier prêt, **aucun avocat ne le voit**. Lorsque vous le déclarez prêt, les avocats inscrits dont les domaines de pratique correspondent voient seulement : le titre du dossier, le domaine de droit, le résumé que vous avez écrit, le nombre de pièces et la date. Ils ne voient **ni vos pièces, ni vos messages, ni votre identité** avant d'accepter le dossier. Après l'acceptation, l'avocat devient membre du dossier et voit ce que vous y avez mis; vous en êtes avisé par un message dans le dossier. Les conditions du mandat (honoraires, étendue, durée) se conviennent ensuite entre vous et l'avocat; BesoinAvocat n'y participe pas et ne perçoit aucune commission.
+**Dossier proposé aux avocats.** Tant que votre dossier est en préparation, il ne figure pas dans la liste des dossiers proposés aux avocats. Lorsque vous le déclarez prêt, les avocats inscrits qui consultent les offres de votre domaine peuvent voir le titre, le domaine de droit, votre résumé, le nombre de pièces, les dates et l’indication de priorité. Le titre et le résumé peuvent vous identifier selon ce que vous y écrivez. Cette liste ne donne pas accès à vos pièces ni à vos messages. Après l'acceptation, l'avocat devient membre du dossier et voit ce que vous y avez mis; vous en êtes avisé par un message dans le dossier. Les conditions du mandat (honoraires, étendue, durée) se conviennent ensuite entre vous et l'avocat; BesoinAvocat n'y participe pas et ne perçoit aucune commission.
+
+**Invitation directe.** Vous pouvez inviter un avocat même si votre dossier est encore en préparation. Toute personne qui détient le lien ou le code peut consulter ce dossier en lecture seule et télécharger ses pièces sans créer de compte. Transmettez le lien ou le code uniquement à l’avocat de votre choix. Le portail inscrit les consultations et les téléchargements dans le journal du dossier.
+
+Le lien peut être rouvert pendant 14 jours à compter de sa création. Vous pouvez le révoquer dans le dossier. L’accès invité prend aussi fin dès qu’un avocat utilise ce code pour rejoindre le dossier depuis son compte. La révocation du lien ne supprime pas les copies déjà téléchargées.
 
 Vous pouvez à tout moment ramener un dossier prêt « en préparation » tant qu'aucun avocat ne l'a accepté.
 

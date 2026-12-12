@@ -2,6 +2,8 @@
 
 *Vigente desde el 18 de noviembre de 2026. Actualizada el 7 de diciembre de 2026: nombre de la persona responsable (sección 2). Actualizada el 8 de diciembre de 2026: proveedores de pago, de inicio de sesión con Google y de correo (sección 6), preferencias guardadas en el navegador (sección 9), derechos ejercidos desde el portal (sección 11). Esta versión en español es una traducción ofrecida para su comodidad; prevalece la [versión en francés](/confidentialite). English version: [Privacy policy](/privacy).*
 
+*Aclaración del 12 de diciembre de 2026 sobre las invitaciones directas (sección 5).*
+
 ## 1. Quiénes somos y a qué se aplica esta política
 
 BesoinAvocat (`besoinavocat.ca` y `portail.besoinavocat.ca`) es operado por Groupe Takatak, en Montreal (Quebec) (en adelante, «BesoinAvocat», «nosotros»). BesoinAvocat forma parte del ecosistema TAKATAK; la identificación de las cuentas la realiza el servicio TAKATAK.
@@ -54,7 +56,11 @@ Solo recopilamos lo necesario para el servicio que usted solicita.
 
 ## 5. Qué ve un abogado, y cuándo
 
-Mientras usted no haya declarado su expediente listo, **ningún abogado lo ve**. Cuando lo declara listo, los abogados inscritos cuyas áreas de práctica coinciden ven solamente: el título del expediente, el área del derecho, el resumen que usted escribió, el número de documentos y la fecha. No ven **ni sus documentos, ni sus mensajes, ni su identidad** antes de aceptar el expediente. Después de la aceptación, el abogado pasa a ser miembro del expediente y ve lo que usted puso en él; se le avisa mediante un mensaje en el expediente. Las condiciones del mandato (honorarios, alcance, duración) se acuerdan luego entre usted y el abogado; BesoinAvocat no participa en ellas y no cobra ninguna comisión.
+**Expedientes ofrecidos a abogados.** Mientras prepara su expediente, este no aparece en la lista de expedientes ofrecidos a abogados. Cuando lo marca como listo, los abogados inscritos que consultan las ofertas de esa área del derecho pueden ver el título, el área del derecho, su resumen, el número de documentos, las fechas y el indicador de prioridad. Lo que escriba en el título o el resumen podría identificarle. La lista no da acceso a sus documentos ni a sus mensajes. Después de la aceptación, el abogado pasa a ser miembro del expediente y ve lo que usted puso en él; se le avisa mediante un mensaje en el expediente. Las condiciones del mandato (honorarios, alcance, duración) se acuerdan luego entre usted y el abogado; BesoinAvocat no participa en ellas y no cobra ninguna comisión.
+
+**Invitaciones directas.** Puede invitar a un abogado aunque su expediente aún esté en preparación. Cualquier persona que tenga el enlace o el código puede consultar este expediente en modo de solo lectura y descargar sus documentos sin crear una cuenta. Comparta el enlace o el código únicamente con el abogado de su elección. El portal registra las consultas y las descargas en el historial del expediente.
+
+El enlace se puede volver a abrir durante 14 días desde su creación. Puede revocarlo desde su expediente. El acceso de invitado también termina en cuanto un abogado utiliza ese código para incorporarse al expediente desde su cuenta. Revocar el enlace no elimina las copias que ya se hayan descargado.
 
 Puede en cualquier momento volver a poner un expediente listo «en preparación» mientras ningún abogado lo haya aceptado.
 

@@ -49,6 +49,19 @@ test('the privacy policy is served in French, English and Spanish, names Pierre 
   assert.match(spanish, /prevalece la <a href="\/confidentialite">versión en francés<\/a>/u);
 });
 
+test('the three policies explain who can open a direct invitation and when guest access ends', async () => {
+  const sections = [
+    ['confidentialite', /Toute personne qui détient le lien ou le code/u, /télécharger ses pièces sans créer de compte/u, /14 jours/u, /révoquer/u],
+    ['privacy', /Anyone with the link or code/u, /download its documents without creating an account/u, /14 days/u, /revoke/u],
+    ['privacidad', /Cualquier persona que tenga el enlace o el código/u, /descargar sus documentos sin crear una cuenta/u, /14 días/u, /revocarlo/u],
+  ];
+  for (const [page, ...checks] of sections) {
+    const html = await read(`../public/${page}.html`);
+    const access = html.split('<h2>5. ')[1].split('<h2>6. ')[0];
+    for (const check of checks) assert.match(access, check, page);
+  }
+});
+
 test('the French policy states the two browser preferences and the rights exercised from the portal', async () => {
   const markdown = await read('../../docs/legal/POLITIQUE-DE-CONFIDENTIALITE.md');
   assert.match(markdown, /deux \*\*préférences\*\*/u);

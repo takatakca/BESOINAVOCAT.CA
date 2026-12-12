@@ -3,8 +3,7 @@
 // as spam and whose status has not changed for more than N days, with their notes and assignments. Dry run by
 // default; nothing leaves the server, no name, address or summary is printed. The retention period is not chosen
 // here: the operator passes it, after the owner has decided it.
-// Works on the intake SQLite file (--database) or on the migrated PostgreSQL database (--database-url,
-// where the intake tables live in the shared portal database).
+// Only SQLite supports execution. PostgreSQL is limited to read-only counts (--postgres).
 import { randomUUID } from 'node:crypto';
 import { lstatSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -15,38 +14,25 @@ const TABLES = ['ba_intake_meta','ba_intakes','ba_intake_limits','ba_intake_revi
 const PURGEABLE = ['closed', 'spam'];
 const MAX_DAYS = 3650;
 
-// Append-only triggers of the intake tables (same DDL as lib/intake.mjs). The purge is the one operation allowed
-// to remove notes and assignments, so their triggers are lifted inside the transaction and recreated before it
-// commits. On PostgreSQL the adapter cannot read the trigger definitions back (no `sql` column in the
-// introspection), so the definitions live here; on SQLite they are read from sqlite_master as before.
-const TRIGGERS = [
-  { name: 'ba_intake_notes_append_only_update', table: 'ba_intake_notes',
-    sql: `CREATE TRIGGER IF NOT EXISTS ba_intake_notes_append_only_update BEFORE UPDATE ON ba_intake_notes BEGIN SELECT RAISE(ABORT,'intake_notes_are_append_only'); END;` },
-  { name: 'ba_intake_notes_append_only_delete', table: 'ba_intake_notes',
-    sql: `CREATE TRIGGER IF NOT EXISTS ba_intake_notes_append_only_delete BEFORE DELETE ON ba_intake_notes BEGIN SELECT RAISE(ABORT,'intake_notes_are_append_only'); END;` },
-  { name: 'ba_intake_access_append_only_update', table: 'ba_intake_access',
-    sql: `CREATE TRIGGER IF NOT EXISTS ba_intake_access_append_only_update BEFORE UPDATE ON ba_intake_access BEGIN SELECT RAISE(ABORT,'intake_access_is_append_only'); END;` },
-  { name: 'ba_intake_access_append_only_delete', table: 'ba_intake_access',
-    sql: `CREATE TRIGGER IF NOT EXISTS ba_intake_access_append_only_delete BEFORE DELETE ON ba_intake_access BEGIN SELECT RAISE(ABORT,'intake_access_is_append_only'); END;` },
-  { name: 'ba_intake_assignments_append_only_update', table: 'ba_intake_assignments',
-    sql: `CREATE TRIGGER IF NOT EXISTS ba_intake_assignments_append_only_update BEFORE UPDATE ON ba_intake_assignments BEGIN SELECT RAISE(ABORT,'intake_assignments_are_append_only'); END;` },
-  { name: 'ba_intake_assignments_append_only_delete', table: 'ba_intake_assignments',
-    sql: `CREATE TRIGGER IF NOT EXISTS ba_intake_assignments_append_only_delete BEFORE DELETE ON ba_intake_assignments BEGIN SELECT RAISE(ABORT,'intake_assignments_are_append_only'); END;` },
-];
+export const USAGE = 'node tools/purge-intakes.mjs (--postgres | --database-url <postgres://...> | --database <intake.sqlite>) --older-than-days <1..3650> [--execute (SQLite only)]\n'
+  + 'PostgreSQL is dry-run only. Use --postgres to read DATABASE_URL from the environment.';
 
-export const USAGE = 'node tools/purge-intakes.mjs (--database <intake.sqlite> | --database-url <postgres://...>) --older-than-days <1..3650> [--execute]';
-
-export function parseArgs(args) {
+export function parseArgs(args, env = process.env) {
   const options = { execute: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--help') return { help: true };
+    if (arg === '--postgres') {
+      if (options.databaseUrl !== undefined || !/^postgres(?:ql)?:\/\//iu.test(env.DATABASE_URL ?? '')) throw new Error('--postgres requires a single DATABASE_URL');
+      options.databaseUrl = env.DATABASE_URL;
+      continue;
+    }
     if (arg === '--execute') { if (options.execute) throw new Error('Duplicate flag --execute'); options.execute = true; continue; }
     const key = { '--database': 'dbPath', '--database-url': 'databaseUrl', '--older-than-days': 'days' }[arg];
-    if (!key) throw new Error(`Unknown argument ${arg}`);
+    if (!key) throw new Error('Unknown argument');
     if (options[key] !== undefined) throw new Error(`Duplicate flag ${arg}`);
     const value = args[++i];
-    if (!value || value.startsWith('--')) throw new Error(`${arg} needs a value`);
+    if (!value?.trim() || value.startsWith('--')) throw new Error(`${arg} needs a value`);
     options[key] = value;
   }
   if (!options.dbPath && !options.databaseUrl) throw new Error('--database or --database-url is required');
@@ -89,32 +75,38 @@ async function candidates(db, days, now) {
 
 // Returns counts only. The references are never printed: the access log keeps the trace of each purge.
 export async function purgeIntakes({ dbPath, databaseUrl, days, execute = false, now = Date.now() }) {
-  // On PostgreSQL the purge itself is CLOSED for now (measured on a real PostgreSQL, 2026-12-11): the triggers are
-  // lifted and recreated through db.exec, which runs on other connections than the open transaction. The triggers
-  // were therefore dropped outside the transaction, and recreating them waited forever on the transaction's own
-  // locks: the tool hung, and stopping it left the append-only triggers dropped until the next portal start.
-  // The dry run (counts only) works on both engines. Refusing here changes nothing in the database.
-  if (execute && databaseUrl) throw new Error('--execute is not available on PostgreSQL yet (it would hang and leave the append-only triggers dropped). The dry run works: run without --execute.');
+  if (Boolean(dbPath) === Boolean(databaseUrl)) throw new Error('Choose one database');
+  if (!Number.isSafeInteger(days) || days < 1 || days > MAX_DAYS) throw new Error('Invalid retention period');
+  // PostgreSQL remains read-only until concurrent reopenings and audit protections
+  // are handled. Reject execution before opening any connection.
+  if (execute && databaseUrl) throw new Error('--execute is not available on PostgreSQL yet. The dry run works: run without --execute.');
   const db = await openIntake({ dbPath, databaseUrl }, !execute);
   try {
-    const rows = await candidates(db, days, now);
-    const result = { mode: execute ? 'execute' : 'dry-run', olderThanDays: days, requests: (await db.prepare('SELECT COUNT(*) AS n FROM ba_intakes').get()).n,
-      candidates: rows.length, byStatus: Object.fromEntries(PURGEABLE.map(status => [status, rows.filter(row => row.status === status).length])),
-      oldestStatusAt: rows[0]?.updatedAt ?? null, purged: 0, notes: 0, assignments: 0 };
+    async function measure() {
+      const rows = await candidates(db, days, now);
+      const requests = (await db.prepare('SELECT COUNT(*) AS n FROM ba_intakes').get()).n;
+      const result = { mode: execute ? 'execute' : 'dry-run', olderThanDays: days, requests,
+        candidates: rows.length, byStatus: Object.fromEntries(PURGEABLE.map(status => [status, rows.filter(row => row.status === status).length])),
+        oldestStatusAt: rows[0]?.updatedAt ?? null, purged: 0, notes: 0, assignments: 0 };
+      return { rows, result };
+    }
+    // Both totals describe the same snapshot, even while new requests arrive.
+    if (db.engine === 'postgres') {
+      return await db.transaction(async () => {
+        await db.run('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+        return (await measure()).result;
+      });
+    }
+    const { rows, result } = await measure();
     if (!execute || !rows.length) return result;
     const hasAssignments = Boolean(await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ba_intake_assignments'").get());
-    // Triggers to lift: on SQLite read them back (name + definition); on PostgreSQL use the known list.
-    const triggers = db.engine === 'postgres'
-      ? TRIGGERS.filter(t => t.table !== 'ba_intake_assignments' || hasAssignments)
-      : (await db.prepare("SELECT name, sql FROM sqlite_master WHERE type='trigger' AND tbl_name IN ('ba_intake_notes','ba_intake_assignments')").all())
-          .map(row => ({ name: row.name, sql: row.sql }));
+    // Only SQLite reaches this path. Never lift access log protections.
+    const triggers = await db.prepare("SELECT name, sql FROM sqlite_master WHERE type='trigger' AND tbl_name IN ('ba_intake_notes','ba_intake_assignments')").all();
     await db.transaction(async () => {
       // The notes and assignments are append-only for the portal; the purge is the one operation allowed to remove
       // them, so their triggers are lifted inside this transaction and recreated before it commits.
       for (const trigger of triggers) {
-        await db.exec(db.engine === 'postgres'
-          ? `DROP TRIGGER IF EXISTS "${trigger.name}" ON ${trigger.table ?? (trigger.name.includes('notes') ? 'ba_intake_notes' : 'ba_intake_assignments')}`
-          : `DROP TRIGGER "${trigger.name.replaceAll('"', '""')}"`);
+        await db.exec(`DROP TRIGGER "${trigger.name.replaceAll('"', '""')}"`);
       }
       const time = new Date(now).toISOString();
       const deleteNotes = db.prepare('DELETE FROM ba_intake_notes WHERE reference=?');
@@ -143,7 +135,7 @@ export function summary(result) {
   const lines = [`Mode: ${result.mode}`, `Requests in the database: ${result.requests}`,
     `Closed or spam for more than ${result.olderThanDays} days: ${result.candidates} (closed ${result.byStatus.closed}, spam ${result.byStatus.spam})`];
   if (result.oldestStatusAt) lines.push(`Oldest status date among them: ${result.oldestStatusAt}`);
-  lines.push(result.mode === 'execute' ? `Purged: ${result.purged} requests, ${result.notes} notes, ${result.assignments} assignment rows` : 'Nothing changed. Re-run with --execute to purge.');
+  lines.push(result.mode === 'execute' ? `Purged: ${result.purged} requests, ${result.notes} notes, ${result.assignments} assignment rows` : 'Dry run. Nothing changed.');
   return lines.join('\n');
 }
 
@@ -153,5 +145,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   catch (error) { console.error(`${error.message}\n${USAGE}`); process.exit(2); }
   if (options.help) { console.log(USAGE); process.exit(0); }
   try { console.log(summary(await purgeIntakes(options))); }
-  catch (error) { console.error(error.message); process.exit(1); }
+  catch (error) { console.error(options.databaseUrl ? (options.execute ? 'PostgreSQL is dry-run only.' : 'PostgreSQL dry run failed. Check the connection and schema.') : error.message); process.exit(1); }
 }

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -28,7 +30,7 @@ function setup(t) {
   return { dir, file, intake, submit, status, count, set clock(value) { clock = value; } };
 }
 
-test('arguments: database and a whole number of days are required, --execute is the only switch', () => {
+test('arguments: database and a whole number of days are required', () => {
   assert.deepEqual(parseArgs(['--database', '/x/intake.sqlite', '--older-than-days', '90']), { dbPath: '/x/intake.sqlite', days: 90, execute: false });
   assert.equal(parseArgs(['--database', '/x', '--older-than-days', '1', '--execute']).execute, true);
   assert.deepEqual(parseArgs(['--help']), { help: true });
@@ -36,6 +38,20 @@ test('arguments: database and a whole number of days are required, --execute is 
     ['--database', '/x', '--older-than-days', 'abc'], ['--database', '/x', '--older-than-days', '90', '--execute', '--execute'], ['--database', '/x', '--database', '/y', '--older-than-days', '9'],
     ['--database', '--older-than-days', '9'], ['--database', '/x', '--older-than-days', '9', '--force']]) assert.throws(() => parseArgs(args), args.join(' '));
   assert.match(USAGE, /--older-than-days/);
+});
+
+test('PostgreSQL : choix explicite par environnement, aucun secret dans les erreurs', async () => {
+  const env = { DATABASE_URL: 'postgresql://example.invalid/portal' };
+  const args = ['--postgres', '--older-than-days', '30'];
+  assert.deepEqual(parseArgs(args, env), { databaseUrl: env.DATABASE_URL, days: 30, execute: false });
+  assert.throws(() => parseArgs(args, {}), /DATABASE_URL/u);
+  assert.throws(() => parseArgs(args.slice(1), env), /required/u);
+  for (const extra of [['--postgres'], ['--database-url', env.DATABASE_URL], ['--database', '/unused']]) {
+    assert.throws(() => parseArgs([...args, ...extra], env));
+  }
+  assert.throws(() => parseArgs([env.DATABASE_URL], env), { message: 'Unknown argument' });
+  await assert.rejects(purgeIntakes({ databaseUrl: env.DATABASE_URL, days: 0 }), /period/u);
+  await assert.rejects(purgeIntakes({ databaseUrl: env.DATABASE_URL, dbPath: '/unused', days: 30 }), /one database/u);
 });
 
 test('only closed or spam requests older than the period go, with their notes and assignments; the dry run changes nothing', async t => {
@@ -152,6 +168,19 @@ if (PG_URL) {
     assert.deepEqual(dry, { mode: 'dry-run', olderThanDays: 90, requests: 5, candidates: 2, byStatus: { closed: 1, spam: 1 },
       oldestStatusAt: new Date(T0 + DAY).toISOString(), purged: 0, notes: 0, assignments: 0 });
     assert.match(summary(dry), /Oldest status date among them: /u);
+    assert.doesNotMatch(summary(dry), /--execute/u);
+    const run = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('../tools/purge-intakes.mjs', import.meta.url)),
+      '--postgres', '--older-than-days', '90', ...args], { encoding: 'utf8', env: { DATABASE_URL: databaseUrl } });
+    const simulated = run();
+    assert.equal(simulated.status, 0, simulated.stderr);
+    assert.match(simulated.stdout, /Requests in the database: 5/u);
+    assert.doesNotMatch(simulated.stdout, /--execute/u);
+    const refused = run('--execute');
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /dry-run only/u);
+    for (const result of [simulated, refused]) {
+      for (const value of [databaseUrl, old, spam]) assert.equal((result.stdout + result.stderr).includes(value), false);
+    }
     const notesBefore = await count('SELECT COUNT(*) AS n FROM ba_intake_notes');
     await assert.rejects(purgeIntakes({ databaseUrl, days: 90, execute: true, now }), /not available on PostgreSQL yet/u);
     assert.equal(await count('SELECT COUNT(*) AS n FROM ba_intakes'), 5);

@@ -128,12 +128,13 @@ test('after the email code, the request waits on the account and becomes the fir
   const agenda = (await f.request(`/api/cases/${caseId}/deadlines`, { cookie: client })).json.deadlines;
   assert.equal(agenda.length, 1);
 
-  // A lawyer of the domain reads the non-identifying brief before accepting.
+  // Before acceptance, the lawyer sees only the D-036/D-047 allowlisted case projection.
   const lawyer = await f.signup('lawyer', 'famille@example.test', { name: 'Famille', domains: ['family'] });
   assert.equal((await f.request(`/api/cases/${caseId}/ready`, { method: 'POST', cookie: client, body: {} })).status, 200);
   const listed = (await f.request('/api/lawyer/ready-cases', { cookie: lawyer })).json.cases[0];
-  assert.ok(listed.brief.some(r => r.value === 'Séparation ou divorce'));
-  assert.equal(JSON.stringify(listed.brief).includes('Alex'), false);
+  assert.equal('brief' in listed, false, 'intake questionnaire is hidden before acceptance');
+  assert.equal('reference' in listed, false, 'internal case reference is hidden before acceptance');
+  assert.equal(JSON.stringify(listed).includes('Alex'), false, 'client identity is not leaked in the ready-case projection');
 
   // Changing the category drops the old domain's answers; the new domain's questions are answered from the dashboard.
   assert.equal((await f.request(`/api/cases/${caseId}/reopen`, { method: 'POST', cookie: client, body: {} })).status, 200);

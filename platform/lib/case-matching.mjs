@@ -116,7 +116,7 @@ export function createCaseMatching({ db, access, audit, clock = Date.now }) {
     // forfaits payés passent devant, Premium d'abord, puis par date « prêt ». Le badge ne dit que « Prioritaire ».
     async readyCases(user, domains = [], { priorityOf = () => 0 } = {}) {
       const chosen = validDomains(domains);
-      const rows = await sql(`SELECT c.id,c.title,c.reference,c.createdAt,c.createdBy,p.domain,p.summary,p.readyAt,
+      const rows = await sql(`SELECT c.id,c.title,c.createdAt,c.createdBy,p.domain,p.summary,p.readyAt,
           (SELECT COUNT(*) FROM documents d WHERE d.tenantId=c.tenantId AND d.caseId=c.id) AS documents
         FROM case_profiles p JOIN cases c ON c.tenantId=p.tenantId AND c.id=p.caseId
         WHERE p.tenantId=? AND p.status='pret'
@@ -133,7 +133,7 @@ export function createCaseMatching({ db, access, audit, clock = Date.now }) {
       const list = rows.filter(row => !chosen.length || chosen.includes(row.domain))
         .map((row, order) => ({ row, order, priority: rank(row) }))
         .sort((a, b) => b.priority - a.priority || a.order - b.order)
-        .map(({ row, priority }) => ({ id: row.id, title: row.title, reference: row.reference, createdAt: row.createdAt, domain: row.domain, domainLabel: DOMAIN_LABELS[row.domain] ?? null, summary: row.summary, documents: row.documents, readyAt: row.readyAt, priority: priority > 0 }));
+        .map(({ row, priority }) => ({ id: row.id, title: row.title, createdAt: row.createdAt, domain: row.domain, domainLabel: DOMAIN_LABELS[row.domain] ?? null, summary: row.summary, documents: row.documents, readyAt: row.readyAt, priority: priority > 0 }));
       return { cases: list, domains: chosen, total: rows.length };
     },
     // L'avocat accepte : il devient membre « lawyer », le dossier passe à « accepte », et un message dans le dossier

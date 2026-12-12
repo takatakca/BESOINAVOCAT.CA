@@ -1036,7 +1036,7 @@ export function createApp({
         return json(res, 200, { account, tenantId: user.tenantId, membership: account ? { ...await membership.overview(user), accessFree: lawyerAccessFree, accessEnforced: lawyerAccessEnforced } : null, cases: await matching.decorate(user.tenantId, await store.listCases(user)), trialDays: accounts.config.trialDays, payments: membershipConfiguration(env).configured, domains: matching.domains });
       }
       // Dossiers prêts du domaine de l'avocat (D-036) : titre, domaine, résumé, nombre de pièces; jamais les pièces.
-      if (path === '/api/lawyer/ready-cases' && method === 'GET') { await requireLawyerAccess(user); const list = await matching.readyCases(user, await accounts.domainsOf(user), { priorityOf: payer => billing.priorityRank(payer) }); return json(res, 200, { ...list, cases: await Promise.all(list.cases.map(async item => ({ ...item, brief: await fiches.briefFor(user.tenantId, item.id) }))) }); }
+      if (path === '/api/lawyer/ready-cases' && method === 'GET') { await requireLawyerAccess(user); return json(res, 200, await matching.readyCases(user, await accounts.domainsOf(user), { priorityOf: payer => billing.priorityRank(payer) })); }
       if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Méthode non autorisée.');
       if (path === '/api/lawyer/activate') {
         const account = await accounts.activate(user, await readJson(req, 2048));

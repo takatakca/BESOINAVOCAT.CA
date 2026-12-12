@@ -225,3 +225,47 @@ test('the public invitation page and script are served; the client invite UI exi
   assert.doesNotMatch(avocatSource, /ne sert qu’une fois|aperçu invité/u, 'no stale one-time wording in the lawyer space');
   assert.match(avocatSource, /lawyer-join-pending/u, 'a code holder can enter the code before opening the lawyer space');
 });
+
+test('the client sees whether the invitation link was opened and how many pieces were downloaded without an account', async t => {
+  const f = await fixture(t);
+  const { caseId, documentId } = await f.makeCase();
+  const code = await f.makeInvitation(caseId);
+  const list = async () => (await f.request(`/api/cases/${caseId}/invitations`, { token: 'client' }));
+
+  const before = await list();
+  assert.equal(before.status, 200, before.text);
+  assert.deepEqual(before.json.invitations[0].guestAccess, { views: 0, firstViewedAt: null, lastViewedAt: null, caseGuestDownloads: { count: 0, lastAt: null } });
+
+  assert.equal((await f.guest(code)).status, 200);
+  assert.equal((await f.guest(code)).status, 200);
+  assert.equal((await f.request(`/api/guest/invitations/documents/${documentId}/download?code=${encodeURIComponent(code)}`)).status, 200);
+
+  const after = await list();
+  const access = after.json.invitations[0].guestAccess;
+  assert.equal(access.views, 2, 'each guest opening is counted');
+  assert.ok(access.firstViewedAt && access.lastViewedAt, 'first and last opening are dated');
+  assert.equal(access.caseGuestDownloads.count, 1, 'the guest download is counted');
+  assert.ok(access.caseGuestDownloads.lastAt);
+  assert.ok(!after.text.includes(code), 'the code is never returned again');
+  assert.doesNotMatch(after.text, /127\.0\.0\.1|user-agent/iu, 'no address or client details about the guest');
+
+  // Another case's invitation never shows this case's openings.
+  const other = await f.makeCase('Autre dossier');
+  await f.makeInvitation(other.caseId);
+  const otherList = await f.request(`/api/cases/${other.caseId}/invitations`, { token: 'client' });
+  assert.equal(otherList.json.invitations[0].guestAccess.views, 0);
+  assert.equal(otherList.json.invitations[0].guestAccess.caseGuestDownloads.count, 0);
+
+  // Revoking still closes the link; the history stays visible to the client.
+  const id = after.json.invitations[0].id;
+  assert.equal((await f.request(`/api/cases/${caseId}/invitations/${id}/revoke`, { method: 'POST', token: 'client', body: {} })).status, 200);
+  assert.equal((await f.guest(code)).status, 404);
+  assert.equal((await list()).json.invitations[0].guestAccess.views, 2);
+});
+
+test('the client invite dialog explains the link is a read key and shows its openings', async t => {
+  const appSource = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(appSource, /toute personne qui possède ce lien peut lire les pièces/u);
+  assert.match(appSource, /Jamais ouvert par le lien/u);
+  assert.match(appSource, /Pièces téléchargées sans compte/u);
+});

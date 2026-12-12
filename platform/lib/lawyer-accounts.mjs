@@ -240,7 +240,21 @@ export function createLawyerAccounts({ db, store, audit, config = lawyerAccounts
     async listInvitations(user, caseId) {
       await ensureColumns();
       await store.access(user, caseId, ROLES);
-      return { invitations: (await sql('SELECT * FROM case_invitations WHERE tenantId=? AND caseId=? ORDER BY createdAt DESC,id').all(user.tenantId, caseId)).map(publicInvitation) };
+      const rows = await sql('SELECT * FROM case_invitations WHERE tenantId=? AND caseId=? ORDER BY createdAt DESC,id').all(user.tenantId, caseId);
+      // Revue vie privée du lien d'invitation (le lien est une clé de lecture des pièces) : le client voit si son lien a
+      // été ouvert, combien de fois et quand, et combien de pièces ont été téléchargées sans compte. Lecture du journal
+      // d'audit existant (invité = sujet « guest »); aucune adresse, aucun code, aucune donnée sur l'invité.
+      const views = new Map();
+      if (rows.length) {
+        const found = await sql(`SELECT targetId, COUNT(*) AS n, MIN(createdAt) AS first, MAX(createdAt) AS last FROM audit_events
+          WHERE tenantId=? AND caseId=? AND subject=? AND action=? AND targetId IN (${rows.map(() => '?').join(',')}) GROUP BY targetId`)
+          .all(user.tenantId, caseId, 'guest', 'invitation.viewed', ...rows.map(row => row.id));
+        for (const row of found) views.set(row.targetId, { views: Number(row.n) || 0, firstViewedAt: row.first ?? null, lastViewedAt: row.last ?? null });
+      }
+      const downloads = await sql('SELECT COUNT(*) AS n, MAX(createdAt) AS last FROM audit_events WHERE tenantId=? AND caseId=? AND subject=? AND action=?')
+        .get(user.tenantId, caseId, 'guest', 'document.downloaded');
+      const caseGuestDownloads = { count: Number(downloads?.n) || 0, lastAt: downloads?.last ?? null };
+      return { invitations: rows.map(row => ({ ...publicInvitation(row), guestAccess: { views: 0, firstViewedAt: null, lastViewedAt: null, ...(views.get(row.id) ?? {}), caseGuestDownloads } })) };
     },
     async revokeInvitation(user, caseId, invitationId) {
       await ensureColumns();

@@ -2,6 +2,8 @@
 
 *Effective November 18, 2026. Updated December 7, 2026: name of the person in charge (section 2). Updated December 8, 2026: payment, Google sign-in and email providers (section 6), preferences kept in the browser (section 9), rights exercised from the portal (section 11). This English version is a translation provided for convenience; the [French version](/confidentialite) prevails. Versión en español: [Política de privacidad](/privacidad).*
 
+*Clarification on direct invitations dated December 12, 2026 (section 5).*
+
 ## 1. Who we are and what this policy covers
 
 BesoinAvocat (`besoinavocat.ca` and `portail.besoinavocat.ca`) is operated by Groupe Takatak, in Montréal (Québec) (hereinafter “BesoinAvocat”, “we” or “us”). BesoinAvocat is part of the TAKATAK ecosystem; accounts are identified by the TAKATAK service.
@@ -54,7 +56,11 @@ We **do not use** your information for advertising, we do not sell it and we do 
 
 ## 5. What a lawyer sees, and when
 
-As long as you have not declared your file ready, **no lawyer sees it**. When you declare it ready, registered lawyers whose areas of practice match see only: the title of the file, the area of law, the summary you wrote, the number of documents and the date. They see **neither your documents, nor your messages, nor your identity** before accepting the file. Once the lawyer accepts, they become a member of the file and see what you put in it; you are notified by a message in the file. The terms of the mandate (fees, scope, duration) are then agreed between you and the lawyer; BesoinAvocat takes no part in them and receives no commission.
+**Files offered to lawyers.** While you are preparing your file, it does not appear on the list of files offered to lawyers. When you mark it as ready, registered lawyers who browse offers in that area of law can see the title, area of law, your summary, document count, dates and priority indicator. What you write in the title or summary may identify you. The list does not give access to your documents or messages. Once the lawyer accepts, they become a member of the file and see what you put in it; you are notified by a message in the file. The terms of the mandate (fees, scope, duration) are then agreed between you and the lawyer; BesoinAvocat takes no part in them and receives no commission.
+
+**Direct invitations.** You can invite a lawyer even while you are preparing your file. Anyone with the link or code can view this file in read-only mode and download its documents without creating an account. Share the link or code only with your chosen lawyer. The portal records views and downloads in the file’s activity log.
+
+The link can be reopened for 14 days from the date it was created. You can revoke it from your file. Guest access also ends as soon as a lawyer uses this code to join the file from their account. Revoking the link does not remove copies already downloaded.
 
 You may at any time bring a ready file back to “in preparation” as long as no lawyer has accepted it.
 

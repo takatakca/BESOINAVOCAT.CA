@@ -1,5 +1,7 @@
 ## Production PostgreSQL · 12 décembre 2026
 
+**Reprise à 11 h 39 HNE** · #308 seule en première mise en service. Valider le SHA servi, puis exiger HTTP 400 `INTAKE_INVALID_INPUT` pour une demande vide depuis le portail. Toute fusion sur main peut déclencher Coolify. [Ordre et preuves](ORDRE-FUSION-2026-12-12.md)
+
 Les instructions de novembre basées sur SQLite concernent les anciennes archives. Avec `DATABASE_URL`, sauvegarder PostgreSQL et les fichiers du volume privé au même point de reprise. Effectuer la restauration dans un environnement isolé et contrôler les empreintes des pièces. [Procédure actualisée](COOLIFY.md) · [Historique des restaurations](BASCULE-POSTGRES-2026-12-08.md)
 
 Après la mise en service autorisée de #308, vérifier le SHA complet dans `/api/health`, puis la preuve des sessions et le formulaire. Pour ce dernier, exiger `400 INTAKE_INVALID_INPUT` sur une demande vide depuis l’origine du portail. La page `/demande` et le catalogue doivent répondre 200. Un HTTP 503 impose de garder la panne ouverte. [Sonde corrigée](https://github.com/takatakca/BESOINAVOCAT.CA/commit/43ecb166f60ac549592e4279727b61c3cfd2609d)

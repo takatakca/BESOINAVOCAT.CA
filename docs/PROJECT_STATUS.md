@@ -1,5 +1,7 @@
 ## Portail en production et travaux en attente · 12 décembre 2026
 
+**Reprise à 11 h 39 HNE** · `main` et le portail servent `0328389`. Page, catalogue et santé 200. Le formulaire reste à 503. #316 ajoute désormais le vérificateur des pièces à l’archive Passenger et à l’image du portail. [Ordre et preuves](ORDRE-FUSION-2026-12-12.md)
+
 Le portail sert `0328389`. La base et les sessions sont sur PostgreSQL. Les deux lectures de `/api/me` sans session valide ont donné HTTP 401. Les avis utilisent SMTP. Le fournisseur d’identité reste l’expéditeur des codes. [Preuve du portail](https://github.com/takatakca/BESOINAVOCAT.CA/actions/runs/48928511175/job/150484756364)
 
 **Le formulaire public reste en panne.** L’API renvoie 503 malgré le chargement de la page et `intakeConfigured=true`. Le correctif de la PR nº 308 fonctionne en environnement isolé. Les versions destinées à la revue restent sur leurs branches. [Constat en production](https://github.com/takatakca/BESOINAVOCAT.CA/actions/runs/48902875814/job/150398138412)

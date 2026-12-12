@@ -1,5 +1,7 @@
 ## Priorités · 12 décembre 2026
 
+**Reprise à 11 h 39 HNE** · Priorité à #308 seule et à la preuve en production. Revoir #315 puis #316 avant #313. Publier #314 après #306 et validation de confidentialité. [Ordre et preuves](ORDRE-FUSION-2026-12-12.md)
+
 1. Matt décide de la fusion et du déploiement de [#308](https://github.com/takatakca/BESOINAVOCAT.CA/pull/308). Pour la preuve, prendre en compte le [contrôle plus strict](https://github.com/takatakca/BESOINAVOCAT.CA/commit/43ecb166f60ac549592e4279727b61c3cfd2609d). Vérifier le SHA servi, la réponse du portail à la demande vide et les deux parcours autorisés.
 2. Matt choisit le stockage hors serveur et la stratégie de sauvegarde du volume. Prouver la restauration conjointe avec PostgreSQL dans un environnement privé isolé. [Procédure](COOLIFY.md)
 3. Examiner #304, #306 et la description de l’accès aux pièces dans #314 avec le responsable de la confidentialité et le juriste. Confirmer les champs visibles avant acceptation. Examiner #309 pour les reprises, #310 pour le focus et #313 pour l’affichage. #313 reprend le code d’aide de #300.

@@ -1,5 +1,7 @@
 ## Relève du 12 décembre 2026 · écran 6
 
+**Reprise à 11 h 39 HNE** · Le formulaire renvoie toujours 503. Appliquer en priorité la séquence approuvée par Matt et le contrôle strict après #308. #316 a reçu un correctif d’empaquetage et doit être reciblée ou reprise selon la méthode de fusion de #308. [Ordre et preuves](ORDRE-FUSION-2026-12-12.md)
+
 Repartir de la version réellement servie. Au contrôle de 05 h 02 UTC, elle correspond à `0328389`. La PR nº 308 est prioritaire pour permettre aux clients et aux avocats de soumettre une demande. Le statut vert de sa sonde sur PR est informatif. Consulter les résultats de [la vérification sur PostgreSQL](https://github.com/takatakca/BESOINAVOCAT.CA/pull/308#issuecomment-7644754450).
 
 La PR nº 313 reprend la correction de la bulle de la nº 300 sans son conflit de journal. Le correctif clavier nº 310 s’applique aussi à cette version. La PR nº 314 est un projet pour relecture. Vérifier #306 avant publication. Matt garde la décision sur les fusions, déploiements et secrets. Chaque commit sur main peut redéployer le portail. Le suivi complet est disponible dans le [journal](JOURNAL-AGENTS.md).

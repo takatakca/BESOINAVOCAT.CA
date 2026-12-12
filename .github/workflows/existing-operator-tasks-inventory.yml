@@ -1,0 +1,37 @@
+name: BesoinAvocat existing operator tasks inventory
+
+on:
+  push:
+    branches:
+      - chatgpt/coolify-portal-diagnostic-20261212
+    paths:
+      - '.github/workflows/existing-operator-tasks-inventory.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 5
+    env:
+      COOLIFY_API_BASE: https://coolify.takatak.ca/api/v1
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_BESOINAVOCAT_API_TOKEN }}
+      PORTAL_UUID: fluzlqgkhifrgkmygknj4mjj
+    steps:
+      - name: List task metadata only
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const api=process.env.COOLIFY_API_BASE, token=process.env.COOLIFY_TOKEN, uuid=process.env.PORTAL_UUID;
+          const r=await fetch(`${api}/applications/${encodeURIComponent(uuid)}/scheduled-tasks`,{headers:{authorization:`Bearer ${token}`,accept:'application/json','user-agent':'besoinavocat-task-inventory/1'},signal:AbortSignal.timeout(20000)});
+          const raw=await r.text();
+          if(!r.ok)throw new Error(`HTTP ${r.status}: ${raw.slice(0,200)}`);
+          const rows=JSON.parse(raw);
+          console.log('EXISTING_TASKS_SAFE '+JSON.stringify((Array.isArray(rows)?rows:[]).map(t=>({
+            uuid:t?.uuid??null,name:t?.name??null,enabled:t?.enabled??null,frequency:t?.frequency??null,
+            timeout:t?.timeout??null,container:t?.container??null
+          }))));
+          NODE
